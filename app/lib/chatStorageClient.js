@@ -42,10 +42,21 @@ export function formatChatForStorage(messages, catalogName = 'General Process') 
         entry.fileSizeKb = m.fileSizeKb;
         entry.uploadStatus = m.uploadStatus || 'completed';
       }
+      if (m.isCsvUpload) {
+        entry.isCsvUpload = true;
+        entry.fileName = m.fileName;
+        entry.fileSizeKb = m.fileSizeKb;
+        entry.uploadStatus = m.uploadStatus || 'completed';
+      }
       if (m.toolId) entry.toolId = m.toolId;
       if (m.staged_result) entry.staged_result = m.staged_result;
       if (m.inspection_report) entry.inspection_report = m.inspection_report;
       if (m.catalog_data) entry.catalog_data = m.catalog_data;
+      if (m.uploadSummary) entry.uploadSummary = m.uploadSummary;
+      if (m.comparisonReport) entry.comparisonReport = m.comparisonReport;
+      if (m.isXmlInjected !== undefined) entry.isXmlInjected = Boolean(m.isXmlInjected);
+      if (m.isXmlSuccess) entry.isXmlSuccess = true;
+      if (m.xmlDownloadAvailable) entry.xmlDownloadAvailable = true;
       if (m.can_commit !== undefined) entry.can_commit = Boolean(m.can_commit);
       if (m.needs_upload !== undefined) entry.needs_upload = Boolean(m.needs_upload);
       if (m.committed !== undefined) entry.committed = Boolean(m.committed);

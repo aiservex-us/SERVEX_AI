@@ -40,6 +40,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { getProductTypology, PRODUCT_TYPOLOGY_RULES } from './Catalog_Editor_General.jsx';
+import { parseXmlToCatalogMatrix } from '@/app/lib/xmlMatrixParser';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 const ROW_HEIGHT = 38;
@@ -249,111 +250,35 @@ export default function XMLActualizerViewer({
     }
   }, [loadCertifiedXml]);
 
-  // Parsear XML a la matriz de productos
+  // Parsear XML a la matriz de productos usando el motor determinista unificado (100% consistente con Export Data Client)
   const parseXmlToMatrix = (xmlText) => {
     try {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(xmlText, 'application/xml');
-
-      const parseError = doc.querySelector('parsererror');
-      if (parseError) {
-        throw new Error('Fallo al parsear estructura XML: ' + parseError.textContent.slice(0, 100));
-      }
-
-      const globalFeatures = Array.from(doc.getElementsByTagName('Feature'));
-      const featureMap = new Map();
-      for (const f of globalFeatures) {
-        const fCode = f.getElementsByTagName('Code')[0]?.textContent?.trim();
-        if (fCode) featureMap.set(fCode, f);
-      }
-
-      const getProductFeatureCodes = (pNode) => {
-        const codes = [];
-        const localFeatures = Array.from(pNode.getElementsByTagName('Feature'));
-        for (const lf of localFeatures) {
-          const c = lf.getElementsByTagName('Code')[0]?.textContent?.trim();
-          if (c) codes.push(c);
-        }
-        const refs = Array.from(pNode.getElementsByTagName('FeatureRef'));
-        for (const r of refs) {
-          const c = r.textContent?.trim();
-          if (c) codes.push(c);
-        }
-        return codes;
-      };
-
-      const productNodes = Array.from(doc.getElementsByTagName('Product'));
-      if (productNodes.length === 0) {
+      const parsed = parseXmlToCatalogMatrix(xmlText, { includeCsvString: false });
+      if (!parsed || !parsed.rows || parsed.rows.length === 0) {
         setRows([]);
         setHeaders(BASE_HEADERS);
         return;
       }
 
-      const dynamicColumnsMap = new Map();
-      const parsedRows = [];
-
-      for (let i = 0; i < productNodes.length; i++) {
-        const p = productNodes[i];
-        const sku = p.getElementsByTagName('Code')[0]?.textContent?.trim() || `SKU-${i + 1}`;
-        const description = p.getElementsByTagName('Description')[0]?.textContent?.trim() || '';
-
-        let classification = 'Standard';
-        const classRef = p.getElementsByTagName('ClassificationRef')[0];
-        if (classRef) {
-          classification = classRef.getElementsByTagName('Code')[0]?.textContent?.trim() || classRef.textContent?.trim() || 'Standard';
-        }
-
-        const priceEl = p.getElementsByTagName('Price')[0];
-        const listPrice = priceEl ? parseFloat(priceEl.getElementsByTagName('Value')[0]?.textContent || '0') : 0;
-        const weight = p.getElementsByTagName('Weight')[0]?.textContent?.trim() || 'N/A';
-
-        const featureCodes = getProductFeatureCodes(p);
-        const optionPrices = {};
-
-        for (const fCode of featureCodes) {
-          const fNode = featureMap.get(fCode);
-          if (fNode) {
-            const options = Array.from(fNode.getElementsByTagName('Option'));
-            for (const opt of options) {
-              const optCode = opt.getElementsByTagName('Code')[0]?.textContent?.trim();
-              if (optCode === 'C' || optCode === 'P') continue;
-              const optDesc = opt.getElementsByTagName('Description')[0]?.textContent?.trim() || optCode;
-              const optPriceEl = opt.querySelector('OptionPrice > Value');
-              if (optPriceEl && optCode) {
-                const optVal = parseFloat(optPriceEl.textContent || '0');
-                if (optVal > 0) {
-                  const colKey = optDesc || optCode;
-                  if (!dynamicColumnsMap.has(colKey)) {
-                    dynamicColumnsMap.set(colKey, optDesc);
-                  }
-                  optionPrices[colKey] = optVal;
-                }
-              }
-            }
+      const dynCols = parsed.allHeaders.filter((h) => !BASE_HEADERS.includes(h));
+      const enrichedRows = parsed.rows.map((r) => {
+        const sku = String(r['Model #'] || '');
+        const desc = String(r['Model Name'] || '');
+        let optsCount = 0;
+        for (const colKey of dynCols) {
+          if (r[colKey] !== '' && r[colKey] !== undefined && Number(r[colKey]) > 0) {
+            optsCount++;
           }
         }
-
-        const typology = getProductTypology(description, sku);
-
-        const rowObj = {
-          'Model #': sku,
-          'List Price': listPrice > 0 ? listPrice : '',
-          'Weight': weight,
-          'Classic/ Premium': classification,
-          'Model Name': description,
-          _typology: typology,
-          _optionsCount: Object.keys(optionPrices).length,
-          ...optionPrices
+        return {
+          ...r,
+          _typology: getProductTypology(desc, sku),
+          _optionsCount: optsCount
         };
+      });
 
-        parsedRows.push(rowObj);
-      }
-
-      const dynCols = Array.from(dynamicColumnsMap.keys()).sort();
-      const computedHeaders = [...BASE_HEADERS, ...dynCols];
-
-      setHeaders(computedHeaders);
-      setRows(parsedRows);
+      setHeaders(parsed.allHeaders);
+      setRows(enrichedRows);
     } catch (e) {
       console.warn('[-] Error en parseXmlToMatrix:', e);
       setError('Error al procesar el archivo XML a matriz: ' + e.message);

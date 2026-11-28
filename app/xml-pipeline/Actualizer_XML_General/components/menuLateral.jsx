@@ -211,11 +211,11 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
             <SidebarIcon
               icon={<FileSpreadsheet size={17} />}
               active={active === 'xml_results' || active === 'catalog_editor'}
-              title="Export Data Client"
+              title="Export Data Client (Live Matrix Editor)"
               stepNumber="STEP 2"
-              tagline="Export"
-              description="Revisar tablas procesadas de CET y exportar matrices estructuradas directamente para clientes."
-              tip="Abrir Matriz Exportable"
+              tagline="Live Editor & Export"
+              description="Centro interactivo para filtrar con Alysa, editar precios/recargos en vivo o en lote, ejecutar la comparación o descargar el Excel complementario para clientes."
+              tip="Abrir Editor de Matriz en Vivo"
               onClick={() => setActive('xml_results')}
               isDarkMode={isDarkMode}
             />

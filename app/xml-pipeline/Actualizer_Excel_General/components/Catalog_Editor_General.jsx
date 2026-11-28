@@ -49,6 +49,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
+import { parseXmlToCatalogMatrix } from '@/app/lib/xmlMatrixParser';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 
@@ -189,6 +190,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   const [expandedSlashCategory, setExpandedSlashCategory] = useState(null);
   const chatScrollEndRef = useRef(null);
   const lastFilteredSkusRef = useRef([]);
+  const lastSyncedCsvRef = useRef('');
 
   // Ancho redimensionable del panel de chat (18vw a 50vw máx)
   const [chatWidthPercent, setChatWidthPercent] = useState(28);
@@ -425,9 +427,20 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         setSyncStatus('saving');
         try {
           const resolvedTenant = await getActiveTenantKey();
+          let csvValueToPersist = csvString;
+          if (csvString.length > 200_000) {
+            const stgUrl = await uploadToCatalogsStorage(
+              csvString,
+              `csv_matrices/${resolvedTenant}/csv_edit_live.csv`,
+              'text/csv'
+            );
+            if (stgUrl) {
+              csvValueToPersist = `[STORAGE_URL]: ${stgUrl}`;
+            }
+          }
           await supabase
             .from('ClientsSERVEX_General_Procces')
-            .update({ csv_edit_raw: csvString })
+            .update({ csv_edit_raw: csvValueToPersist })
             .eq('company_name', resolvedTenant);
 
           setSyncStatus('synced');
@@ -469,141 +482,11 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     });
   };
 
-  // Parser auxiliar de respaldo para convertir catálogo XML nativo a CSV si no se ha generado csv_raw previamente
+  // Parser auxiliar unificado con caché en memoria para convertir catálogo XML nativo a CSV si no se ha generado csv_raw previamente
   const parseCatalogXmlToCsv = (rawXmlStr) => {
     if (!rawXmlStr) return '';
-    try {
-      const parser = new DOMParser();
-      const xmlDoc = parser.parseFromString(rawXmlStr, 'text/xml');
-      if (xmlDoc.querySelector('parsererror')) return '';
-
-      const globalFeatures = Array.from(xmlDoc.getElementsByTagName('Feature'));
-      const featureMap = new Map();
-      for (const f of globalFeatures) {
-        const fCode = f.getElementsByTagName('Code')[0]?.textContent?.trim();
-        if (fCode) featureMap.set(fCode, f);
-      }
-
-      const featureCache = new Map();
-      const getProductFeatureCodes = (pNode) => {
-        const directRefs = Array.from(pNode.getElementsByTagName('FeatureRef'))
-          .map((r) => r.textContent?.trim())
-          .filter(Boolean);
-        const cacheKey = directRefs.join('|');
-        if (featureCache.has(cacheKey)) return featureCache.get(cacheKey);
-
-        const resolved = [];
-        const visited = new Set();
-        const traverse = (fCode) => {
-          if (!fCode || visited.has(fCode)) return;
-          visited.add(fCode);
-          resolved.push(fCode);
-          const fNode = featureMap.get(fCode);
-          if (fNode) {
-            const subRefs = Array.from(fNode.getElementsByTagName('FeatureRef'));
-            for (const sub of subRefs) {
-              const subCode = sub.textContent?.trim();
-              if (subCode) traverse(subCode);
-            }
-          }
-        };
-        for (const code of directRefs) traverse(code);
-        featureCache.set(cacheKey, resolved);
-        return resolved;
-      };
-
-      const productsXML = Array.from(xmlDoc.getElementsByTagName('Product'));
-      if (productsXML.length === 0) return '';
-
-      const optionMap = new Map();
-      for (const p of productsXML) {
-        const featureCodes = getProductFeatureCodes(p);
-        for (const fCode of featureCodes) {
-          const featureNode = featureMap.get(fCode);
-          if (featureNode) {
-            const options = Array.from(featureNode.getElementsByTagName('Option'));
-            for (const opt of options) {
-              const optCode = opt.getElementsByTagName('Code')[0]?.textContent?.trim();
-              const optDesc = opt.getElementsByTagName('Description')[0]?.textContent?.trim();
-              const optPriceElem = opt.querySelector('OptionPrice > Value');
-              if (optPriceElem && optCode) {
-                const optPrice = parseFloat(optPriceElem.textContent || '0');
-                const label = optDesc
-                  ? optDesc.toLowerCase().includes(optCode.toLowerCase())
-                    ? optDesc
-                    : `${optCode} (${optDesc})`
-                  : optCode;
-                const existing = optionMap.get(optCode);
-                if (!existing) {
-                  optionMap.set(optCode, { optCode, label, maxPrice: optPrice });
-                } else if (optPrice > existing.maxPrice) {
-                  existing.maxPrice = optPrice;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      const validColumns = Array.from(optionMap.values()).filter((c) => c.maxPrice > 0);
-      const dynamicOptionHeaders = validColumns.map((c) => c.label);
-      const computedHeaders = [...BASE_HEADERS, ...dynamicOptionHeaders];
-
-      const allRows = productsXML.map((p) => {
-        const model =
-          p.getElementsByTagName('ModelNumber')[0]?.textContent?.trim() ||
-          p.getElementsByTagName('Code')[0]?.textContent?.trim() ||
-          '';
-        const priceElem = p.querySelector('Price > Value');
-        const listPrice = priceElem ? parseFloat(priceElem.textContent || '0') : 0;
-        const weightElem = p.getElementsByTagName('Weight')[0];
-        const weight = weightElem ? weightElem.textContent?.trim() || 'N/A' : 'N/A';
-        const catElem = p.getElementsByTagName('Category')[0];
-        const category = catElem ? catElem.textContent?.trim() || 'Standard' : 'Standard';
-        const descElem = p.getElementsByTagName('Description')[0];
-        const modelName = descElem ? descElem.textContent?.trim() || '' : '';
-
-        const row = {
-          'Model #': model,
-          'List Price': listPrice > 0 ? listPrice : '',
-          'Weight': weight,
-          'Classic/ Premium': category,
-          'Model Name': modelName
-        };
-
-        const pOptionCodes = new Map();
-        const pFeatureCodes = getProductFeatureCodes(p);
-        for (const fCode of pFeatureCodes) {
-          const featureNode = featureMap.get(fCode);
-          if (featureNode) {
-            const options = Array.from(featureNode.getElementsByTagName('Option'));
-            for (const opt of options) {
-              const optCode = opt.getElementsByTagName('Code')[0]?.textContent?.trim();
-              const optPriceElem = opt.querySelector('OptionPrice > Value');
-              if (optCode && optPriceElem) {
-                pOptionCodes.set(optCode, parseFloat(optPriceElem.textContent || '0'));
-              }
-            }
-          }
-        }
-
-        for (const col of validColumns) {
-          if (pOptionCodes.has(col.optCode)) {
-            const val = pOptionCodes.get(col.optCode);
-            row[col.label] = val > 0 ? val : '';
-          } else {
-            row[col.label] = '';
-          }
-        }
-
-        return row;
-      });
-
-      return Papa.unparse(allRows, { columns: computedHeaders, delimiter: ';' });
-    } catch (e) {
-      console.warn('Error en parseCatalogXmlToCsv:', e);
-      return '';
-    }
+    const parsed = parseXmlToCatalogMatrix(rawXmlStr, { includeCsvString: true });
+    return parsed?.csvString || '';
   };
 
   // Inicializar editor cargando csv_raw y copiando/sincronizando en csv_edit_raw de ClientsSERVEX_General_Procces
@@ -1146,8 +1029,12 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           null;
 
         const tenantKey = await getActiveTenantKey();
+        const isCsvAlreadySynced =
+          lastSyncedCsvRef.current &&
+          lastSyncedCsvRef.current.length === currentCsvEditRaw.length &&
+          lastSyncedCsvRef.current === currentCsvEditRaw;
 
-        // 1. Intentar endpoint dedicado del nuevo MCP en el backend (aislado por tenant)
+        // 1. Intentar endpoint dedicado del MCP en el backend (enviando csv_edit_raw solo si cambió o es la primera vez)
         try {
           const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/matrix-editor/mcp-chat`, {
             method: 'POST',
@@ -1159,7 +1046,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                 role: m.role,
                 content: m.text
               })),
-              csv_edit_raw: currentCsvEditRaw,
+              csv_edit_raw: isCsvAlreadySynced ? undefined : currentCsvEditRaw,
               tool_call: explicitToolCall || undefined,
               active_skus: activeSkusToSend,
               active_target_col: activeTargetColToSend
@@ -1168,6 +1055,11 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
           if (res.ok) {
             data = await res.json();
+            lastSyncedCsvRef.current = currentCsvEditRaw;
+            // Si hubo actualización masiva en el backend, invalidar la firma para resincronizar en el próximo turno
+            if (data?.applied_batch_update || (Array.isArray(data?.mcp_traces) && data.mcp_traces.some((t) => t.tool === 'mcp::csv_edit_matrix.batch_update_matrix'))) {
+              lastSyncedCsvRef.current = '';
+            }
           }
         } catch (_) {}
 
@@ -2000,13 +1892,25 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         });
       } catch (_) {}
 
-      // Guardar directamente el texto CSV en Supabase (csv_edit_raw, csv_new_raw, CSV_final)
+      // Guardar en Supabase (con respaldo automático en Storage Bucket si supera 200 KB)
+      let csvRefToPersist = finalEditedCsv;
+      if (finalEditedCsv && finalEditedCsv.length > 200_000) {
+        const stgUrl = await uploadToCatalogsStorage(
+          finalEditedCsv,
+          `csv_matrices/${tenantKey}/csv_new_${Date.now()}.csv`,
+          'text/csv'
+        );
+        if (stgUrl) {
+          csvRefToPersist = `[STORAGE_URL]: ${stgUrl}`;
+        }
+      }
+
       await supabase
         .from('ClientsSERVEX_General_Procces')
         .update({
-          csv_edit_raw: finalEditedCsv,
-          csv_new_raw: finalEditedCsv,
-          CSV_final: finalEditedCsv
+          csv_edit_raw: csvRefToPersist,
+          csv_new_raw: csvRefToPersist,
+          CSV_final: csvRefToPersist
         })
         .eq('company_name', tenantKey);
 

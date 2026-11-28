@@ -512,18 +512,31 @@ function AiCatalogIngestionReport({
       {/* ── CONCLUSIÓN Y BARRA DE ACCIÓN RÁPIDA DE LA IA ── */}
       <div className={`p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-none border space-y-3 transition-colors`}>
         <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
-          The master catalog is ready in memory to receive price update instructions, feature queries, or export matrix generation:
+          The master catalog is ready in memory. Open <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Export Data Client (Live Matrix Editor)</strong> to integrate and generate all your price changes live with Alysa, query products directly in this chat, or open <code className="font-mono text-[12px]">/exportCETcsv</code> for the complementary Excel download:
         </p>
 
         {/* Barra de Acciones Rápidas con Botones en Blanco/Grises/Negro */}
         <div className="flex items-center gap-2 flex-wrap pt-0.5 rounded-none">
           <button
             type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('openCatalogEditor'));
+              }
+            }}
+            className={`px-3 py-1.5 rounded-none ${isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white font-bold' : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b] font-bold'} border shadow-2xs flex items-center gap-1.5 text-xs transition-all hover:scale-[1.02] cursor-pointer`}
+          >
+            <Table size={13} />
+            <span>Open Export Data Client (Live Matrix Editor)</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => onCommandSelect && onCommandSelect('/exportCETcsv')}
             className={`px-3 py-1.5 rounded-none ${isDarkMode ? 'bg-white/10 hover:bg-white/20 text-white border-white/20' : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'} border font-semibold shadow-2xs flex items-center gap-1.5 text-xs transition-all hover:scale-[1.02] cursor-pointer`}
           >
             <Download size={13} />
-            <span>/exportCETcsv</span>
+            <span>/exportCETcsv (Preview &amp; Complementary Excel)</span>
           </button>
         </div>
       </div>

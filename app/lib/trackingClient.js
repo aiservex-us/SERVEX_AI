@@ -24,9 +24,10 @@ export async function recordClientAction({
   const cleanCo = await resolveTenantKey(companyName);
   const currentUserId = getActiveUserIdSync();
 
-  // 1. Envío asíncrono al backend MCP
+  // 1. Envío primario al backend MCP (actualiza memoria en vivo + Supabase de forma atómica sin condiciones de carrera)
+  let backendHandled = false;
   try {
-    fetch(`${backendUrl}/api/v1/${encodeURIComponent(cleanCo)}/agent/tracking/record-event`, {
+    const res = await fetch(`${backendUrl}/api/v1/${encodeURIComponent(cleanCo)}/agent/tracking/record-event`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -39,10 +40,14 @@ export async function recordClientAction({
         user_id: currentUserId || undefined
       }),
       keepalive: true
-    }).catch(() => {});
+    }).catch(() => null);
+    if (res && res.ok) {
+      backendHandled = true;
+    }
   } catch (_) {}
 
-  // 2. Persistencia directa en Supabase desde el cliente autenticado
+  // 2. Fallback directo en Supabase solo si el backend no pudo procesarlo (evita doble escritura concurrente)
+  if (backendHandled) return;
   try {
     let resolvedUid = currentUserId;
     if (!resolvedUid) {

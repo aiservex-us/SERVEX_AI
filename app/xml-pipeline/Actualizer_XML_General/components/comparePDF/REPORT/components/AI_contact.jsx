@@ -32,6 +32,7 @@ import AiAuditExplanationCard from './AiAuditExplanationCard.jsx';
 import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
+import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared } from '@/app/lib/xmlMatrixParser';
 // Función utilitaria para eliminar emojis de respuestas y textos (prohibición estricta de emojis en interfaz y chat)
 export const stripEmojis = (str) => {
   if (!str || typeof str !== 'string') return str || '';
@@ -45,102 +46,16 @@ export const stripEmojis = (str) => {
 const CONTEXTS = ['Servex US', 'Servex LATAM', 'General HQ'];
 
 const SLASH_COMMANDS = [
-  { id: 'exportCETcsv', icon: Download, label: '/exportCETcsv', desc: 'Export processed catalog to CSV/Excel', phase: 4, category: 'Export Data From CET or Client' },
-  { id: 'import', icon: Database, label: '/importBase', desc: 'Upload new price CSV matrix (csv_new_raw)', phase: 1, category: 'Step 1: Data Ingestion' },
+  { id: 'exportCETcsv', icon: Table, label: '/exportCETcsv', desc: 'Open Export Data Client (Live Matrix Editor & Complementary Excel Export)', phase: 2, category: 'Step 2: Export Data Client (Live Editor & Excel)' },
+  { id: 'import', icon: Database, label: '/importBase', desc: 'Complementary flow: Upload edited price Excel/CSV matrix', phase: 1, category: 'Step 1: Data Ingestion' },
   { id: 'deleteData', icon: Trash2, label: '/deleteData', desc: 'Delete Tenant Data', phase: 2, category: 'Step 1: Data Ingestion' },
-  { id: 'execute', icon: Cpu, label: '/executeProcess', desc: 'Compare matrices and audit catalog (Step 1)', phase: 3, category: 'Step 2: XML ETL Engine' },
-  { id: 'injectXML', icon: FileCode2, label: '/injectXML', desc: 'Inject detected discrepancies into master XML (Step 2)', phase: 3, category: 'Step 2: XML ETL Engine' }
+  { id: 'execute', icon: Cpu, label: '/executeProcess', desc: 'Compare matrices and audit catalog discrepancies (Step 1)', phase: 3, category: 'Step 3: XML Audit & Injection Engine' },
+  { id: 'injectXML', icon: FileCode2, label: '/injectXML', desc: 'Inject audited modifications into master XML tree (Step 2)', phase: 3, category: 'Step 3: XML Audit & Injection Engine' }
 ];
 
-// Cache en memoria para evitar re-parsear el mismo XML con DOMParser más de una vez
-const xmlMatrixCache = new Map();
-
-// Helper determinista para resolver las columnas del Excel generadas a partir del XML
+// Helper determinista compartido con caché LRU para resolver las columnas de la matriz generadas a partir del XML
 const extractCatalogMatrixColumns = (xmlText) => {
-  const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
-  if (!xmlText || typeof xmlText !== 'string' || !xmlText.includes('<')) {
-    return { baseHeaders: BASE_HEADERS, commercialColumns: [], allHeaders: BASE_HEADERS };
-  }
-  const cacheKey = `${xmlText.length}_${xmlText.slice(0, 100)}`;
-  if (xmlMatrixCache.has(cacheKey)) {
-    return xmlMatrixCache.get(cacheKey);
-  }
-  try {
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(xmlText, "text/xml");
-    const globalFeatures = Array.from(xmlDoc.getElementsByTagName("Feature"));
-    const featureMap = new Map();
-    for (const f of globalFeatures) {
-      const fCode = f.getElementsByTagName("Code")[0]?.textContent;
-      if (fCode) featureMap.set(fCode, f);
-    }
-    const featureCache = new Map();
-    const getProductFeatureCodes = (pNode) => {
-      const directRefs = Array.from(pNode.getElementsByTagName("FeatureRef")).map(r => r.textContent?.trim()).filter(Boolean);
-      const cacheKey = directRefs.join('|');
-      if (featureCache.has(cacheKey)) return featureCache.get(cacheKey);
-      const resolved = [];
-      const visited = new Set();
-      const traverse = (fCode) => {
-        if (!fCode || visited.has(fCode)) return;
-        visited.add(fCode);
-        resolved.push(fCode);
-        const fNode = featureMap.get(fCode);
-        if (fNode) {
-          const subRefs = Array.from(fNode.getElementsByTagName("FeatureRef"));
-          for (const sub of subRefs) {
-            const subCode = sub.textContent?.trim();
-            if (subCode) traverse(subCode);
-          }
-        }
-      };
-      for (const code of directRefs) traverse(code);
-      featureCache.set(cacheKey, resolved);
-      return resolved;
-    };
-    const productsXML = Array.from(xmlDoc.getElementsByTagName("Product"));
-    const optionMap = new Map();
-    for (let i = 0; i < productsXML.length; i++) {
-      const p = productsXML[i];
-      const featureCodes = getProductFeatureCodes(p);
-      for (const fCode of featureCodes) {
-        const featureNode = featureMap.get(fCode);
-        if (featureNode) {
-          const options = Array.from(featureNode.getElementsByTagName("Option"));
-          for (const opt of options) {
-            const optCode = opt.getElementsByTagName("Code")[0]?.textContent?.trim();
-            const optDesc = opt.getElementsByTagName("Description")[0]?.textContent?.trim();
-            const optPriceElem = opt.querySelector("OptionPrice > Value");
-            if (optPriceElem && optCode) {
-              const optPrice = parseFloat(optPriceElem.textContent || "0");
-              const label = optDesc
-                ? (optDesc.toLowerCase().includes(optCode.toLowerCase()) ? optDesc : `${optCode} (${optDesc})`)
-                : optCode;
-              const existing = optionMap.get(optCode);
-              if (!existing) {
-                optionMap.set(optCode, { optCode, label, maxPrice: optPrice, featureCode: fCode });
-              } else {
-                if (optPrice > existing.maxPrice) existing.maxPrice = optPrice;
-                if (!existing.label || existing.label === optCode) existing.label = label;
-              }
-            }
-          }
-        }
-      }
-    }
-    const validColumns = Array.from(optionMap.values()).filter(c => c.maxPrice > 0);
-    const dynamicHeaders = validColumns.map(c => c.label);
-    const result = {
-      baseHeaders: BASE_HEADERS,
-      commercialColumns: validColumns,
-      allHeaders: [...BASE_HEADERS, ...dynamicHeaders]
-    };
-    xmlMatrixCache.set(cacheKey, result);
-    return result;
-  } catch (err) {
-    console.warn("Could not extract matrix columns:", err);
-    return { baseHeaders: BASE_HEADERS, commercialColumns: [], allHeaders: BASE_HEADERS };
-  }
+  return extractCatalogMatrixColumnsShared(xmlText);
 };
 
 /**
@@ -498,19 +413,19 @@ const getCatalogExcelColumns = (summary, fallbackCsvRaw = null, fallbackXmlRaw =
 
 const QUICK_PROMPTS = [
   {
-    icon: Database,
-    label: "XML to Excel Conversion",
-    q: "How does Alysa transform my XML file into a structured Excel matrix ready for download?"
+    icon: Table,
+    label: "Export Data Client (Live Editor)",
+    q: "How do I integrate and generate all price changes live inside Export Data Client, and how does the complementary Excel export work?"
   },
   {
     icon: Cpu,
-    label: "Live Update",
-    q: "What are the two ways I can explore products and update prices in the catalog?"
+    label: "Complete Update Flow",
+    q: "Explain step by step how to update my XML catalog from start to finish using the primary live workflow and the complementary options."
   },
   {
     icon: BarChart2,
-    label: "Price Audit",
-    q: "How do you audit and compare price variations, new products, and discontinued items?"
+    label: "Audit & XML Injection",
+    q: "How do you audit price variations, detect anomalies, and inject the approved changes into the final XML for CET Designer?"
   },
   {
     icon: Shield,
@@ -524,13 +439,13 @@ const AI_GUIDE_QUESTIONS = [
     category: "Ingestion & Upload",
     tag: "Zero Effort",
     q: "What do I need to do as a user to start processing in the XML Pipeline?",
-    desc: "The user only uploads the file; Alysa autonomously handles 100% of the extraction, relational mapping, and analysis without manual intervention."
+    desc: "Simply upload your master .xml file; Alysa autonomously destructures all SKUs, features, and surcharge options in memory and enables Export Data Client."
   },
   {
     category: "Ingestion & Upload",
     tag: "File Formats",
     q: "What file formats can I upload (Master XML, CSV, XLSX, CET export)?",
-    desc: "Native compatibility and autonomous parsing of manufacturer XML schemas, CSV price matrices, and update spreadsheets."
+    desc: "Native compatibility with CET Designer XML schemas as the primary source, plus complementary CSV/XLSX price matrices via /importBase."
   },
   {
     category: "Ingestion & Upload",
@@ -552,39 +467,39 @@ const AI_GUIDE_QUESTIONS = [
   },
   {
     category: "XML Conversion",
-    tag: "Structure",
-    q: "How does Alysa convert raw XML into a clean, structured relational matrix?",
-    desc: "Autonomous multi-node breakdown of SKUs, dynamic variable options, and commercial product rules executed entirely by AI."
+    tag: "Export Data Client",
+    q: "How do I use Export Data Client (STEP 2) to filter and edit my catalog matrix live?",
+    desc: "Primary workspace with an interactive virtualized matrix and Alysa assistant where you filter by typologies (/sillas, /mesas) or surcharges and apply batch or cell edits live."
   },
   {
     category: "XML Conversion",
     tag: "CET Designer",
     q: "How does the AI generate a catalog ready to import directly into CET Designer?",
-    desc: "Autonomous generation of CET 3D-compliant schemas, graphical placement rules validation, and verified manufacturer part numbers."
+    desc: "Surgical DOM injection via /injectXML that transfers your audited changes into the master XML while preserving 100% of CET namespaces and tags."
   },
   {
     category: "XML Conversion",
-    tag: "20/20 & BIM",
-    q: "Is the converted catalog compatible with 20/20 Design environments and BIM standards?",
-    desc: "Standardized normalization tailored for architectural specification software, CAD libraries, and commercial procurement systems."
+    tag: "Complementary Excel",
+    q: "When should I use the Excel export in Export Data Client as a complementary flow?",
+    desc: "Download the styled .xlsx matrix to share a clean price sheet with clients, or to edit prices offline and re-upload via /importBase."
   },
   {
     category: "XML Conversion",
     tag: "Download",
-    q: "How do I download the updated, restructured XML result file?",
-    desc: "Use direct instant download from the report cards once the autonomous engine finishes processing."
+    q: "How do I inspect and download the updated, certified XML result file?",
+    desc: "After running the comparison and clicking Inject into XML (/injectXML), download it directly from the chat or inspect it in STEP 3: Certified XML & Matrix Viewer."
   },
   {
     category: "XML Conversion",
     tag: "Dynamic Options",
     q: "How does the AI handle dynamic product options, finishes, and dimensional modifiers?",
-    desc: "Self-healing option tree reconciliation matching finishes, tier surcharges, and fabric codes against official manufacturer specifications."
+    desc: "Protects $0 USD base finishes and dynamically maps active commercial surcharges (> $0 USD) as editable columns in Export Data Client."
   },
   {
     category: "AI Comparison",
     tag: "Process",
-    q: "How does the AI cross-reference the base XML against the new catalog update?",
-    desc: "Autonomous algorithmic comparison that identifies price updates, added items, discontinued SKUs, and substitutions in seconds."
+    q: "How does the AI cross-reference the base XML against my live edits or uploaded Excel?",
+    desc: "Click Run Comparison in Export Data Client (or /executeProcess) to compare cell by cell and identify price updates, added items, and discontinued SKUs."
   },
   {
     category: "AI Comparison",
@@ -596,19 +511,19 @@ const AI_GUIDE_QUESTIONS = [
     category: "AI Comparison",
     tag: "Tolerances",
     q: "Does the AI classify pricing discrepancies by financial impact or tolerance thresholds?",
-    desc: "Predictive risk segmentation separating critical margin variances, minor price index shifts, and structural design updates."
+    desc: "Predictive risk segmentation separating critical margin variances, $0 price alerts, and normal price index shifts."
   },
   {
     category: "Autonomous Pipeline",
     tag: "Weeks to Seconds",
     q: "Why does the pipeline compress 3 weeks of manual engineering into seconds?",
-    desc: "Full end-to-end automation: the user only uploads the file, and AI runs the entire extraction, comparison, reconciliation, and XML rebuilding."
+    desc: "Full end-to-end automation: upload the XML, generate changes live in Export Data Client with Alysa, audit discrepancies, and inject directly into the XML."
   },
   {
     category: "Autonomous Pipeline",
     tag: "Slash Commands",
-    q: "What slash commands ('/') are available to navigate and control the pipeline?",
-    desc: "Interactive command suite: /importBase, /executeProcess, and /exportCETcsv."
+    q: "What slash commands ('/') are available in the main chat and inside Export Data Client?",
+    desc: "Main chat: /exportCETcsv, /executeProcess, /injectXML, /importBase, /deleteData. Inside Export Data Client: /sillas, /mesas, /configurables, /sin-precio, and more."
   },
   {
     category: "Autonomous Pipeline",
@@ -620,13 +535,13 @@ const AI_GUIDE_QUESTIONS = [
     category: "Autonomous Pipeline",
     tag: "Audit History",
     q: "Is there a persistent historical record of versions and AI-applied transformations?",
-    desc: "Full chronological traceability with cryptographically sound audit logs stored in the database for compliance and quality control."
+    desc: "Full chronological traceability available in STEP 4 (Process & Catalog Grid) with audit logs stored in the database."
   },
   {
     category: "Autonomous Pipeline",
     tag: "Architecture",
     q: "How does the proprietary AI architecture developed by GLYNNE S.A.S. operate?",
-    desc: "Proprietary high-throughput multi-agent architecture and data streaming pipeline engineered by GLYNNE S.A.S."
+    desc: "Proprietary high-throughput multi-agent architecture and live matrix engine engineered by GLYNNE S.A.S."
   }
 ];
 
@@ -2286,14 +2201,14 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         companyName: getActiveTenantKeySync(),
         eventType: 'OPEN_XML_MATRIX',
         title: 'Apertura de Matriz de Catálogo',
-        description: 'El usuario solicitó abrir la tabla y matriz de exportación del catálogo.'
+        description: 'El usuario solicitó abrir la tabla y matriz de edición/exportación del catálogo.'
       });
       setTimeout(() => {
         setMessages(prev => [
           ...prev, 
           { 
             from: 'bot', 
-            text: 'Here is the client export table and matrix (**Export Data Client**):\nYou can download the catalog in **Excel (.xlsx)** or **CSV** format with a single click from the top bar of the matrix.', 
+            text: 'Here is the **Export Data Client** matrix preview:\n• **Primary Flow (Live Matrix Editor):** Click **Edit & Update** in the top bar (or the **STEP 2** sidebar icon) to open the interactive full-screen editor with Alysa, where you can filter by typologies/surcharges, apply batch or cell-by-cell price updates live, and run the comparative audit.\n• **Complementary Flow (Excel Export):** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.', 
             toolId: 'xml_results',
             isNew: true
           }
@@ -2687,15 +2602,51 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
       const data = await res.json();
       if (fileText) data.xml_raw = fileText;
-      if (dbCsvRaw) data.csv_raw = dbCsvRaw;
 
-      // Persistir de inmediato la desestructuración enriquecida en la columna xml_structure_context
+      // Pre-generar y cachear en memoria csv_raw y csv_edit_raw inmediatamente tras subir el XML (apertura en 0ms de Export Data Client)
+      let precomputedCsv = '';
+      if (fileText) {
+        const parsedMatrix = parseXmlToCatalogMatrix(fileText, { includeCsvString: true });
+        if (parsedMatrix?.csvString) {
+          precomputedCsv = parsedMatrix.csvString;
+          setDbCsvRaw(precomputedCsv);
+          data.csv_raw = precomputedCsv;
+          if (typeof window !== 'undefined') {
+            try {
+              sessionStorage.setItem('csv_raw', precomputedCsv);
+              sessionStorage.setItem('csv_edit_raw', precomputedCsv);
+              localStorage.setItem(`csv_edit_raw_${tenantKey}`, precomputedCsv);
+            } catch (_) {}
+          }
+          // Pre-calentar caché del backend en segundo plano sin bloquear
+          try {
+            const fdBase = new FormData();
+            fdBase.append('company_name', tenantKey);
+            fdBase.append('csv_raw', precomputedCsv);
+            fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-base`, {
+              method: 'POST',
+              body: fdBase
+            }).catch(() => {});
+          } catch (_) {}
+        }
+      }
+
+      // Persistir en 1 sola escritura consolidada xml_structure_context + csv_raw + csv_edit_raw (con soporte Storage > 200KB)
       try {
         const structureToStore = { ...data };
-        delete structureToStore.xml_raw; // Evitar duplicar el XML crudo masivo dentro de JSONB
+        delete structureToStore.xml_raw;
         delete structureToStore.csv_raw;
         delete structureToStore.products;
         delete structureToStore.options;
+
+        let csvRefToStore = precomputedCsv || null;
+        if (precomputedCsv && precomputedCsv.length > 200_000) {
+          const csvStoragePath = `csv_matrices/${tenantKey}/csv_base_${Date.now()}.csv`;
+          const stgCsvUrl = await uploadToCatalogsStorage(precomputedCsv, csvStoragePath, 'text/csv');
+          if (stgCsvUrl) {
+            csvRefToStore = `[STORAGE_URL]: ${stgCsvUrl}`;
+          }
+        }
 
         const payloadContext = {
           company_name: tenantKey,
@@ -2703,12 +2654,15 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           xml_name: (file.name || '').replace(/\.xml$/i, '').trim(),
           xml_structure_context: structureToStore
         };
+        if (csvRefToStore) {
+          payloadContext.csv_raw = csvRefToStore;
+          payloadContext.csv_edit_raw = csvRefToStore;
+        }
         if (currentUser?.id) payloadContext.user_id = currentUser.id;
 
         await upsertGeneralProcessRecord(payloadContext, tenantKey);
-        console.log('[+] xml_structure_context persistido exitosamente en ClientsSERVEX_General_Procces');
       } catch (saveContextErr) {
-        console.warn('[-] Advertencia persistiendo xml_structure_context en Supabase:', saveContextErr);
+        console.warn('[-] Advertencia persistiendo contexto y matriz base en Supabase:', saveContextErr);
       }
 
       const botTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
