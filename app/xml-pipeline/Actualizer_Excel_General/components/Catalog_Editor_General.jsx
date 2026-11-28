@@ -49,7 +49,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
-import { parseXmlToCatalogMatrix } from '@/app/lib/xmlMatrixParser';
+import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 
@@ -943,7 +943,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       return headers;
     }
     const activeCol = mcpActiveSkuFilter.targetCol;
-    return headers.filter((h) => BASE_HEADERS.includes(h) || h === activeCol);
+    return headers.filter((h) => BASE_HEADERS.includes(h) || isBasePriceColumn(h) || h === activeCol);
   }, [headers, mcpActiveSkuFilter?.targetCol]);
 
   // Sincronizar automáticamente la columna seleccionada con el panel de ajuste en lote
@@ -1643,12 +1643,12 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
       const worksheet = XLSX.utils.json_to_sheet(rowsToExport, { header: currentHeaders });
 
-      worksheet['!cols'] = currentHeaders.map((h, idx) => {
-        if (idx === 0) return { wch: 16 }; // Model #
-        if (idx === 1) return { wch: 14 }; // List Price
-        if (idx === 2) return { wch: 12 }; // Weight
-        if (idx === 3) return { wch: 18 }; // Classic/ Premium
-        if (idx === 4) return { wch: 36 }; // Model Name
+      worksheet['!cols'] = currentHeaders.map((h) => {
+        if (h === 'Model #') return { wch: 16 };
+        if (isBasePriceColumn(h)) return { wch: Math.max(String(h || '').length + 4, 14) };
+        if (h === 'Weight') return { wch: 12 };
+        if (h === 'Classic/ Premium') return { wch: 18 };
+        if (h === 'Model Name') return { wch: 36 };
         return { wch: Math.max(String(h || '').length + 5, 15) };
       });
       worksheet['!rows'] = [
@@ -1668,7 +1668,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       const rawExcelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
       let finalExcelBytes;
       try {
-        finalExcelBytes = applyExcelVisualStyling(rawExcelBuffer);
+        finalExcelBytes = applyExcelVisualStyling(rawExcelBuffer, currentHeaders);
       } catch (styleErr) {
         console.warn('Fallback a Excel sin estilos adicionales:', styleErr);
         finalExcelBytes = rawExcelBuffer;
@@ -2475,11 +2475,11 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
                         {tableHeaders.map((colKey, colIdx) => {
                           const isSkuCol = colIdx === 0;
-                          const isPriceCol = colIdx === 1;
+                          const isPriceCol = isBasePriceColumn(colKey);
                           const isTargetCol = colKey === mcpActiveSkuFilter?.targetCol;
-                          const isOptionCol = !BASE_HEADERS.includes(colKey);
+                          const isOptionCol = !BASE_HEADERS.includes(colKey) && !isPriceCol;
                           const isNumeric = isPriceCol || isOptionCol;
-                          const isHighlight = colKey === 'Model #' || colKey === 'List Price' || isTargetCol;
+                          const isHighlight = colKey === 'Model #' || isPriceCol || isTargetCol;
 
                           const currentVal = row[colKey];
                           const origVal = baseRow ? baseRow[colKey] : '';

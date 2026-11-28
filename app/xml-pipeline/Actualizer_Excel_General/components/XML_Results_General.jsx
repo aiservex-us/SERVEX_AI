@@ -17,6 +17,7 @@ import {
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
+import { extractProductBasePrices, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 
@@ -114,7 +115,10 @@ const CUSTOM_EXCEL_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone
   </cellStyles>
 </styleSheet>`;
 
-export const applyExcelVisualStyling = (xlsxArrayBuffer) => {
+export const applyExcelVisualStyling = (xlsxArrayBuffer, headersList = []) => {
+  const extraBasePriceCount = Array.isArray(headersList) && headersList.length > 0
+    ? Math.max(0, headersList.filter((h) => isBasePriceColumn(h)).length - 1)
+    : 0;
   const bytes = new Uint8Array(xlsxArrayBuffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const encoder = new TextEncoder();
@@ -176,12 +180,12 @@ export const applyExcelVisualStyling = (xlsxArrayBuffer) => {
           let sIdx = 0;
 
           if (isHeader) {
-            sIdx = colIdx < 5 ? 1 : 2;
+            sIdx = colIdx < 5 + extraBasePriceCount ? 1 : 2;
           } else {
             if (colIdx === 0) sIdx = isEvenData ? 4 : 3;
-            else if (colIdx === 1) sIdx = isEvenData ? 6 : 5;
-            else if (colIdx === 2 || colIdx === 3) sIdx = isEvenData ? 8 : 7;
-            else if (colIdx === 4) sIdx = isEvenData ? 10 : 9;
+            else if (colIdx >= 1 && colIdx <= 1 + extraBasePriceCount) sIdx = isEvenData ? 6 : 5;
+            else if (colIdx === 2 + extraBasePriceCount || colIdx === 3 + extraBasePriceCount) sIdx = isEvenData ? 8 : 7;
+            else if (colIdx === 4 + extraBasePriceCount) sIdx = isEvenData ? 10 : 9;
             else {
               if (hasVal) sIdx = isEvenData ? 12 : 11;
               else sIdx = isEvenData ? 14 : 13;
@@ -326,8 +330,8 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
       || p.getElementsByTagName("ClassificationRef")[0]?.textContent 
       || "Standard";
     
-    const priceElement = p.getElementsByTagName("Price")[0];
-    const basePrice = priceElement ? parseFloat(priceElement.getElementsByTagName("Value")[0]?.textContent || "0") : 0;
+    const basePrices = extractProductBasePrices(p);
+    const basePrice = basePrices[0]?.priceVal || 0;
     const weight = p.getElementsByTagName("Weight")[0]?.textContent || "N/A";
 
     const featureCodes = getProductFeatureCodes(p);
@@ -356,6 +360,14 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
 
       row["Model #"] = baseSku;
       row["List Price"] = basePrice;
+      if (basePrices.length > 1) {
+        for (let bIdx = 1; bIdx < basePrices.length; bIdx++) {
+          const bp = basePrices[bIdx];
+          if (bp && bp.colName && computedHeaders.includes(bp.colName)) {
+            row[bp.colName] = bp.priceVal > 0 ? bp.priceVal : "";
+          }
+        }
+      }
       row["Weight"] = weight;
       row["Classic/ Premium"] = classification;
       row["Model Name"] = description;
@@ -558,12 +570,19 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
       setTotalProductsInXml(productsXML.length);
 
       const optionMap = new Map();
+      const extraBasePriceColsSet = new Set();
 
       for (let i = 0; i < productsXML.length; i++) {
         if (i > 0 && i % 200 === 0) {
           await yieldToMainThread();
         }
         const p = productsXML[i];
+        const basePrices = extractProductBasePrices(p);
+        if (basePrices.length > 1) {
+          for (let bIdx = 1; bIdx < basePrices.length; bIdx++) {
+            extraBasePriceColsSet.add(basePrices[bIdx].colName);
+          }
+        }
         const featureCodes = getProductFeatureCodes(p);
         for (const fCode of featureCodes) {
           const featureNode = featureMap.get(fCode);
@@ -597,9 +616,14 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
         }
       }
 
+      const extraBasePriceHeaders = Array.from(extraBasePriceColsSet);
+      const computedBaseHeaders = extraBasePriceHeaders.length > 0
+        ? ["Model #", "List Price", ...extraBasePriceHeaders, "Weight", "Classic/ Premium", "Model Name"]
+        : BASE_HEADERS;
+
       const validColumns = Array.from(optionMap.values()).filter(c => c.maxPrice > 0);
       const dynamicOptionHeaders = validColumns.map(c => c.label);
-      const computedHeaders = [...BASE_HEADERS, ...dynamicOptionHeaders];
+      const computedHeaders = [...computedBaseHeaders, ...dynamicOptionHeaders];
       
       setMatrixHeaders(computedHeaders);
 
@@ -838,12 +862,12 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
       const worksheet = XLSX.utils.json_to_sheet(rowsToExport, { header: matrixHeaders });
 
       // Configurar anchos de columna inteligentes, alto de filas y autofiltro
-      worksheet['!cols'] = matrixHeaders.map((h, idx) => {
-        if (idx === 0) return { wch: 16 }; // Model #
-        if (idx === 1) return { wch: 14 }; // List Price
-        if (idx === 2) return { wch: 12 }; // Weight
-        if (idx === 3) return { wch: 18 }; // Classic/ Premium
-        if (idx === 4) return { wch: 36 }; // Model Name
+      worksheet['!cols'] = matrixHeaders.map((h) => {
+        if (h === 'Model #') return { wch: 16 };
+        if (isBasePriceColumn(h)) return { wch: Math.max(String(h || '').length + 4, 14) };
+        if (h === 'Weight') return { wch: 12 };
+        if (h === 'Classic/ Premium') return { wch: 18 };
+        if (h === 'Model Name') return { wch: 36 };
         return { wch: Math.max(String(h || '').length + 5, 15) };
       });
       worksheet['!rows'] = [
@@ -863,7 +887,7 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
       const rawExcelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
       let finalExcelBytes;
       try {
-        finalExcelBytes = applyExcelVisualStyling(rawExcelBuffer);
+        finalExcelBytes = applyExcelVisualStyling(rawExcelBuffer, matrixHeaders);
       } catch (styleErr) {
         console.warn('Fallback a Excel sin estilos adicionales:', styleErr);
         finalExcelBytes = rawExcelBuffer;
@@ -1060,12 +1084,12 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
                       if (!BASE_HEADERS.includes(header) && (value === 0 || value === "0")) {
                         value = "";
                       }
-                      if (header === "List Price") {
-                        const numPrice = Number(p["List Price"] || 0);
+                      if (isBasePriceColumn(header)) {
+                        const numPrice = Number(p[header] || 0);
                         value = numPrice > 0 ? `$${numPrice.toLocaleString()}` : "";
                       }
                       
-                      const isHighlight = header === 'Model #' || header === 'List Price';
+                      const isHighlight = header === 'Model #' || isBasePriceColumn(header);
                       return (
                         <td key={header + i} className={`p-0 border-r border-b ${isDarkMode ? 'border-white/5' : 'border-slate-100'} bg-transparent`}>
                           <div 

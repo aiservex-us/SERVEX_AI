@@ -32,7 +32,7 @@ import AiAuditExplanationCard from './AiAuditExplanationCard.jsx';
 import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
-import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared } from '@/app/lib/xmlMatrixParser';
+import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 // Función utilitaria para eliminar emojis de respuestas y textos (prohibición estricta de emojis en interfaz y chat)
 export const stripEmojis = (str) => {
   if (!str || typeof str !== 'string') return str || '';
@@ -132,17 +132,46 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = []) => {
       if (cleanVal === "" || isNaN(Number(cleanVal))) continue;
 
       const baseCode = modelId.split("/")[0].trim().toLowerCase();
-      const isListPrice = /^(list\s*price|precio|price|2026\s*list\s*price|precio\s*lista)$/i.test(colName);
+      const isListPrice = /^(list\s*price|precio|price|2026\s*list\s*price|precio\s*lista)$/i.test(colName) || isBasePriceColumn(colName);
 
       const targetProduct = productMap.get(baseCode);
 
       if (isListPrice && targetProduct) {
-        // Actualizar List Price del Producto
-        let priceNode = targetProduct.getElementsByTagName("Price")[0];
+        // Localizar nodos <Price> hijos directos del <Product> (soporta 1 o múltiples List Price base)
+        const directPrices = Array.from(targetProduct.children || targetProduct.childNodes || []).filter((n) => {
+          const t = n.localName || n.nodeName;
+          return t === "Price" || t === "ListPrice";
+        });
+        const priceNodes = directPrices.length > 0 ? directPrices : Array.from(targetProduct.getElementsByTagName("Price"));
+
+        let priceNode = priceNodes[0] || null;
+        const refMatch = colName.match(/^List\s+Price\s*\(([^)]+)\)$/i);
+        const idxMatch = colName.match(/^List\s+Price\s+#?(\d+)$/i);
+
+        if (refMatch && refMatch[1]) {
+          const wantedRef = refMatch[1].trim().toLowerCase();
+          const byRef = priceNodes.find((pn) => {
+            const pRef = (
+              pn.getElementsByTagName("PriceListRef")[0]?.textContent ||
+              pn.getElementsByTagName("Code")[0]?.textContent ||
+              pn.getElementsByTagName("Grade")[0]?.textContent ||
+              pn.getAttribute?.("PriceListRef") ||
+              ""
+            ).trim().toLowerCase();
+            return pRef === wantedRef;
+          });
+          if (byRef) priceNode = byRef;
+        } else if (idxMatch && idxMatch[1]) {
+          const targetIdx = parseInt(idxMatch[1], 10) - 1;
+          if (targetIdx >= 0 && targetIdx < priceNodes.length) {
+            priceNode = priceNodes[targetIdx];
+          }
+        }
+
         if (!priceNode) {
           priceNode = xmlDoc.createElement("Price");
           const pref = xmlDoc.createElement("PriceListRef");
-          pref.textContent = defaultPriceListRef;
+          pref.textContent = refMatch && refMatch[1] ? refMatch[1].trim() : defaultPriceListRef;
           priceNode.appendChild(pref);
           targetProduct.appendChild(priceNode);
         }
@@ -307,6 +336,13 @@ const getCatalogExcelColumns = (summary, fallbackCsvRaw = null, fallbackXmlRaw =
           const matchBase = DEFAULT_BASE_COLUMNS.find(b => b.code.toLowerCase() === h.toLowerCase() || b.label.toLowerCase() === h.toLowerCase());
           if (matchBase) {
             baseCols.push(matchBase);
+          } else if (isBasePriceColumn(h)) {
+            baseCols.push({
+              code: h,
+              label: h,
+              type: "Base Price (USD)",
+              desc: "Additional base list price detected in XML"
+            });
           } else if (idx < 5 && baseLabels.some(bl => bl.toLowerCase().includes(h.toLowerCase()))) {
             baseCols.push({
               code: h,
@@ -375,10 +411,21 @@ const getCatalogExcelColumns = (summary, fallbackCsvRaw = null, fallbackXmlRaw =
         price: String(c.maxPrice),
         featureName: c.featureCode || 'Commercial Option'
       }));
+      const dynamicBaseCols = Array.isArray(parsed.baseHeaders) && parsed.baseHeaders.length > 5
+        ? parsed.baseHeaders.map((bh) => {
+            const found = DEFAULT_BASE_COLUMNS.find((d) => d.code === bh);
+            return found || {
+              code: bh,
+              label: bh,
+              type: "Base Price (USD)",
+              desc: "Additional base list price detected in XML"
+            };
+          })
+        : DEFAULT_BASE_COLUMNS;
       return {
-        baseColumns: DEFAULT_BASE_COLUMNS,
+        baseColumns: dynamicBaseCols,
         commercialColumns: commCols,
-        totalColumns: DEFAULT_BASE_COLUMNS.length + commCols.length
+        totalColumns: dynamicBaseCols.length + commCols.length
       };
     }
   }

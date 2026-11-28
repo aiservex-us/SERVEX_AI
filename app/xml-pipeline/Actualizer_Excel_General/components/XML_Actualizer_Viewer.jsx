@@ -40,7 +40,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { getProductTypology, PRODUCT_TYPOLOGY_RULES } from './Catalog_Editor_General.jsx';
-import { parseXmlToCatalogMatrix } from '@/app/lib/xmlMatrixParser';
+import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 const ROW_HEIGHT = 38;
@@ -260,7 +260,7 @@ export default function XMLActualizerViewer({
         return;
       }
 
-      const dynCols = parsed.allHeaders.filter((h) => !BASE_HEADERS.includes(h));
+      const dynCols = parsed.allHeaders.filter((h) => !BASE_HEADERS.includes(h) && !isBasePriceColumn(h));
       const enrichedRows = parsed.rows.map((r) => {
         const sku = String(r['Model #'] || '');
         const desc = String(r['Model Name'] || '');
@@ -291,7 +291,7 @@ export default function XMLActualizerViewer({
       return { options: [], familias: [], tipologias: [], calidad: [] };
     }
 
-    const optionCols = headers.filter((h) => !BASE_HEADERS.includes(h));
+    const optionCols = headers.filter((h) => !BASE_HEADERS.includes(h) && !isBasePriceColumn(h));
 
     const parsedRows = rows.map((r) => {
       const sku = String(r['Model #'] || '').trim();
@@ -1258,7 +1258,7 @@ export default function XMLActualizerViewer({
                                 } ${
                                   isModel
                                     ? isDarkMode ? 'font-bold text-white font-mono' : 'font-bold text-slate-900 font-mono'
-                                    : colKey === 'List Price'
+                                    : isBasePriceColumn(colKey)
                                     ? 'text-emerald-400 font-semibold'
                                     : isDarkMode ? 'text-zinc-300' : 'text-slate-700'
                                 }`}

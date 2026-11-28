@@ -3,6 +3,90 @@ import Papa from 'papaparse';
 
 export const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 
+/**
+ * Determina si una columna corresponde a 'List Price' o a un precio base adicional
+ * detectado en catálogos XML con múltiples nodos <Price> por <Product> (ej. 'List Price (P2)', 'List Price 2').
+ */
+export function isBasePriceColumn(colName) {
+  if (!colName || typeof colName !== 'string') return false;
+  const trimmed = colName.trim();
+  if (trimmed === 'List Price') return true;
+  return /^List\s+Price\s+(\([^)]+\)|#?\d+)$/i.test(trimmed);
+}
+
+/**
+ * Extrae todos los nodos <Price> (o <ListPrice>) hijos directos de un <Product>.
+ * Retorna una lista ordenada [{ colName, priceVal, refCode, index }].
+ * - El primer nodo siempre se mapea a "List Price" (100% compatible con catálogos estándar).
+ * - Si el producto tiene un 2do, 3er... nodo <Price>, se nombra "List Price (<Ref>)" o "List Price <N>".
+ */
+export function extractProductBasePrices(pNode) {
+  if (!pNode) return [{ colName: 'List Price', priceVal: 0, refCode: '', index: 0 }];
+
+  const directPriceNodes = [];
+  const children = pNode.children || pNode.childNodes || [];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    const tag = child.localName || child.nodeName;
+    if (tag === 'Price' || tag === 'ListPrice') {
+      directPriceNodes.push(child);
+    }
+  }
+
+  if (directPriceNodes.length === 0) {
+    const fallback = pNode.getElementsByTagName('Price')[0] || pNode.getElementsByTagName('ListPrice')[0];
+    if (fallback) directPriceNodes.push(fallback);
+  }
+
+  if (directPriceNodes.length === 0) {
+    return [{ colName: 'List Price', priceVal: 0, refCode: '', index: 0 }];
+  }
+
+  const firstRef =
+    directPriceNodes[0].getElementsByTagName('PriceListRef')[0]?.textContent?.trim() ||
+    directPriceNodes[0].getElementsByTagName('Code')[0]?.textContent?.trim() ||
+    directPriceNodes[0].getElementsByTagName('Grade')[0]?.textContent?.trim() ||
+    directPriceNodes[0].getAttribute?.('PriceListRef')?.trim() ||
+    directPriceNodes[0].getAttribute?.('Code')?.trim() ||
+    '';
+
+  const usedColNames = new Set(['List Price']);
+  const results = [];
+
+  for (let idx = 0; idx < directPriceNodes.length; idx++) {
+    const pElem = directPriceNodes[idx];
+    const valNode = pElem.getElementsByTagName('Value')[0];
+    const rawText = valNode ? valNode.textContent : pElem.textContent;
+    const numVal = parseFloat(String(rawText || '0').replace(/[^0-9.-]/g, ''));
+    const priceVal = Number.isNaN(numVal) ? 0 : numVal;
+
+    const refCode =
+      pElem.getElementsByTagName('PriceListRef')[0]?.textContent?.trim() ||
+      pElem.getElementsByTagName('Code')[0]?.textContent?.trim() ||
+      pElem.getElementsByTagName('Grade')[0]?.textContent?.trim() ||
+      pElem.getElementsByTagName('Level')[0]?.textContent?.trim() ||
+      pElem.getAttribute?.('PriceListRef')?.trim() ||
+      pElem.getAttribute?.('Code')?.trim() ||
+      '';
+
+    if (idx === 0) {
+      results.push({ colName: 'List Price', priceVal, refCode: firstRef, index: 0 });
+    } else {
+      let candidateName =
+        refCode && refCode.toLowerCase() !== firstRef.toLowerCase()
+          ? `List Price (${refCode})`
+          : `List Price ${idx + 1}`;
+      if (usedColNames.has(candidateName)) {
+        candidateName = `List Price ${idx + 1}`;
+      }
+      usedColNames.add(candidateName);
+      results.push({ colName: candidateName, priceVal, refCode, index: idx });
+    }
+  }
+
+  return results;
+}
+
 // Caché LRU en memoria para evitar re-parsear el mismo XML con DOMParser al cambiar entre vistas
 const MAX_CACHE_ENTRIES = 6;
 const xmlParseCache = new Map();
@@ -112,10 +196,21 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
       };
     }
 
-    // 1. Extraer opciones comerciales con recargo activo (> $0 USD)
+    // 1. Extraer opciones comerciales con recargo activo (> $0 USD) y detectar si hay múltiples List Price base
     const optionMap = new Map();
+    const extraBasePriceColsSet = new Set();
+    const productPricesCache = new Array(productsXML.length);
+
     for (let i = 0; i < productsXML.length; i++) {
       const p = productsXML[i];
+      const basePrices = extractProductBasePrices(p);
+      productPricesCache[i] = basePrices;
+      if (basePrices.length > 1) {
+        for (let bIdx = 1; bIdx < basePrices.length; bIdx++) {
+          extraBasePriceColsSet.add(basePrices[bIdx].colName);
+        }
+      }
+
       const featureCodes = getProductFeatureCodes(p);
       for (const fCode of featureCodes) {
         const featureNode = featureMap.get(fCode);
@@ -145,9 +240,15 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
       }
     }
 
+    const extraBasePriceHeaders = Array.from(extraBasePriceColsSet);
+    const computedBaseHeaders =
+      extraBasePriceHeaders.length > 0
+        ? ['Model #', 'List Price', ...extraBasePriceHeaders, 'Weight', 'Classic/ Premium', 'Model Name']
+        : BASE_HEADERS;
+
     const validColumns = Array.from(optionMap.values()).filter((c) => c.maxPrice > 0);
     const dynamicHeaders = validColumns.map((c) => c.label);
-    const allHeaders = [...BASE_HEADERS, ...dynamicHeaders];
+    const allHeaders = [...computedBaseHeaders, ...dynamicHeaders];
 
     // 2. Construir filas de productos
     const rows = new Array(productsXML.length);
@@ -157,8 +258,8 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
         p.getElementsByTagName('ModelNumber')[0]?.textContent?.trim() ||
         p.getElementsByTagName('Code')[0]?.textContent?.trim() ||
         '';
-      const priceElem = p.querySelector('Price > Value');
-      const listPrice = priceElem ? parseFloat(priceElem.textContent || '0') : 0;
+      const basePrices = productPricesCache[i] || [{ colName: 'List Price', priceVal: 0 }];
+      const listPrice = basePrices[0]?.priceVal || 0;
       const weightElem = p.getElementsByTagName('Weight')[0];
       const weight = weightElem ? weightElem.textContent?.trim() || 'N/A' : 'N/A';
 
@@ -175,11 +276,24 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
 
       const row = {
         'Model #': model,
-        'List Price': listPrice > 0 ? listPrice : '',
-        'Weight': weight,
-        'Classic/ Premium': category,
-        'Model Name': modelName
+        'List Price': listPrice > 0 ? listPrice : ''
       };
+
+      if (extraBasePriceHeaders.length > 0) {
+        for (const extraCol of extraBasePriceHeaders) {
+          row[extraCol] = '';
+        }
+        for (let bIdx = 1; bIdx < basePrices.length; bIdx++) {
+          const bp = basePrices[bIdx];
+          if (bp && bp.colName) {
+            row[bp.colName] = bp.priceVal > 0 ? bp.priceVal : '';
+          }
+        }
+      }
+
+      row['Weight'] = weight;
+      row['Classic/ Premium'] = category;
+      row['Model Name'] = modelName;
 
       const pOptionPrices = new Map();
       const pFeatureCodes = getProductFeatureCodes(p);
@@ -214,7 +328,8 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
       : '';
 
     const result = {
-      baseHeaders: BASE_HEADERS,
+      baseHeaders: computedBaseHeaders,
+      extraBasePriceHeaders,
       commercialColumns: validColumns,
       allHeaders,
       rows,
