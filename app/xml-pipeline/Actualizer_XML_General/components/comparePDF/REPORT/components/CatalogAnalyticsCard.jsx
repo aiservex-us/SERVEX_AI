@@ -218,8 +218,8 @@ export default function CatalogAnalyticsCard({ data, onCommandSelect, isDarkMode
         </div>
 
         {/* ── TABLA DE PRODUCTOS ANALIZADOS (RECTA) ── */}
-        <div className="overflow-x-auto w-full custom-scrollbar">
-          <table className="w-full text-left border-collapse">
+        <div className={`alysa-x-scroll custom-scrollbar overflow-x-auto w-full pb-1 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''}`}>
+          <table className="w-max min-w-full text-left border-collapse">
             <thead>
               <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'border-white/10 bg-white/[0.04] text-zinc-400' : 'border-slate-200 bg-slate-50 text-slate-600'
                 }`}>

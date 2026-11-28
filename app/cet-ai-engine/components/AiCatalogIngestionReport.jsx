@@ -304,7 +304,7 @@ function AiCatalogIngestionReport({
               <span>Header Row Preview (Excel / CSV)</span>
               <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>Row 1 · {totalColumns} Columns</span>
             </div>
-            <div className={`flex items-center gap-1 overflow-x-auto pb-1 ${isDarkMode ? 'scrollbar-thumb-zinc-700' : 'scrollbar-thumb-slate-300'} scrollbar-thin text-[9px] font-mono font-bold rounded-none`}>
+            <div className={`alysa-x-scroll custom-scrollbar flex items-center gap-1 overflow-x-auto pb-1.5 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''} text-[9px] font-mono font-bold rounded-none`}>
               {baseColumns.map((c, i) => (
                 <span key={i} className={`px-2 py-1 rounded-none ${isDarkMode ? 'bg-white/10 border-white/15 text-zinc-200' : 'bg-white border-slate-200 text-slate-700'} border shrink-0 shadow-2xs`}>
                   {c.label}

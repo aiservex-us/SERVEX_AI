@@ -166,8 +166,8 @@ export default function CatalogSummaryCard({ data, onCommandSelect, isDarkMode =
 
         {/* Tabla de Características y Opciones con Recargo */}
         {features.length > 0 ? (
-          <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
-            <table className="w-full border-collapse text-left text-xs">
+          <div className={`alysa-x-scroll custom-scrollbar overflow-x-auto max-h-[420px] overflow-y-auto pb-1 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''}`}>
+            <table className="w-max min-w-full border-collapse text-left text-xs">
               <thead className={`sticky top-0 z-10 text-[10.5px] uppercase font-bold tracking-wider  ${isDarkMode ? 'bg-[#09090b] text-zinc-400 border-b border-white/10' : 'bg-slate-100 text-slate-600 border-b border-slate-200'
                 }`}>
                 <tr>

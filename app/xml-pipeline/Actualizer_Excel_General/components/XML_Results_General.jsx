@@ -10,7 +10,9 @@ import {
   Download,
   FileEdit,
   X,
-  Search
+  Search,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
@@ -293,7 +295,14 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
   const itemsPerPage = 15;
 
   const processedXmlRef = useRef(null);
+  const tableScrollRef = useRef(null);
   const [processedIndex, setProcessedIndex] = useState(0);
+
+  const scrollTableHorizontally = (direction) => {
+    if (!tableScrollRef.current) return;
+    const amount = direction === 'left' ? -320 : 320;
+    tableScrollRef.current.scrollBy({ left: amount, behavior: 'smooth' });
+  };
   const [totalProductsInXml, setTotalProductsInXml] = useState(0);
   const [isExportingFull, setIsExportingFull] = useState(false);
 
@@ -993,10 +1002,13 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
           </p>
         </div>
       ) : (
-        <div className={`w-full max-w-full min-w-0 overflow-x-auto relative custom-scrollbar max-h-[380px] rounded-lg border ${
-          isDarkMode ? 'border-white/10 bg-transparent' : 'border-slate-200 bg-white/90 shadow-xs'
-        } my-1.5`}>
-          <table className="table-auto border-collapse text-left text-[10px] w-full min-w-[700px] bg-transparent">
+        <div
+          ref={tableScrollRef}
+          className={`alysa-x-scroll custom-scrollbar w-full max-w-full min-w-0 overflow-x-auto pb-1.5 relative max-h-[380px] rounded-lg border cursor-grab active:cursor-grabbing ${
+            isDarkMode ? 'border-white/10 bg-transparent' : 'alysa-light-scroll border-slate-200 bg-white/90 shadow-xs'
+          } my-1.5`}
+        >
+          <table className="table-auto border-collapse text-left text-[10px] w-max min-w-full bg-transparent">
             <thead className={`sticky top-0 z-20 backdrop-blur-md border-b ${
               isDarkMode ? 'bg-zinc-900/80 border-white/10' : 'bg-slate-100/95 border-slate-200'
             }`}>
@@ -1085,6 +1097,32 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
           <span>Cols: <strong className={isDarkMode ? 'text-zinc-200' : 'text-slate-700'}>{matrixHeaders.length}</strong></span>
           <span className={isDarkMode ? 'text-white/20' : 'text-slate-300'}>•</span>
           <span>Showing <strong className={isDarkMode ? 'text-zinc-200' : 'text-slate-700'}>{filtered.length}</strong> of <strong className={isDarkMode ? 'text-zinc-200' : 'text-slate-700'}>{products.length}</strong></span>
+          <div className="flex items-center gap-1 ml-1">
+            <button
+              type="button"
+              onClick={() => scrollTableHorizontally('left')}
+              title="Scroll table left"
+              className={`p-1 rounded border transition-all cursor-pointer ${
+                isDarkMode
+                  ? 'bg-white/5 border-white/10 hover:bg-white/15 text-zinc-300 hover:text-white'
+                  : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-900 shadow-2xs'
+              }`}
+            >
+              <ChevronLeft size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollTableHorizontally('right')}
+              title="Scroll table right"
+              className={`p-1 rounded border transition-all cursor-pointer ${
+                isDarkMode
+                  ? 'bg-white/5 border-white/10 hover:bg-white/15 text-zinc-300 hover:text-white'
+                  : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-900 shadow-2xs'
+              }`}
+            >
+              <ChevronRight size={11} />
+            </button>
+          </div>
         </div>
         
         <div className="flex items-center gap-1.5">

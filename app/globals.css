@@ -19,12 +19,83 @@ body {
   font-weight: 300;
 }
 
-/* Ocultar barras de scroll globalmente pero mantener la funcionalidad de scroll */
+/* Ocultar barras de scroll por defecto en contenedores generales */
 * {
-  -ms-overflow-style: none;  /* IE y Edge */
-  scrollbar-width: none;     /* Firefox */
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 *::-webkit-scrollbar {
-  display: none;             /* Chrome, Safari y Opera */
+  display: none;
+}
+
+/* ── BARRA DE SCROLL HORIZONTAL & VERTICAL ARQUITECTÓNICA SERVEX (TABLAS Y MATRICES) ── */
+.alysa-x-scroll,
+.alysa-table-wrapper,
+.custom-scrollbar {
+  -ms-overflow-style: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.04) !important;
+}
+
+.alysa-x-scroll::-webkit-scrollbar,
+.alysa-table-wrapper::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar {
+  display: block !important;
+  width: 6px !important;
+  height: 8px !important;
+}
+
+.alysa-x-scroll::-webkit-scrollbar-track,
+.alysa-table-wrapper::-webkit-scrollbar-track,
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 9999px !important;
+}
+
+.alysa-x-scroll::-webkit-scrollbar-thumb,
+.alysa-table-wrapper::-webkit-scrollbar-thumb,
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.26) !important;
+  border-radius: 9999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  transition: background-color 0.2s ease !important;
+}
+
+.alysa-x-scroll::-webkit-scrollbar-thumb:hover,
+.alysa-table-wrapper::-webkit-scrollbar-thumb:hover,
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.52) !important;
+}
+
+.alysa-x-scroll::-webkit-scrollbar-thumb:active,
+.alysa-table-wrapper::-webkit-scrollbar-thumb:active,
+.custom-scrollbar::-webkit-scrollbar-thumb:active {
+  background: rgba(255, 255, 255, 0.78) !important;
+}
+
+.alysa-x-scroll::-webkit-scrollbar-corner,
+.alysa-table-wrapper::-webkit-scrollbar-corner,
+.custom-scrollbar::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+/* Adaptación para Modo Claro */
+.alysa-light-scroll {
+  scrollbar-color: rgba(24, 24, 27, 0.32) rgba(24, 24, 27, 0.05) !important;
+}
+
+.alysa-light-scroll::-webkit-scrollbar-track {
+  background: rgba(24, 24, 27, 0.04) !important;
+  border-top: 1px solid rgba(24, 24, 27, 0.08) !important;
+}
+
+.alysa-light-scroll::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 27, 0.28) !important;
+  border: 1px solid rgba(24, 24, 27, 0.12) !important;
+}
+
+.alysa-light-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 24, 27, 0.52) !important;
 }

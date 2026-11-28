@@ -686,8 +686,8 @@ marked.use({
   renderer: {
     table(token) {
       const orig = origRenderer.table.call(this, token);
-      return `<div class="alysa-table-wrapper my-4 overflow-x-auto rounded-lg border shadow-md inline-block max-w-full w-full">
-        ${orig.replace('<table>', '<table class="w-full text-left text-[12.5px]">')
+      return `<div class="alysa-table-wrapper alysa-x-scroll custom-scrollbar my-4 overflow-x-auto pb-1 rounded-lg border shadow-md block max-w-full w-full cursor-grab active:cursor-grabbing">
+        ${orig.replace('<table>', '<table class="w-max min-w-full text-left text-[12.5px]">')
           .replace('<thead>', '<thead class="border-b font-bold uppercase tracking-wider text-[11px]">')
           .replace('<tbody>', '<tbody class="divide-y">')}
       </div>`;
@@ -1386,7 +1386,7 @@ const BotMessage = React.memo(({ text, inspectionReport, catalogData, onCommandS
   return (
     <div
       onClick={handleClick}
-      className={`alysa-markdown-flow text-sm font-sans flex flex-col gap-2 w-full max-w-full overflow-x-auto overflow-y-hidden ${isDarkMode
+      className={`alysa-markdown-flow text-sm font-sans flex flex-col gap-2 w-full max-w-full min-w-0 overflow-visible ${isDarkMode
         ? `text-zinc-100 
              [&_p]:text-zinc-100 [&_p]:leading-relaxed [&_p]:my-1.5
              [&_strong]:text-white [&_strong]:font-bold
@@ -1404,11 +1404,11 @@ const BotMessage = React.memo(({ text, inspectionReport, catalogData, onCommandS
              [&_blockquote]:border-white/30 [&_blockquote]:bg-white/[0.03] [&_blockquote]:text-zinc-300
              [&_hr]:border-white/10 [&_hr]:my-3
              [&_.alysa-table-wrapper]:border-white/10 [&_.alysa-table-wrapper]:bg-[#09090b]/70 [&_.alysa-table-wrapper]:backdrop-blur-md [&_.alysa-table-wrapper]:shadow-lg
-             [&_table]:w-full [&_table]:border-collapse [&_table]:text-zinc-200
+             [&_table]:w-max [&_table]:min-w-full [&_table]:border-collapse [&_table]:text-zinc-200
              [&_thead]:bg-white/[0.06] [&_thead]:border-b [&_thead]:border-white/10 [&_thead]:text-zinc-300
-             [&_th]:px-3.5 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-zinc-300 [&_th]:border-b [&_th]:border-white/10
+             [&_th]:px-3.5 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-zinc-300 [&_th]:border-b [&_th]:border-white/10 [&_th]:whitespace-nowrap
              [&_tbody]:divide-y [&_tbody]:divide-white/[0.06]
-             [&_td]:px-3.5 [&_td]:py-2.5 [&_td]:text-xs [&_td]:text-zinc-300 [&_td]:border-b [&_td]:border-white/[0.05]
+             [&_td]:px-3.5 [&_td]:py-2.5 [&_td]:text-xs [&_td]:text-zinc-300 [&_td]:border-b [&_td]:border-white/[0.05] [&_td]:whitespace-nowrap
              [&_tr:last-child_td]:border-b-0
              [&_tbody_tr]:transition-colors hover:[&_tbody_tr]:bg-white/[0.04]`
         : `text-gray-800
@@ -1428,11 +1428,11 @@ const BotMessage = React.memo(({ text, inspectionReport, catalogData, onCommandS
              [&_blockquote]:border-slate-300 [&_blockquote]:bg-slate-50 [&_blockquote]:text-slate-700
              [&_hr]:border-slate-200 [&_hr]:my-3
              [&_.alysa-table-wrapper]:border-slate-200 [&_.alysa-table-wrapper]:bg-white/95 [&_.alysa-table-wrapper]:shadow-xs
-             [&_table]:w-full [&_table]:border-collapse [&_table]:text-slate-800
+             [&_table]:w-max [&_table]:min-w-full [&_table]:border-collapse [&_table]:text-slate-800
              [&_thead]:bg-slate-100 [&_thead]:border-b [&_thead]:border-slate-200 [&_thead]:text-slate-700
-             [&_th]:px-3.5 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-slate-700 [&_th]:border-b [&_th]:border-slate-200
+             [&_th]:px-3.5 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-slate-700 [&_th]:border-b [&_th]:border-slate-200 [&_th]:whitespace-nowrap
              [&_tbody]:divide-y [&_tbody]:divide-slate-100
-             [&_td]:px-3.5 [&_td]:py-2.5 [&_td]:text-xs [&_td]:text-slate-700 [&_td]:border-b [&_td]:border-slate-100
+             [&_td]:px-3.5 [&_td]:py-2.5 [&_td]:text-xs [&_td]:text-slate-700 [&_td]:border-b [&_td]:border-slate-100 [&_td]:whitespace-nowrap
              [&_tr:last-child_td]:border-b-0
              [&_tbody_tr]:transition-colors hover:[&_tbody_tr]:bg-slate-50`
         }`}
@@ -1778,6 +1778,70 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   }, [apiURL]);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
+
+  // Soporte universal de Drag-to-Scroll (arrastrar con el mouse hacia izquierda/derecha) y Wheel-X en todas las tablas del chat
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    let activeEl = null;
+    let isDown = false;
+    let startX = 0;
+    let scrollLeft = 0;
+
+    const handleMouseDown = (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('button, a, input, textarea, select')) return;
+      const scrollable = e.target.closest('.alysa-x-scroll, .alysa-table-wrapper, .custom-scrollbar');
+      if (!scrollable || scrollable.scrollWidth <= scrollable.clientWidth) return;
+
+      activeEl = scrollable;
+      isDown = true;
+      startX = e.pageX - scrollable.offsetLeft;
+      scrollLeft = scrollable.scrollLeft;
+    };
+
+    const handleMouseMove = (e) => {
+      if (!isDown || !activeEl) return;
+      const x = e.pageX - activeEl.offsetLeft;
+      const walk = (x - startX) * 1.35;
+      if (Math.abs(walk) > 5) {
+        activeEl.scrollLeft = scrollLeft - walk;
+      }
+    };
+
+    const handleMouseUp = () => {
+      isDown = false;
+      activeEl = null;
+    };
+
+    const handleWheel = (e) => {
+      const scrollable = e.target.closest('.alysa-x-scroll, .alysa-table-wrapper, .custom-scrollbar');
+      if (!scrollable || scrollable.scrollWidth <= scrollable.clientWidth) return;
+      const hasVerticalOverflow = scrollable.scrollHeight > scrollable.clientHeight + 4;
+      // Si el usuario usa Shift+Rueda, o si la tabla solo tiene scroll horizontal (sin scroll vertical interno), convertir rueda vertical en scroll horizontal suave
+      if (e.shiftKey || (!hasVerticalOverflow && Math.abs(e.deltaY) > Math.abs(e.deltaX))) {
+        const atLeft = scrollable.scrollLeft <= 0 && e.deltaY < 0;
+        const atRight = scrollable.scrollLeft + scrollable.clientWidth >= scrollable.scrollWidth - 1 && e.deltaY > 0;
+        if (!atLeft && !atRight) {
+          e.preventDefault();
+          scrollable.scrollLeft += e.deltaY;
+        }
+      }
+    };
+
+    container.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    container.addEventListener('wheel', handleWheel, { passive: false });
+
+    return () => {
+      container.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, []);
 
   // Cleanup de reconocimiento de voz al desmontar
   useEffect(() => {
@@ -3661,8 +3725,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                             </div>
                           </div>
 
-                          <div className={`overflow-x-auto max-h-[380px] ${isDarkMode ? 'scrollbar-thumb-zinc-700' : 'scrollbar-thin'}`}>
-                            <table className={`w-full text-left text-xs ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                          <div className={`alysa-x-scroll custom-scrollbar overflow-x-auto max-h-[380px] pb-1 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''}`}>
+                            <table className={`w-max min-w-full text-left text-xs ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
                               <thead className={`${isDarkMode ? 'bg-white/5 border-white/10 text-zinc-200' : 'bg-[#18181b]/5 border-[#18181b]/15 text-[#18181b]'} sticky top-0 z-10 border-b font-bold text-[10px] uppercase tracking-wider`}>
                                 <tr>
                                   <th className="px-3.5 py-2.5">SKU / Node</th>
@@ -3918,7 +3982,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           transform: 'translateZ(0)',
           willChange: 'scroll-position'
         }}
-        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y scrollbar-thin scrollbar-thumb-gray-300/50 scrollbar-track-transparent"
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin scrollbar-thumb-gray-300/50 scrollbar-track-transparent"
       >
         {messages.length === 0 ? (
           /* ── HOME (HERO PRESENTATION & CENTERED CARD) ── */

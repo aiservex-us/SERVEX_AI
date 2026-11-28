@@ -236,9 +236,9 @@ export default function UserStructuredMessage({ text, isDarkMode = true, isInsid
         )}
 
         {/* SECCIÓN DE DATA */}
-        <div className={`overflow-x-auto max-h-[340px] overflow-y-auto ${isDarkMode ? 'bg-black/20' : 'bg-white/30 backdrop-blur-md'
+        <div className={`alysa-x-scroll custom-scrollbar overflow-x-auto max-h-[340px] overflow-y-auto pb-1 cursor-grab active:cursor-grabbing ${isDarkMode ? 'bg-black/20' : 'alysa-light-scroll bg-white/30 backdrop-blur-md'
           }`}>
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-max min-w-full border-collapse text-left text-xs">
             <thead className={`sticky top-0 z-10 text-[10.5px] uppercase font-bold tracking-wider border-b ${isDarkMode
               ? 'bg-zinc-900/90 text-zinc-300 border-white/10 backdrop-blur-md'
               : 'bg-white/85 text-zinc-700 border-zinc-900/10 backdrop-blur-md'

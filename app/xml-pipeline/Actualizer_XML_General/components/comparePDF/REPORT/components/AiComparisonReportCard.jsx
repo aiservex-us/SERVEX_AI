@@ -401,8 +401,8 @@ export default function AiComparisonReportCard({
                   No price or option discrepancies detected for this filter.
                 </div>
               ) : (
-                <div className="w-full overflow-x-auto ">
-                  <table className="w-full text-left border-collapse min-w-[540px] ">
+                <div className={`alysa-x-scroll custom-scrollbar w-full overflow-x-auto pb-1 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''}`}>
+                  <table className="w-max min-w-full text-left border-collapse">
                     <thead>
                       <tr className={`border-b text-[11px] font-bold uppercase tracking-wider select-none  ${isDarkMode
                         ? 'border-white/10 bg-white/[0.04] text-zinc-400'
