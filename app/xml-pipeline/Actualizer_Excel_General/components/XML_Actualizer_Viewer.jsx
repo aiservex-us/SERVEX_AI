@@ -749,19 +749,33 @@ export default function XMLActualizerViewer({
     return tools;
   }, [catalogFacets]);
 
+  const activeSlashMatch = useMemo(() => {
+    const match = chatInput.match(/(?:^|\s)\/([^\s]*)$/);
+    if (!match) return null;
+    const tokenWithSpace = match[0];
+    const hasLeadingSpace = /^\s/.test(tokenWithSpace);
+    const slashTokenStart = match.index + (hasLeadingSpace ? 1 : 0);
+    return {
+      query: match[1] || '',
+      prefix: chatInput.slice(0, slashTokenStart)
+    };
+  }, [chatInput]);
+
   const filteredSlashCommands = useMemo(() => {
-    if (!chatInput.startsWith('/')) return availableCatalogTools;
-    const search = chatInput.slice(1).trim().toLowerCase();
+    if (!activeSlashMatch) return availableCatalogTools;
+    const search = activeSlashMatch.query.trim().toLowerCase();
     if (!search) return availableCatalogTools;
-    return availableCatalogTools.filter((t) =>
-      t.label.toLowerCase().includes(search) ||
-      t.displayName.toLowerCase().includes(search) ||
-      t.category.toLowerCase().includes(search)
+    return availableCatalogTools.filter(
+      (t) =>
+        t.label.toLowerCase().includes(search) ||
+        t.displayName.toLowerCase().includes(search) ||
+        t.category.toLowerCase().includes(search)
     );
-  }, [chatInput, availableCatalogTools]);
+  }, [activeSlashMatch, availableCatalogTools]);
 
   const handleToolCommandClick = useCallback(
     (rawCmd) => {
+      const currentPrefix = activeSlashMatch ? activeSlashMatch.prefix.trim() : '';
       setShowSlashMenu(false);
       setChatInput('');
 
@@ -802,6 +816,11 @@ export default function XMLActualizerViewer({
         }
       }
 
+      if (currentPrefix) {
+        setChatInput(`${currentPrefix} ${tool.displayName || tool.label} `);
+        return;
+      }
+
       // 2. Disparar a Alysa
       handleSendMatrixChat(
         tool.prompt,
@@ -810,7 +829,7 @@ export default function XMLActualizerViewer({
         tool.targetCol
       );
     },
-    [availableCatalogTools, handleSendMatrixChat]
+    [availableCatalogTools, handleSendMatrixChat, activeSlashMatch]
   );
 
   useEffect(() => {
@@ -1554,7 +1573,7 @@ export default function XMLActualizerViewer({
                   <div className="p-2 max-h-[290px] overflow-y-auto custom-scrollbar">
                     {filteredSlashCommands.length === 0 ? (
                       <div className="py-3 px-3 text-center text-[10px] font-mono opacity-60">
-                        No tools found matching &quot;{chatInput}&quot;
+                        No tools found matching &quot;{activeSlashMatch ? `/${activeSlashMatch.query}` : chatInput}&quot;
                       </div>
                     ) : (
                       Object.entries(
@@ -1633,10 +1652,11 @@ export default function XMLActualizerViewer({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (chatInput.startsWith('/')) {
+                if (showSlashMenu && activeSlashMatch) {
+                  const slashToken = `/${activeSlashMatch.query}`.trim().toLowerCase();
                   const match =
                     availableCatalogTools.find(
-                      (t) => t.label.toLowerCase() === chatInput.trim().toLowerCase()
+                      (t) => t.label.toLowerCase() === slashToken
                     ) || filteredSlashCommands[0];
                   if (match) {
                     handleToolCommandClick(match);
@@ -1671,7 +1691,7 @@ export default function XMLActualizerViewer({
                 onChange={(e) => {
                   const val = e.target.value;
                   setChatInput(val);
-                  if (val.startsWith('/')) {
+                  if (/(?:^|\s)\/[^\s]*$/.test(val)) {
                     setShowSlashMenu(true);
                   } else {
                     setShowSlashMenu(false);

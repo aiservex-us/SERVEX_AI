@@ -1234,21 +1234,36 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     return tools;
   }, [catalogFacets]);
 
-  // Herramientas filtradas dinámicamente cuando el usuario teclea '/' en el input
+  // Detectar si hay un comando slash activo en cualquier parte del input (al inicio o tras un espacio)
+  const activeSlashMatch = useMemo(() => {
+    const match = chatInputUi.match(/(?:^|\s)\/([^\s]*)$/);
+    if (!match) return null;
+    const tokenWithSpace = match[0];
+    const hasLeadingSpace = /^\s/.test(tokenWithSpace);
+    const slashTokenStart = match.index + (hasLeadingSpace ? 1 : 0);
+    return {
+      query: match[1] || '',
+      prefix: chatInputUi.slice(0, slashTokenStart)
+    };
+  }, [chatInputUi]);
+
+  // Herramientas filtradas dinámicamente cuando el usuario teclea '/' en el input (al inicio o en medio del texto)
   const filteredSlashCommands = useMemo(() => {
-    if (!chatInputUi.startsWith('/')) return availableCatalogTools;
-    const search = chatInputUi.slice(1).trim().toLowerCase();
+    if (!activeSlashMatch) return availableCatalogTools;
+    const search = activeSlashMatch.query.trim().toLowerCase();
     if (!search) return availableCatalogTools;
-    return availableCatalogTools.filter((t) =>
-      t.label.toLowerCase().includes(search) ||
-      t.displayName.toLowerCase().includes(search) ||
-      t.category.toLowerCase().includes(search)
+    return availableCatalogTools.filter(
+      (t) =>
+        t.label.toLowerCase().includes(search) ||
+        t.displayName.toLowerCase().includes(search) ||
+        t.category.toLowerCase().includes(search)
     );
-  }, [chatInputUi, availableCatalogTools]);
+  }, [activeSlashMatch, availableCatalogTools]);
 
   // Ejecutor conversacional de herramientas (por clic o comando)
   const handleToolCommandClick = useCallback(
     (rawCmd) => {
+      const currentPrefix = activeSlashMatch ? activeSlashMatch.prefix.trim() : '';
       setShowSlashMenu(false);
       setChatInputUi('');
 
@@ -1289,6 +1304,12 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         }
       }
 
+      // Si el usuario ya había escrito texto antes de escribir '/', insertar la opción seleccionada en el input para que continúe o envíe su instrucción combinada
+      if (currentPrefix) {
+        setChatInputUi(`${currentPrefix} ${tool.displayName || tool.label} `);
+        return;
+      }
+
       // 2. Disparar a Alysa MCP para análisis estadístico, RAG y sugerencias de edición masiva
       handleSendMatrixChat(
         tool.prompt,
@@ -1298,7 +1319,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         tool.targetCol
       );
     },
-    [availableCatalogTools, handleSendMatrixChat]
+    [availableCatalogTools, handleSendMatrixChat, activeSlashMatch]
   );
 
   // Medición de viewport y scroll virtualizado con requestAnimationFrame
@@ -2847,7 +2868,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                   <div className="p-2 max-h-[290px] overflow-y-auto custom-scrollbar">
                     {filteredSlashCommands.length === 0 ? (
                       <div className="py-3 px-3 text-center text-[10px] font-mono opacity-60">
-                        No tools found matching &quot;{chatInputUi}&quot;
+                        No tools found matching &quot;{activeSlashMatch ? `/${activeSlashMatch.query}` : chatInputUi}&quot;
                       </div>
                     ) : (
                       Object.entries(
@@ -2945,7 +2966,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                     onChange={(e) => {
                       const val = e.target.value;
                       setChatInputUi(val);
-                      if (val.startsWith('/')) {
+                      if (/(?:^|\s)\/[^\s]*$/.test(val)) {
                         setShowSlashMenu(true);
                       } else {
                         setShowSlashMenu(false);
@@ -2958,10 +2979,11 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                       }
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
-                        if (chatInputUi.startsWith('/')) {
+                        if (showSlashMenu && activeSlashMatch) {
+                          const slashToken = `/${activeSlashMatch.query}`.trim().toLowerCase();
                           const match =
                             availableCatalogTools.find(
-                              (t) => t.label.toLowerCase() === chatInputUi.trim().toLowerCase()
+                              (t) => t.label.toLowerCase() === slashToken
                             ) || filteredSlashCommands[0];
                           if (match) {
                             handleToolCommandClick(match);
