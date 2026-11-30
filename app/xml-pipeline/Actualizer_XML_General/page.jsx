@@ -37,16 +37,17 @@ export default function MenuInicial() {
   const [showExitModal, setShowExitModal] = useState(false);
   const [exitActionType, setExitActionType] = useState('exit'); // 'exit' | 'reload' | 'signout'
   const [isMobileScreen, setIsMobileScreen] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('servex_theme');
+        if (saved) return saved === 'dark';
+      } catch (_) {}
+    }
+    return true;
+  });
   const [activeTenant, setActiveTenant] = useState(() => getActiveTenantKeySync());
   const router = useRouter();
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('servex_theme');
-      if (saved) setIsDarkMode(saved === 'dark');
-    } catch (_) {}
-  }, []);
 
   // Asegurar estructura base aislada por usuario en Supabase y disparar precalentamiento del backend al ingresar
   useEffect(() => {
@@ -117,50 +118,8 @@ export default function MenuInicial() {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // Interceptar combinaciones de recarga de página (F5, Ctrl+R, Command+R) con captura prioritaria
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      const isReload =
-        e.key === 'F5' ||
-        e.key === 'Refresh' ||
-        ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R' || e.code === 'KeyR' || e.keyCode === 82));
-
-      if (isReload) {
-        // En navegadores que lo permitan, abrir el modal de la plataforma
-        setExitActionType('reload');
-        setShowExitModal(true);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown, { capture: true, passive: false });
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, []);
-
-  // Bloqueo y validación de recarga del navegador (botón Refrescar ↻ y cierre de pestaña)
-  useEffect(() => {
-    const handleBeforeUnload = (e) => {
-      if (typeof window !== 'undefined' && window.__BYPASS_BEFOREUNLOAD__) {
-        return;
-      }
-
-      // Detener recarga accidental y solicitar validación obligatoria
-      e.preventDefault();
-      e.returnValue = '';
-      return '';
-    };
-
-    const handlePageHide = () => {
-      // Si el usuario confirmó la salida en el navegador o se cierra la pestaña
-      purgeTenantDataBeacon(getActiveTenantKeySync());
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    window.addEventListener('pagehide', handlePageHide);
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      window.removeEventListener('pagehide', handlePageHide);
-    };
-  }, []);
+  // Nota: El refresco de página (F5, Ctrl+R, Cmd+R o botón ↻ del navegador) NO borra ni reinicia el proceso.
+  // La purga del proceso ocurre ÚNICAMENTE cuando el usuario confirma "Descartar y Salir" en ExitPipelineModal o en DeleteData.
 
   // Bloqueo estricto del botón ATRÁS (←) del navegador e intercepción con Modal Personalizado
   useEffect(() => {

@@ -70,48 +70,7 @@ export default function ExcelActualizer() {
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // Interceptar recarga (F5, Ctrl+R, Command+R) con captura prioritaria
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      const isReload =
-        e.key === 'F5' ||
-        e.key === 'Refresh' ||
-        ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R' || e.code === 'KeyR' || e.keyCode === 82));
-
-      if (isReload) {
-        setExitActionType('reload');
-        setShowExitModal(true);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown, { capture: true, passive: false });
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, []);
-
-  // Bloqueo y validación de recarga del navegador (botón Refrescar ↻ y cierre de pestaña)
-  useEffect(() => {
-    const handleBeforeUnload = (e) => {
-      if (typeof window !== 'undefined' && window.__BYPASS_BEFOREUNLOAD__) {
-        return;
-      }
-
-      // Detener recarga accidental y solicitar validación obligatoria
-      e.preventDefault();
-      e.returnValue = '';
-      return '';
-    };
-
-    const handlePageHide = () => {
-      purgeTenantDataBeacon(getActiveTenantKeySync());
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    window.addEventListener('pagehide', handlePageHide);
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      window.removeEventListener('pagehide', handlePageHide);
-    };
-  }, []);
+  // Nota: El refresco de página NO purga ni reinicia la sesión; solo el botón "Descartar y Salir" del modal ejecuta la purga.
 
   // Bloqueo estricto del botón ATRÁS (←) del navegador e intercepción con Modal Personalizado
   useEffect(() => {

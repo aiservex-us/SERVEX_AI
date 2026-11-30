@@ -1886,6 +1886,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             setActiveCatalogName(dbCat);
             activeCatalogRef.current = dbCat;
           }
+          // Restaurar referencias de reporte comparativo si existen en el historial cargado
+          for (let i = dbHistory.length - 1; i >= 0; i--) {
+            if (dbHistory[i]?.comparisonReport) {
+              lastComparisonReportRef.current = dbHistory[i].comparisonReport;
+              if (!dbHistory[i].isXmlInjected) {
+                pendingComparisonDataRef.current = dbHistory[i].comparisonReport;
+              }
+              break;
+            }
+          }
           return;
         }
 
@@ -2090,6 +2100,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   }, []);
 
   useEffect(() => { scrollToBottom(); }, [messages, scrollToBottom]);
+
+  // Persistencia automática de todos los mensajes, reportes, tablas y componentes del chat ante cualquier cambio
+  useEffect(() => {
+    if (!Array.isArray(messages) || messages.length === 0) return;
+    saveGeneralProcessChat(messages, activeCatalogRef.current || 'General Process.xml');
+  }, [messages]);
 
   const handleInputChange = (e) => {
     const val = e.target.value;

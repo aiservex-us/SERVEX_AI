@@ -84,6 +84,9 @@ export const purgeTenantData = async (currentTenant = 'General_Procces') => {
       localStorage.removeItem('csv_edit_raw_' + effectiveTenant);
       localStorage.removeItem('csv_edit_raw_General_Procces');
       localStorage.removeItem('chat_history_' + effectiveTenant);
+      localStorage.removeItem('chat_history_General_Procces');
+      localStorage.removeItem('general_procces_chat_' + effectiveTenant);
+      localStorage.removeItem('general_procces_chat_General_Procces');
       localStorage.removeItem('cet_active_messages');
       localStorage.removeItem('general_procces_chat');
       localStorage.removeItem('active_process_phase');

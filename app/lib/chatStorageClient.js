@@ -1,32 +1,47 @@
-import { supabase, upsertGeneralProcessRecord, getActiveTenantKey, getActiveUserIdSync } from './supabaseClient';
+import { supabase, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getActiveUserIdSync } from './supabaseClient';
+
+function sanitizeSummaryForChatJson(summaryObj) {
+  if (!summaryObj || typeof summaryObj !== 'object') return summaryObj;
+  const clean = { ...summaryObj };
+  // Excluir strings masivos de varios MB (xml_raw / csv_raw) del JSONB del chat para garantizar que PostgREST siempre persista todos los componentes
+  delete clean.xml_raw;
+  delete clean.csv_raw;
+  delete clean.XM_CET_import;
+  return clean;
+}
 
 /**
  * Sanitiza y serializa el historial de chat para almacenarlo en formato JSON/JSONB
  * en la columna 'general_procces_chat' de la tabla 'ClientsSERVEX_General_Procces'.
- * Garantiza que cada entrada tenga:
- * - id: Identificador único del mensaje
- * - role: 'user' | 'assistant' | 'system'
- * - from: 'user' | 'bot' | 'tool'
- * - text: Contenido del mensaje en texto plano / markdown
- * - content: Mismo contenido para interoperabilidad LLM estándar
- * - time: Hora legible (ej. '05:41 PM')
- * - timestamp: ISO string UTC
- * - catalog: Nombre del catálogo XML activo en la sesión
- * - Metadatos adicionales (isXmlUpload, staged_result, inspection_report, etc.)
  */
 export function formatChatForStorage(messages, catalogName = 'General Process') {
   if (!Array.isArray(messages)) return [];
 
   return messages
-    .filter(m => m && (m.text || m.content || m.isXmlUpload || m.toolId || m.staged_result))
+    .filter(
+      (m) =>
+        m &&
+        (m.text ||
+          m.content ||
+          m.isXmlUpload ||
+          m.isCsvUpload ||
+          m.isProcessingConsole ||
+          m.uploadSummary ||
+          m.comparisonReport ||
+          m.isXmlSuccess ||
+          m.xmlDownloadAvailable ||
+          m.showDownloadCard ||
+          m.toolId ||
+          m.staged_result)
+    )
     .map((m, idx) => {
       const isUser = m.from === 'user' || m.role === 'user';
-      const role = isUser ? 'user' : (m.from === 'bot' || m.role === 'assistant' ? 'assistant' : (m.role || 'system'));
-      const from = isUser ? 'user' : (m.from === 'tool' ? 'tool' : 'bot');
-      const text = typeof m.text === 'string' ? m.text : (typeof m.content === 'string' ? m.content : '');
+      const role = isUser ? 'user' : m.from === 'bot' || m.role === 'assistant' ? 'assistant' : m.role || 'system';
+      const from = isUser ? 'user' : m.from === 'tool' ? 'tool' : 'bot';
+      const text = typeof m.text === 'string' ? m.text : typeof m.content === 'string' ? m.content : '';
 
       const entry = {
-        id: m.id || `msg-${idx}-${from}-${Date.now()}`,
+        id: m.id || `msg-${idx}-${from}`,
         from,
         role,
         text,
@@ -40,19 +55,27 @@ export function formatChatForStorage(messages, catalogName = 'General Process') 
         entry.isXmlUpload = true;
         entry.fileName = m.fileName;
         entry.fileSizeKb = m.fileSizeKb;
-        entry.uploadStatus = m.uploadStatus || 'completed';
+        entry.uploadStatus = m.uploadStatus === 'uploading' ? 'completed' : m.uploadStatus || 'completed';
       }
       if (m.isCsvUpload) {
         entry.isCsvUpload = true;
         entry.fileName = m.fileName;
         entry.fileSizeKb = m.fileSizeKb;
-        entry.uploadStatus = m.uploadStatus || 'completed';
+        entry.uploadStatus = m.uploadStatus === 'uploading' ? 'completed' : m.uploadStatus || 'completed';
+      }
+      if (m.isProcessingConsole) {
+        entry.isProcessingConsole = true;
+        entry.processFileName = m.processFileName;
+        entry.processCompleted = true;
+        if (m.processSummary) {
+          entry.processSummary = sanitizeSummaryForChatJson(m.processSummary);
+        }
       }
       if (m.toolId) entry.toolId = m.toolId;
       if (m.staged_result) entry.staged_result = m.staged_result;
       if (m.inspection_report) entry.inspection_report = m.inspection_report;
       if (m.catalog_data) entry.catalog_data = m.catalog_data;
-      if (m.uploadSummary) entry.uploadSummary = m.uploadSummary;
+      if (m.uploadSummary) entry.uploadSummary = sanitizeSummaryForChatJson(m.uploadSummary);
       if (m.comparisonReport) entry.comparisonReport = m.comparisonReport;
       if (m.isXmlInjected !== undefined) entry.isXmlInjected = Boolean(m.isXmlInjected);
       if (m.isXmlSuccess) entry.isXmlSuccess = true;
@@ -66,17 +89,40 @@ export function formatChatForStorage(messages, catalogName = 'General Process') 
     });
 }
 
-let _cachedUserId = null;
-
 /**
  * Persiste de forma inmediata e inmutable el chat en la columna 'general_procces_chat'
- * de la tabla 'ClientsSERVEX_General_Procces' en Supabase sin bloquear con llamadas de red a Auth.
+ * de la tabla 'ClientsSERVEX_General_Procces' en Supabase y en caché local sincrónico
+ * para que un refresh de página restaure el 100% de los componentes al instante.
  */
 export async function saveGeneralProcessChat(messages, catalogName = 'General Process') {
   try {
     if (!messages || !Array.isArray(messages)) return;
     const formattedChat = formatChatForStorage(messages, catalogName);
+    const syncTenant = getActiveTenantKeySync();
+
+    // Respaldo sincrónico en sessionStorage/localStorage (0ms) ante cualquier refresh inmediato de página
+    if (typeof window !== 'undefined') {
+      try {
+        const cachePayload = JSON.stringify({
+          history: formattedChat,
+          catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
+        });
+        sessionStorage.setItem(`general_procces_chat_${syncTenant}`, cachePayload);
+        localStorage.setItem(`chat_history_${syncTenant}`, cachePayload);
+      } catch (_) {}
+    }
+
     const tenantKey = await getActiveTenantKey();
+    if (typeof window !== 'undefined' && tenantKey !== syncTenant) {
+      try {
+        const cachePayload = JSON.stringify({
+          history: formattedChat,
+          catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
+        });
+        sessionStorage.setItem(`general_procces_chat_${tenantKey}`, cachePayload);
+        localStorage.setItem(`chat_history_${tenantKey}`, cachePayload);
+      } catch (_) {}
+    }
 
     let uid = getActiveUserIdSync();
     if (!uid) {
@@ -94,19 +140,18 @@ export async function saveGeneralProcessChat(messages, catalogName = 'General Pr
       payload.xml_name = catalogName.replace(/\.xml$/i, '');
     }
 
-    // Actualización directa ultra-rápida de 1 solo salto (0ms de chequeos previos)
     const updateObj = { general_procces_chat: formattedChat };
     if (payload.file_name) {
       updateObj.file_name = payload.file_name;
       updateObj.xml_name = payload.xml_name;
     }
-    const { error, count } = await supabase
+    const { data: updatedRows, error } = await supabase
       .from('ClientsSERVEX_General_Procces')
       .update(updateObj)
-      .eq('company_name', tenantKey);
+      .eq('company_name', tenantKey)
+      .select('id');
 
-    // Si falló o no existía la fila aún (0 filas afectadas), fallback seguro a upsert
-    if (error || count === 0) {
+    if (error || !updatedRows || updatedRows.length === 0) {
       await upsertGeneralProcessRecord(payload, tenantKey);
     }
   } catch (err) {
@@ -115,30 +160,76 @@ export async function saveGeneralProcessChat(messages, catalogName = 'General Pr
 }
 
 /**
- * Obtiene el historial de chat almacenado en 'general_procces_chat' para el usuario/tenant actual.
+ * Obtiene el historial de chat almacenado en 'general_procces_chat' para el usuario/tenant actual,
+ * combinando respaldo sincrónico de sesión y base de datos para preservar todos los componentes al refrescar.
  */
 export async function loadGeneralProcessChat() {
+  let localHistory = [];
+  let localCatalogName = '';
+  const syncTenant = getActiveTenantKeySync();
+
+  if (typeof window !== 'undefined') {
+    try {
+      const rawLocal =
+        sessionStorage.getItem(`general_procces_chat_${syncTenant}`) ||
+        localStorage.getItem(`chat_history_${syncTenant}`);
+      if (rawLocal) {
+        const parsed = JSON.parse(rawLocal);
+        if (Array.isArray(parsed?.history)) {
+          localHistory = parsed.history;
+          localCatalogName = parsed.catalogName || '';
+        }
+      }
+    } catch (_) {}
+  }
+
   try {
     const tenantKey = await getActiveTenantKey();
+    if (typeof window !== 'undefined' && tenantKey !== syncTenant && localHistory.length === 0) {
+      try {
+        const rawLocal =
+          sessionStorage.getItem(`general_procces_chat_${tenantKey}`) ||
+          localStorage.getItem(`chat_history_${tenantKey}`);
+        if (rawLocal) {
+          const parsed = JSON.parse(rawLocal);
+          if (Array.isArray(parsed?.history)) {
+            localHistory = parsed.history;
+            localCatalogName = parsed.catalogName || '';
+          }
+        }
+      } catch (_) {}
+    }
+
     const { data, error } = await supabase
       .from('ClientsSERVEX_General_Procces')
       .select('general_procces_chat, file_name, xml_name')
       .eq('company_name', tenantKey)
       .maybeSingle();
 
-    if (error || !data) return { history: [], catalogName: '' };
-
-    let history = [];
-    if (Array.isArray(data.general_procces_chat)) {
-      history = data.general_procces_chat;
-    } else if (data.general_procces_chat && typeof data.general_procces_chat === 'object' && Array.isArray(data.general_procces_chat.messages)) {
-      history = data.general_procces_chat.messages;
+    if (error || !data) {
+      return { history: localHistory, catalogName: localCatalogName };
     }
 
-    const catalogName = data.file_name || data.xml_name || '';
-    return { history, catalogName };
+    let dbHistory = [];
+    if (Array.isArray(data.general_procces_chat)) {
+      dbHistory = data.general_procces_chat;
+    } else if (
+      data.general_procces_chat &&
+      typeof data.general_procces_chat === 'object' &&
+      Array.isArray(data.general_procces_chat.messages)
+    ) {
+      dbHistory = data.general_procces_chat.messages;
+    }
+
+    const catalogName = data.file_name || data.xml_name || localCatalogName || '';
+    // Si el respaldo local de esta sesión tiene más componentes recientes que la BD (por refresh inmediato), priorizar el más completo
+    const bestHistory = localHistory.length > dbHistory.length ? localHistory : dbHistory;
+    if (localHistory.length > dbHistory.length && bestHistory.length > 0) {
+      saveGeneralProcessChat(bestHistory, catalogName || 'General Process.xml').catch(() => {});
+    }
+    return { history: bestHistory, catalogName };
   } catch (err) {
     console.warn('[-] Advertencia cargando general_procces_chat:', err);
-    return { history: [], catalogName: '' };
+    return { history: localHistory, catalogName: localCatalogName };
   }
 }
