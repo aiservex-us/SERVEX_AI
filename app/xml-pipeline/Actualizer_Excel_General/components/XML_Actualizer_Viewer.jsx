@@ -178,16 +178,29 @@ export default function XMLActualizerViewer({
     } catch (_) {}
   }, []);
 
-  // Cargar xml_actualizer_raw desde Supabase / sessionStorage
+  // Cargar xml_actualizer_raw desde memoria caliente del último proceso / Supabase / sessionStorage
   const loadCertifiedXml = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      // 1. Verificar primero si ya está en sessionStorage en memoria caliente (0ms)
+      // 0. Priorizar el último proceso ejecutado en memoria viva de la sesión actual (0ms, garantiza ver siempre el último catálogo procesado)
+      const inMemoryLatest = typeof window !== 'undefined' ? window.__LATEST_CERTIFIED_XML__ : null;
+      if (inMemoryLatest && typeof inMemoryLatest.xml === 'string' && inMemoryLatest.xml.includes('<')) {
+        if (inMemoryLatest.catalogName) {
+          setCatalogName(String(inMemoryLatest.catalogName).replace(/\.xml$/i, '').trim());
+        }
+        setIsFallbackXml(Boolean(inMemoryLatest.isFallback));
+        setXmlContent(inMemoryLatest.xml);
+        parseXmlToMatrix(inMemoryLatest.xml);
+        setLoading(false);
+        return;
+      }
+
+      // 1. Verificar en sessionStorage en memoria caliente (0ms)
       const localUpdatedXml = typeof window !== 'undefined' ? sessionStorage.getItem('xml_actualizer_raw') : null;
       const localBaseXml = typeof window !== 'undefined' ? (sessionStorage.getItem('xml_raw') || sessionStorage.getItem('XM_CET_import')) : null;
 
-      // 2. Consultar en Supabase buscando el registro exclusivo del usuario/tenant actual
+      // 2. Consultar en Supabase buscando el registro más reciente del usuario/tenant actual
       const tenantKey = await getActiveTenantKey();
       const { data: record } = await supabase
         .from('ClientsSERVEX_General_Procces')
@@ -200,7 +213,8 @@ export default function XMLActualizerViewer({
       const name = (record?.xml_name || record?.file_name || 'Catalog').replace(/\.xml$/i, '').trim();
       setCatalogName(name);
 
-      let rawXmlSource = record?.xml_actualizer_raw || localUpdatedXml;
+      // Priorizar localUpdatedXml si acaba de inyectarse en esta sesión, o record?.xml_actualizer_raw de Supabase
+      let rawXmlSource = localUpdatedXml || record?.xml_actualizer_raw;
       let usedFallback = false;
 
       if (!rawXmlSource || !String(rawXmlSource).trim()) {

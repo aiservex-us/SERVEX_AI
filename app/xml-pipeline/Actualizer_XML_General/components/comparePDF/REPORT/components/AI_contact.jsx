@@ -2234,8 +2234,14 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         xml_actualizer_raw: xmlRefToPersist
       }, tenantKey);
 
-      // 4. Persistencia local segura en sessionStorage (con fallback si supera cuota)
+      // 4. Persistencia local segura en memoria viva y sessionStorage (garantiza que el visor muestre siempre el último proceso hecho)
       if (typeof window !== 'undefined') {
+        window.__LATEST_CERTIFIED_XML__ = {
+          xml: finalUpdatedXml,
+          catalogName: (activeCatalogRef.current || 'Catalog').replace(/\.xml$/i, '').trim(),
+          isFallback: false,
+          timestamp: Date.now()
+        };
         try {
           if (finalUpdatedXml.length > 2_500_000) {
             // Guardar referencia ligera para proteger los 5MB de sessionStorage
@@ -2720,7 +2726,20 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       const fileText = await file.text().catch(() => '');
       if (fileText) setDbXmlRaw(fileText);
       if (typeof window !== 'undefined') {
+        if (fileText) {
+          window.__LATEST_CERTIFIED_XML__ = {
+            xml: fileText,
+            catalogName: (file.name || 'Catalog').replace(/\.xml$/i, '').trim(),
+            isFallback: true,
+            timestamp: Date.now()
+          };
+        } else {
+          delete window.__LATEST_CERTIFIED_XML__;
+        }
         try {
+          sessionStorage.removeItem('xml_actualizer_raw');
+          sessionStorage.removeItem('csv_new_raw');
+          sessionStorage.removeItem('pending_comparison_changes');
           sessionStorage.removeItem('csv_edit_raw');
           localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
           localStorage.removeItem('csv_edit_raw_General_Procces');
@@ -2750,14 +2769,15 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           }
         }
 
-        // Persistir referencia en la tabla de Supabase sin saturar postgres
+        // Persistir referencia en la tabla de Supabase sin saturar postgres y limpiar xml_actualizer_raw de procesos previos
         const baseXmlName = (file.name || '').replace(/\.xml$/i, '').trim();
         const payload = {
           company_name: tenantKey,
           file_name: file.name,
           xml_name: baseXmlName,
           xml_raw: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText,
-          XM_CET_import: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText
+          XM_CET_import: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText,
+          xml_actualizer_raw: null
         };
         if (currentUser?.id) payload.user_id = currentUser.id;
 
@@ -3969,13 +3989,13 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                         </motion.div>
                       )}
 
-                      {/* ── CARD DIRECTA DE DESCARGA FINAL EN EL CHAT ── */}
+                      {/* ── CARD DIRECTA DE DESCARGA FINAL Y VISUALIZADOR EN EL CHAT ── */}
                       {(msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess) && (
                         <motion.div
                           initial={{ opacity: 0, y: 10, scale: 0.99 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           transition={{ delay: 0.1, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                          className={`mt-3 p-3.5 border rounded-none flex items-center justify-between ${isDarkMode
+                          className={`mt-3 p-3.5 border rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
                             ? 'bg-[#09090b]/85 border-white/20 text-zinc-100 shadow-md'
                             : 'bg-zinc-50 border-zinc-300 text-zinc-900 shadow-sm'
                             }`}
@@ -3993,13 +4013,34 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                               </p>
                             </div>
                           </div>
-                          <button
-                            onClick={handleDownloadXml}
-                            className={`px-3.5 py-1.5 ${isDarkMode ? 'bg-white text-zinc-950 font-bold hover:bg-zinc-200' : 'bg-[#18181b] hover:bg-[#09090b] text-white'} text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0`}
-                          >
-                            <Download size={13} />
-                            Download .XML
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onOpenToolPanel) {
+                                  onOpenToolPanel('xml_viewer');
+                                } else if (typeof window !== 'undefined') {
+                                  window.dispatchEvent(new CustomEvent('navigateTo', { detail: 'xml_viewer' }));
+                                }
+                              }}
+                              className={`px-3 py-1.5 ${isDarkMode
+                                ? 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
+                                : 'bg-white hover:bg-zinc-100 text-[#18181b] border border-zinc-300'
+                                } text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0`}
+                              title="Explore latest process in Certified XML & Matrix Viewer"
+                            >
+                              <Table size={13} />
+                              <span>Certified XML & Matrix Review</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleDownloadXml}
+                              className={`px-3.5 py-1.5 ${isDarkMode ? 'bg-white text-zinc-950 font-bold hover:bg-zinc-200' : 'bg-[#18181b] hover:bg-[#09090b] text-white'} text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0`}
+                            >
+                              <Download size={13} />
+                              <span>Download .XML</span>
+                            </button>
+                          </div>
                         </motion.div>
                       )}
                     </>

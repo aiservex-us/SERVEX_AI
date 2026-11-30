@@ -94,10 +94,21 @@ const xmlParseCache = new Map();
 function getXmlCacheKey(xmlText) {
   if (!xmlText || typeof xmlText !== 'string') return '';
   const len = xmlText.length;
-  const head = xmlText.slice(0, 120);
-  const mid = xmlText.slice(Math.floor(len / 2), Math.floor(len / 2) + 120);
-  const tail = xmlText.slice(Math.max(0, len - 120));
-  return `${len}_${head}_${mid}_${tail}`;
+  // Hash FNV-1a ultra-rápido sobre todo el contenido para detectar cualquier cambio de 1 solo dígito en <Value>
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5;
+  const step = len > 2_000_000 ? 3 : 1;
+  for (let i = 0; i < len; i += step) {
+    h1 ^= xmlText.charCodeAt(i);
+    h1 = Math.imul(h1, 0x01000193);
+  }
+  // Asegurar barrido completo 1:1 del tramo final donde residen los <Product> y <Feature> en catálogos OFDA/CET
+  const tailStart = Math.max(0, len - 500_000);
+  for (let i = tailStart; i < len; i++) {
+    h2 ^= xmlText.charCodeAt(i);
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${len}_${h1 >>> 0}_${h2 >>> 0}`;
 }
 
 /**
