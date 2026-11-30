@@ -2198,6 +2198,20 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         }
       }
 
+      // Fallback desde ClientsSERVEX_Process_History si xml_raw quedó en la bóveda histórica
+      if (!xmlRawToSend) {
+        const { data: histRow } = await supabase
+          .from('ClientsSERVEX_Process_History')
+          .select('xml_raw, XM_CET_import')
+          .eq('company_name', tenantKey)
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (histRow) {
+          xmlRawToSend = histRow.xml_raw || histRow.XM_CET_import;
+        }
+      }
+
       if (!xmlRawToSend) {
         throw new Error("Master XML file ('xml_raw') was not found in the database to inject the modifications. Please make sure you have uploaded the XML catalog.");
       }
@@ -2775,7 +2789,6 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           company_name: tenantKey,
           file_name: file.name,
           xml_name: baseXmlName,
-          storage_url: uploadedPublicUrl || null,
           xml_raw: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText,
           XM_CET_import: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText,
           xml_actualizer_raw: null,

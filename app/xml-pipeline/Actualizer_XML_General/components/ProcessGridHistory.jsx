@@ -82,7 +82,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       const { data: liveData } = await supabase
         .from('ClientsSERVEX_General_Procces')
         .select(
-          'id, company_name, file_name, xml_name, storage_url, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_report_jsonP, audit_summary_markdown1, seguimiento_client, general_procces_chat, created_at'
+          'id, company_name, file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client, general_procces_chat, created_at'
         )
         .eq('company_name', tenantKey)
         .order('id', { ascending: false })
@@ -334,7 +334,6 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           company_name: tenantKey,
           file_name: rec.file_name,
           xml_name: rec.xml_name,
-          storage_url: rec.storage_url,
           xml_raw: rec.xml_raw,
           XM_CET_import: rec.XM_CET_import,
           csv_raw: rec.csv_raw,
@@ -344,7 +343,6 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           xml_actualizer_raw: rec.xml_actualizer_raw,
           xml_structure_context: rec.xml_structure_context,
           audit_report_json: rec.audit_report_json,
-          audit_report_jsonP: rec.audit_report_jsonP,
           audit_summary_markdown1: rec.audit_summary_markdown1,
           seguimiento_client: rec.seguimiento_client,
           general_procces_chat: rec.general_procces_chat,
