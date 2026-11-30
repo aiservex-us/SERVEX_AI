@@ -31,32 +31,13 @@ async function handlePurge(req) {
   } catch (_) {}
 
   try {
-    // 1. Prioridad #1: Eliminar EXCLUSIVAMENTE el registro del tenant/usuario solicitante
+    // 1. Prioridad #1: Eliminar EXCLUSIVAMENTE el registro de sesión temporal del tenant/usuario solicitante
+    //    (Los registros históricos en ClientsSERVEX_Process_History y sus archivos en Storage se preservan)
     const dbDeletePromises = [
       supabase.from('ClientsSERVEX_General_Procces').delete().eq('company_name', tenant)
     ];
 
-    // 2. En paralelo: Limpiar archivos del storage bucket catalogs-storage solo para este tenant
-    const storageCleanupPromise = (async () => {
-      try {
-        const prefixes = [tenant, `csv_matrices/${tenant}`, `xml_results/${tenant}`, `xml_originals/${tenant}`];
-        await Promise.allSettled(
-          prefixes.map(async (prefix) => {
-            try {
-              const { data: fileList } = await supabase.storage.from('catalogs-storage').list(prefix);
-              if (fileList && fileList.length > 0) {
-                const filePaths = fileList.map((f) => `${prefix}/${f.name}`);
-                await supabase.storage.from('catalogs-storage').remove(filePaths);
-              }
-            } catch (_) {}
-          })
-        );
-      } catch (storageErr) {
-        console.warn('Storage purge error:', storageErr);
-      }
-    })();
-
-    // 3. En paralelo con timeout rápido: Notificar al backend de Python (solo cachés RAM de este tenant) y activar warmup
+    // 2. En paralelo con timeout rápido: Notificar al backend de Python (solo cachés RAM de este tenant) y activar warmup
     const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
     const backendNotifyPromise = (async () => {
       try {
@@ -69,8 +50,8 @@ async function handlePurge(req) {
       } catch (_) {}
     })();
 
-    // Ejecutar borrado, almacenamiento y notificación en paralelo asegurando completitud
-    await Promise.allSettled([...dbDeletePromises, storageCleanupPromise, backendNotifyPromise]);
+    // Ejecutar borrado de sesión activa y notificación en paralelo asegurando completitud
+    await Promise.allSettled([...dbDeletePromises, backendNotifyPromise]);
 
     // 4. Montar inmediatamente la fila base del tenant/usuario para que su DB NUNCA quede vacía
     try {

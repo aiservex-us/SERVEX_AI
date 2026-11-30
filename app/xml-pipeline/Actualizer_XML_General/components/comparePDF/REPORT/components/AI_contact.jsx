@@ -2775,9 +2775,11 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           company_name: tenantKey,
           file_name: file.name,
           xml_name: baseXmlName,
+          storage_url: uploadedPublicUrl || null,
           xml_raw: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText,
           XM_CET_import: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText,
-          xml_actualizer_raw: null
+          xml_actualizer_raw: null,
+          _forceNewHistoryRow: true
         };
         if (currentUser?.id) payload.user_id = currentUser.id;
 

@@ -167,6 +167,9 @@ export default function UploadClientXML({ moduleName }: { moduleName: string }) 
         payload.xml_raw = rawContent;
         payload.XM_CET_import = rawContent;
       }
+      payload.storage_url = uploadedPublicUrl || null;
+      payload.xml_actualizer_raw = null;
+      payload._forceNewHistoryRow = true;
 
       const { error } = isGeneralProcess
         ? await upsertGeneralProcessRecord(payload, resolvedTenant)

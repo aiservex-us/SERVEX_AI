@@ -315,6 +315,8 @@ export async function upsertGeneralProcessRecord(payload, companyName = 'General
     const updateFields = { ...payload };
     delete updateFields.company_name;
     delete updateFields.user_id;
+    delete updateFields._skipHistorySync;
+    delete updateFields._forceNewHistoryRow;
 
     // 1. Localizar exclusivamente la fila perteneciente a este usuario/tenant
     let targetRowId = null;
@@ -353,11 +355,20 @@ export async function upsertGeneralProcessRecord(payload, companyName = 'General
         }
       }
 
+      // Sincronizar automáticamente en segundo plano con la tabla histórica multi-fila ClientsSERVEX_Process_History
+      if (!payload?._skipHistorySync) {
+        syncProcessHistoryRecord(payload, cleanCompany).catch((err) => {
+          console.warn('[-] Advertencia sincronizando ClientsSERVEX_Process_History:', err);
+        });
+      }
+
       return { data, error, rlsBypassed: false };
     }
 
     // 2. Si no existe la fila aún para este usuario/tenant, crearla con upsert
     const fullPayload = { ...payload, company_name: cleanCompany };
+    delete fullPayload._skipHistorySync;
+    delete fullPayload._forceNewHistoryRow;
     if (!fullPayload.user_id) {
       const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
       const currentUserId = sessionData?.session?.user?.id || getActiveUserIdSync() || null;
@@ -378,6 +389,13 @@ export async function upsertGeneralProcessRecord(payload, companyName = 'General
         .upsert(fallbackPayload, { onConflict: 'company_name' });
       data = retry.data;
       error = retry.error;
+    }
+
+    // Sincronizar automáticamente en segundo plano con la tabla histórica multi-fila ClientsSERVEX_Process_History
+    if (!payload?._skipHistorySync) {
+      syncProcessHistoryRecord(payload, cleanCompany).catch((err) => {
+        console.warn('[-] Advertencia sincronizando ClientsSERVEX_Process_History:', err);
+      });
     }
 
     return { data, error, rlsBypassed: false };
@@ -462,3 +480,271 @@ export async function ensureGeneralProcessBaseRecord(companyName = 'General_Proc
     return null;
   }
 }
+
+// =============================================================================
+// BÓVEDA HISTÓRICA Y GALERÍA DE PROCESOS (ClientsSERVEX_Process_History)
+// =============================================================================
+
+let _activeProcessHistoryId = null;
+
+export function getActiveProcessHistoryIdSync() {
+  if (_activeProcessHistoryId) return _activeProcessHistoryId;
+  if (typeof window === 'undefined') return null;
+  try {
+    const tenantKey = getActiveTenantKeySync();
+    const raw = localStorage.getItem(`servex_active_history_id_${tenantKey}`);
+    if (raw) {
+      const parsed = Number(raw);
+      if (!isNaN(parsed) && parsed > 0) {
+        _activeProcessHistoryId = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+export function setActiveProcessHistoryIdSync(historyId) {
+  _activeProcessHistoryId = historyId ? Number(historyId) : null;
+  if (typeof window === 'undefined') return;
+  try {
+    const tenantKey = getActiveTenantKeySync();
+    if (_activeProcessHistoryId) {
+      localStorage.setItem(`servex_active_history_id_${tenantKey}`, String(_activeProcessHistoryId));
+    } else {
+      localStorage.removeItem(`servex_active_history_id_${tenantKey}`);
+    }
+  } catch (_) {}
+}
+
+/**
+ * Sincroniza de forma transparente cada avance relevante del proceso activo
+ * hacia la tabla multi-fila `ClientsSERVEX_Process_History`.
+ * - Cuando el usuario sube un nuevo catálogo XML (o fuerza nueva fila), inserta un nuevo registro histórico.
+ * - En cada avance posterior (estructura XML, edición de matriz, auditoría IA, inyección XML final, chat, tracking),
+ *   actualiza esa misma fila histórica con la fase actual y todos los artefactos del proceso.
+ */
+export async function syncProcessHistoryRecord(payload, companyName = 'General_Procces') {
+  try {
+    if (!payload || typeof payload !== 'object') return null;
+
+    const cleanCompany = await resolveTenantKey(payload?.company_name || companyName);
+
+    // Resolver user_id autenticado (requerido por RLS: auth.uid() = user_id)
+    let userId = payload.user_id || getActiveUserIdSync();
+    if (!userId) {
+      try {
+        const { data: sData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
+        userId = sData?.session?.user?.id || null;
+      } catch (_) {}
+    }
+    if (!userId) {
+      // Si el usuario no tiene sesión autenticada en Supabase Auth, RLS rechazará la escritura
+      return null;
+    }
+
+    // Determinar si este payload representa la subida de un nuevo catálogo XML maestro
+    const isNewXmlUpload =
+      Boolean(payload._forceNewHistoryRow) ||
+      (Boolean(payload.xml_raw || payload.XM_CET_import) &&
+        Boolean(payload.file_name || payload.xml_name) &&
+        payload.xml_actualizer_raw === null);
+
+    let targetHistoryId = isNewXmlUpload ? null : getActiveProcessHistoryIdSync();
+
+    // Si no tenemos un ID en caché (o si queremos verificar la última fila de este usuario), consultamos la más reciente
+    let latestRow = null;
+    if (targetHistoryId) {
+      const { data: byId } = await supabase
+        .from('ClientsSERVEX_Process_History')
+        .select('id, file_name, xml_name, process_status, current_phase, phase_label, xml_actualizer_raw, audit_report_json')
+        .eq('id', targetHistoryId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (byId?.id) {
+        latestRow = byId;
+      } else {
+        targetHistoryId = null;
+      }
+    }
+
+    if (!targetHistoryId && !isNewXmlUpload) {
+      const { data: recent } = await supabase
+        .from('ClientsSERVEX_Process_History')
+        .select('id, file_name, xml_name, process_status, current_phase, phase_label, xml_actualizer_raw, audit_report_json')
+        .eq('user_id', userId)
+        .order('id', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (recent?.id) {
+        const incomingFile = payload.file_name || payload.xml_name;
+        const recentFile = recent.file_name || recent.xml_name;
+        // Si cambia el nombre del catálogo o si la fila anterior ya estaba completada y viene un nuevo XML, crear nueva fila
+        if (incomingFile && recentFile && incomingFile !== recentFile && (payload.xml_raw || payload.xml_structure_context)) {
+          targetHistoryId = null;
+        } else {
+          targetHistoryId = recent.id;
+          latestRow = recent;
+          setActiveProcessHistoryIdSync(targetHistoryId);
+        }
+      }
+    }
+
+    // Si es apenas un evento vacío de inicialización sin catálogo y no hay fila activa, no crear filas fantasma vacías
+    const hasMeaningfulCatalogData = Boolean(
+      payload.file_name ||
+      payload.xml_name ||
+      payload.xml_raw ||
+      payload.XM_CET_import ||
+      payload.xml_structure_context ||
+      payload.csv_raw ||
+      payload.csv_edit_raw ||
+      payload.csv_new_raw ||
+      payload.audit_report_json ||
+      payload.xml_actualizer_raw
+    );
+
+    if (!targetHistoryId && !hasMeaningfulCatalogData) {
+      return null;
+    }
+
+    // Construir objeto limpio con las columnas válidas de ClientsSERVEX_Process_History
+    const allowedColumns = [
+      'company_name',
+      'process_status',
+      'current_phase',
+      'phase_label',
+      'file_name',
+      'xml_name',
+      'storage_url',
+      'xml_raw',
+      'XM_CET_import',
+      'csv_raw',
+      'csv_new_raw',
+      'csv_edit_raw',
+      'CSV_final',
+      'xml_actualizer_raw',
+      'informa_agent_raw',
+      'xml_structure_context',
+      'audit_report_json',
+      'audit_report_jsonP',
+      'audit_summary_markdown1',
+      'seguimiento_client',
+      'general_procces_chat'
+    ];
+
+    const historyFields = {};
+    allowedColumns.forEach((col) => {
+      if (col in payload && payload[col] !== undefined) {
+        historyFields[col] = payload[col];
+      }
+    });
+    historyFields.company_name = cleanCompany;
+    historyFields.updated_at = new Date().toISOString();
+
+    // Calcular automáticamente la Fase y el Estado según los datos presentes
+    const prevPhase = latestRow?.current_phase || 1;
+    let nextPhase = prevPhase;
+    let nextStatus = latestRow?.process_status || 'phase_1_ingested';
+    let nextLabel = latestRow?.phase_label || 'Fase 1: Catálogo Ingerido';
+
+    if (payload.xml_actualizer_raw) {
+      nextPhase = 4;
+      nextStatus = 'completed';
+      nextLabel = 'Fase 4: Terminado · XML Certificado';
+    } else if (payload.audit_report_json || payload.audit_summary_markdown1) {
+      if (prevPhase < 4 || isNewXmlUpload) {
+        nextPhase = 3;
+        nextStatus = 'phase_3_audited';
+        nextLabel = 'Fase 3: Auditoría Comparativa IA';
+      }
+    } else if ((payload.csv_new_raw || payload.CSV_final) && !payload.xml_structure_context) {
+      if (prevPhase < 3 || isNewXmlUpload) {
+        nextPhase = 2;
+        nextStatus = 'phase_2_edited';
+        nextLabel = 'Fase 2: Matriz de Precios Editada';
+      }
+    } else if (isNewXmlUpload || payload.xml_structure_context) {
+      if (isNewXmlUpload || prevPhase <= 1) {
+        nextPhase = 1;
+        nextStatus = 'phase_1_ingested';
+        nextLabel = 'Fase 1: Catálogo XML Ingerido';
+      }
+    }
+
+    historyFields.current_phase = payload.current_phase || nextPhase;
+    historyFields.process_status = payload.process_status || nextStatus;
+    historyFields.phase_label = payload.phase_label || nextLabel;
+
+    // Si aún no teníamos datos completos de la sesión activa, enriquecer con la fila actual de ClientsSERVEX_General_Procces
+    if (!targetHistoryId || payload.xml_actualizer_raw || payload.audit_report_json) {
+      try {
+        const { data: liveSession } = await supabase
+          .from('ClientsSERVEX_General_Procces')
+          .select(
+            'file_name, xml_name, storage_url, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_report_jsonP, audit_summary_markdown1, seguimiento_client, general_procces_chat'
+          )
+          .eq('company_name', cleanCompany)
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (liveSession) {
+          Object.entries(liveSession).forEach(([k, v]) => {
+            if ((historyFields[k] === undefined || historyFields[k] === null) && v !== null && v !== undefined) {
+              historyFields[k] = v;
+            }
+          });
+        }
+      } catch (_) {}
+    }
+
+    if (targetHistoryId) {
+      const { data, error } = await supabase
+        .from('ClientsSERVEX_Process_History')
+        .update(historyFields)
+        .eq('id', targetHistoryId)
+        .eq('user_id', userId)
+        .select('id')
+        .maybeSingle();
+
+      if (!error && data?.id) {
+        setActiveProcessHistoryIdSync(data.id);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('processHistoryUpdated', { detail: { historyId: data.id } }));
+        }
+        return data;
+      }
+    }
+
+    // Insertar nueva fila en ClientsSERVEX_Process_History
+    const insertPayload = {
+      ...historyFields,
+      user_id: userId
+    };
+
+    const { data: inserted, error: insertErr } = await supabase
+      .from('ClientsSERVEX_Process_History')
+      .insert([insertPayload])
+      .select('id')
+      .maybeSingle();
+
+    if (!insertErr && inserted?.id) {
+      setActiveProcessHistoryIdSync(inserted.id);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('processHistoryUpdated', { detail: { historyId: inserted.id } }));
+      }
+      return inserted;
+    }
+
+    if (insertErr) {
+      console.warn('[-] Advertencia insertando en ClientsSERVEX_Process_History:', insertErr);
+    }
+    return null;
+  } catch (err) {
+    console.warn('[-] Advertencia en syncProcessHistoryRecord:', err);
+    return null;
+  }
+}
+

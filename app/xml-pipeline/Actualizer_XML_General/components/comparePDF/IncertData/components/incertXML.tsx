@@ -512,6 +512,9 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
           payload.xml_raw = prefixedContent;
           payload.XM_CET_import = prefixedContent;
         }
+        payload.storage_url = uploadedPublicUrl || null;
+        payload.xml_actualizer_raw = null;
+        payload._forceNewHistoryRow = true;
 
         const generatedCsv = await generateCsvFromCetXml(rawContent);
         if (generatedCsv) {

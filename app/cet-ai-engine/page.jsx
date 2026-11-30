@@ -459,8 +459,11 @@ export default function CETDirectPipelinePage() {
           company_name: compToUse,
           file_name: file.name,
           xml_name: baseXmlName,
+          storage_url: uploadedPublicUrl || null,
           xml_raw: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : '',
-          XM_CET_import: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : ''
+          XM_CET_import: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : '',
+          xml_actualizer_raw: null,
+          _forceNewHistoryRow: true
         };
         if (authData?.user?.id) payload.user_id = authData.user.id;
         if (compToUse === 'General_Procces') {

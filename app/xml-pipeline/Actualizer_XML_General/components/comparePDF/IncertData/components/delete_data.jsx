@@ -18,7 +18,8 @@ import {
   resolveTenantKeySync,
   resolveTenantKey,
   getActiveUserIdSync,
-  getActiveAccessTokenSync
+  getActiveAccessTokenSync,
+  setActiveProcessHistoryIdSync
 } from '@/app/lib/supabaseClient';
 import { resetClientTracking } from '@/app/lib/trackingClient';
 
@@ -77,10 +78,14 @@ export const purgeTenantData = async (currentTenant = 'General_Procces') => {
   const uid = getActiveUserIdSync();
   resetClientTracking(effectiveTenant);
 
+  // Desvincular el puntero del proceso activo en historial para que el próximo catálogo cree una nueva fila en ClientsSERVEX_Process_History
+  setActiveProcessHistoryIdSync(null);
+
   // Limpiar almacenamiento local inmediatamente de forma sincrónica
   if (typeof window !== 'undefined') {
     try {
       sessionStorage.clear();
+      localStorage.removeItem('servex_active_history_id_' + effectiveTenant);
       localStorage.removeItem('csv_edit_raw_' + effectiveTenant);
       localStorage.removeItem('csv_edit_raw_General_Procces');
       localStorage.removeItem('chat_history_' + effectiveTenant);
@@ -97,36 +102,18 @@ export const purgeTenantData = async (currentTenant = 'General_Procces') => {
     } catch (_) {}
   }
 
-  // 1. Ejecución paralela: borrado EXCLUSIVO de la fila de este usuario/tenant
+  // 1. Ejecución paralela: borrado EXCLUSIVO de la fila de sesión temporal de este usuario/tenant (conservando intacto el historial en ClientsSERVEX_Process_History y los archivos en Storage)
   const dbPurgePromise = Promise.allSettled([
     supabase.from('ClientsSERVEX_General_Procces').delete().eq('company_name', effectiveTenant),
     fetch('/api/purge-pipeline', {
       method: 'POST',
-      body: JSON.stringify({ tenant: effectiveTenant, user_id: uid || undefined }),
+      body: JSON.stringify({ tenant: effectiveTenant, user_id: uid || undefined, preserve_storage: true }),
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(1800)
     }).catch(() => {})
   ]);
 
-  // 2. Limpieza de storage en paralelo no bloqueante (exclusiva del tenant)
-  const storageCleanupPromise = (async () => {
-    try {
-      const prefixes = [effectiveTenant, `csv_matrices/${effectiveTenant}`, `xml_results/${effectiveTenant}`, `xml_originals/${effectiveTenant}`];
-      await Promise.allSettled(
-        prefixes.map(async (prefix) => {
-          try {
-            const { data: fileList } = await supabase.storage.from('catalogs-storage').list(prefix);
-            if (fileList && fileList.length > 0) {
-              const filePaths = fileList.map(f => `${prefix}/${f.name}`);
-              await supabase.storage.from('catalogs-storage').remove(filePaths);
-            }
-          } catch (_) {}
-        })
-      );
-    } catch (_) {}
-  })();
-
-  // 3. Notificación al backend en paralelo (aislada al tenant)
+  // 2. Notificación al backend en paralelo (aislada al tenant)
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
   const backendPromise = Promise.allSettled([
     fetch(backendUrl + '/api/v1/cet-ai-engine/clear-session?company_name=' + encodeURIComponent(effectiveTenant) + '&skip_db=1', { method: 'POST', keepalive: true, signal: AbortSignal.timeout(1200) }).catch(() => {}),
@@ -137,7 +124,7 @@ export const purgeTenantData = async (currentTenant = 'General_Procces') => {
   // Esperar el borrado de base de datos con un límite de tiempo de 1.8 segundos para máxima fluidez
   const timeoutPromise = new Promise(resolve => setTimeout(resolve, 1800));
   await Promise.race([
-    Promise.allSettled([dbPurgePromise, storageCleanupPromise, backendPromise]),
+    Promise.allSettled([dbPurgePromise, backendPromise]),
     timeoutPromise
   ]);
 
