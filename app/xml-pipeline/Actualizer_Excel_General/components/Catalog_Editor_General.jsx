@@ -50,6 +50,7 @@ import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
+import { compileMatrixCodeModePlan, executeMatrixCodeModePlan } from '@/app/lib/matrixCodeModeEngine';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 
@@ -974,6 +975,58 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       setIsMcpThinking(true);
 
       try {
+        // ── CODE MODE FAST-PATH (Ejecución Determinista en Memoria para Instrucciones Multi-Regla y Condicionales con Excepciones) ──
+        if (!explicitToolCall) {
+          const codeModePlan = compileMatrixCodeModePlan(query, headersRef.current, catalogFacets);
+          if (codeModePlan && codeModePlan.steps.length > 0 && codeModePlan.isComplexCodeMode) {
+            const activeSet =
+              mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0
+                ? mcpActiveSkuFilter.skuSet
+                : null;
+            const codeModeResult = executeMatrixCodeModePlan({
+              plan: codeModePlan,
+              editRows: editRowsRef.current,
+              deletedSkusSet: deletedSkusRef.current,
+              activeSkuFilterSet: activeSet
+            });
+
+            if (codeModeResult && codeModeResult.affectedSkus.length > 0) {
+              editRowsRef.current = codeModeResult.nextRows;
+              setEditRows(codeModeResult.nextRows);
+              markLiveEditActive();
+              lastSyncedCsvRef.current = '';
+              lastFilteredSkusRef.current = codeModeResult.affectedSkus;
+              persistCsvEditRaw(
+                codeModeResult.nextRows,
+                deletedSkusRef.current,
+                headersRef.current,
+                true
+              );
+
+              recordClientAction({
+                companyName: getActiveTenantKeySync(),
+                eventType: 'CODE_MODE_MULTI_RULE_EXECUTION',
+                title: 'Ejecución Code Mode Multi-Regla en Matriz',
+                description: `Code Mode ejecutó ${codeModePlan.steps.length} reglas encadenadas actualizando ${codeModeResult.affectedSkus.length} SKUs en (${codeModeResult.modifiedColumns.join(', ')}).`
+              });
+
+              const botMsg = {
+                id: `mcp-cm-${Date.now()}`,
+                role: 'assistant',
+                text: stripEmojis(codeModeResult.replyMarkdown),
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                mcpTraces: codeModeResult.mcpTraces,
+                matchedSkus: codeModeResult.affectedSkus,
+                targetCol: codeModeResult.primaryTargetCol,
+                filterLabel: `Code Mode (${codeModeResult.affectedSkus.length} SKUs)`
+              };
+
+              setChatMessages((prev) => [...prev, botMsg]);
+              return;
+            }
+          }
+        }
+
         const currentCsvEditRaw = serializeRowsToCsv(
           editRowsRef.current,
           deletedSkusRef.current,
