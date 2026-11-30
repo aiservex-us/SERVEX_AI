@@ -81,35 +81,112 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = []) => {
       return xmlString;
     }
 
-    // Mapa de Features globales por Code para resolución rápida
+    const getDirectCode = (node) => {
+      const children = node?.children || node?.childNodes || [];
+      for (let i = 0; i < children.length; i++) {
+        const ch = children[i];
+        if ((ch.localName || ch.nodeName) === "Code") {
+          return ch.textContent?.trim() || "";
+        }
+      }
+      return (node?.getElementsByTagName?.("Code")?.[0]?.textContent || node?.getAttribute?.("Code") || node?.getAttribute?.("code") || "").trim();
+    };
+
+    // Mapa de Features globales por Code para resolución recursiva multi-nivel
     const globalFeatures = Array.from(xmlDoc.getElementsByTagName("Feature"));
-    const featureMap = new Map();
+    const featureListMap = new Map();
     for (const f of globalFeatures) {
-      const fCode = f.getElementsByTagName("Code")[0]?.textContent?.trim();
+      const fCode = getDirectCode(f);
       if (fCode) {
-        featureMap.set(fCode.toLowerCase(), f);
+        const key = fCode.toLowerCase();
+        if (!featureListMap.has(key)) featureListMap.set(key, []);
+        featureListMap.get(key).push(f);
       }
     }
+
+    // Resolución recursiva N-niveles: Product -> FeatureRef -> Feature -> Option -> Features -> FeatureRef -> Feature ...
+    const productReachableFeaturesCache = new Map();
+    const getProductReachableFeatures = (pNode) => {
+      if (!pNode) return [];
+      const pCode = getDirectCode(pNode).toLowerCase();
+      if (pCode && productReachableFeaturesCache.has(pCode)) {
+        return productReachableFeaturesCache.get(pCode);
+      }
+
+      const reachableFeatures = [];
+      const visitedCodes = new Set();
+      const visitedNodes = new Set();
+
+      const traverseFeatureNode = (fNode) => {
+        if (!fNode || visitedNodes.has(fNode)) return;
+        visitedNodes.add(fNode);
+        reachableFeatures.push(fNode);
+
+        // Recorrer cualquier <FeatureRef> anidado dentro de este Feature o dentro de sus <Option><Features><FeatureRef>
+        const subRefs = Array.from(fNode.getElementsByTagName("FeatureRef"));
+        for (const sub of subRefs) {
+          const subCode = sub.textContent?.trim().toLowerCase();
+          if (subCode) traverseFeatureCode(subCode);
+        }
+
+        // Recorrer también cualquier <Feature> anidado inline dentro de este Feature u Option
+        const inlineSubFeatures = Array.from(fNode.getElementsByTagName("Feature"));
+        for (const inf of inlineSubFeatures) {
+          traverseFeatureNode(inf);
+        }
+      };
+
+      const traverseFeatureCode = (fCodeLower) => {
+        if (!fCodeLower || visitedCodes.has(fCodeLower)) return;
+        visitedCodes.add(fCodeLower);
+        const fNodes = featureListMap.get(fCodeLower) || [];
+        for (const fn of fNodes) {
+          traverseFeatureNode(fn);
+        }
+      };
+
+      const directRefs = Array.from(pNode.getElementsByTagName("FeatureRef"));
+      for (const ref of directRefs) {
+        const fCodeLower = ref.textContent?.trim().toLowerCase();
+        if (fCodeLower) traverseFeatureCode(fCodeLower);
+      }
+
+      const directInlineFeatures = Array.from(pNode.getElementsByTagName("Feature"));
+      for (const inf of directInlineFeatures) {
+        traverseFeatureNode(inf);
+      }
+
+      if (pCode) {
+        productReachableFeaturesCache.set(pCode, reachableFeatures);
+      }
+      return reachableFeatures;
+    };
 
     // Mapa de Products por Code
     const allProducts = Array.from(xmlDoc.getElementsByTagName("Product"));
     const productMap = new Map();
     for (const p of allProducts) {
-      const pCode = (p.getElementsByTagName("Code")[0]?.textContent || p.getAttribute("Code") || p.getAttribute("code") || "").trim();
+      const pCode = getDirectCode(p);
       if (pCode) {
         productMap.set(pCode.toLowerCase(), p);
       }
     }
 
-    // Todos los Options para fallback pre-indexados en Map O(1) para evitar bloqueos
+    // Todos los Options para fallback pre-indexados en listas O(1) para soportar opciones en múltiples Features anidados
     const allOptions = Array.from(xmlDoc.getElementsByTagName("Option"));
-    const optionsByCode = new Map();
-    const optionsByDesc = new Map();
+    const optionsListByCode = new Map();
+    const optionsListByDesc = new Map();
     for (const opt of allOptions) {
-      const oCode = (opt.getElementsByTagName("Code")[0]?.textContent || opt.getAttribute("Code") || "").trim().toLowerCase();
+      const oCode = getDirectCode(opt).toLowerCase();
       const oDesc = (opt.getElementsByTagName("Description")[0]?.textContent || "").trim().toLowerCase();
-      if (oCode && !optionsByCode.has(oCode)) optionsByCode.set(oCode, opt);
-      if (oDesc && !optionsByDesc.has(oDesc)) optionsByDesc.set(oDesc, opt);
+      if (oCode) {
+        if (!optionsListByCode.has(oCode)) optionsListByCode.set(oCode, []);
+        optionsListByCode.get(oCode).push(opt);
+      }
+      if (oDesc) {
+        if (!optionsListByDesc.has(oDesc)) optionsListByDesc.set(oDesc, []);
+        optionsListByDesc.get(oDesc).push(opt);
+      }
     }
 
     // PriceListRef por defecto
@@ -205,68 +282,74 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = []) => {
           `-${optCode1.toLowerCase()}`
         ].filter(Boolean);
 
-        let matchedOpt = null;
+        const matchedOptsSet = new Set();
 
-        // 1. Buscar en FeatureRef del producto target
+        // 1. Buscar recursivamente en toda la jerarquía de Features (Nivel 1, Nivel 2, ..., Nivel N) del producto target
         if (targetProduct) {
-          const featRefs = Array.from(targetProduct.getElementsByTagName("FeatureRef"));
-          for (const ref of featRefs) {
-            const fCode = ref.textContent?.trim().toLowerCase();
-            const fNode = featureMap.get(fCode);
-            if (fNode) {
-              const fOptions = Array.from(fNode.getElementsByTagName("Option"));
-              for (const opt of fOptions) {
-                const oCode = (opt.getElementsByTagName("Code")[0]?.textContent || opt.getAttribute("Code") || "").trim().toLowerCase();
-                const oDesc = (opt.getElementsByTagName("Description")[0]?.textContent || "").trim().toLowerCase();
-                if (candidates.includes(oCode) || (optDesc && oDesc === optDesc)) {
-                  matchedOpt = opt;
-                  break;
-                }
+          const reachableFeatures = getProductReachableFeatures(targetProduct);
+          for (const fNode of reachableFeatures) {
+            const fOptions = Array.from(fNode.getElementsByTagName("Option"));
+            for (const opt of fOptions) {
+              const oCode = getDirectCode(opt).toLowerCase();
+              const oDesc = (opt.getElementsByTagName("Description")[0]?.textContent || "").trim().toLowerCase();
+              if (candidates.includes(oCode) || (optDesc && oDesc === optDesc)) {
+                matchedOptsSet.add(opt);
               }
             }
-            if (matchedOpt) break;
           }
 
           // 2. Buscar en Options locales dentro de targetProduct
-          if (!matchedOpt) {
+          if (matchedOptsSet.size === 0) {
             const localOpts = Array.from(targetProduct.getElementsByTagName("Option"));
             for (const opt of localOpts) {
-              const oCode = (opt.getElementsByTagName("Code")[0]?.textContent || opt.getAttribute("Code") || "").trim().toLowerCase();
+              const oCode = getDirectCode(opt).toLowerCase();
               const oDesc = (opt.getElementsByTagName("Description")[0]?.textContent || "").trim().toLowerCase();
               if (candidates.includes(oCode) || (optDesc && oDesc === optDesc)) {
-                matchedOpt = opt;
-                break;
+                matchedOptsSet.add(opt);
               }
             }
           }
         }
 
-        // 3. Fallback ultra-rápido O(1): buscar en índice de opciones globales pre-indexadas
-        if (!matchedOpt) {
+        // 3. Fallback ultra-rápido O(1): buscar en índice global de opciones pre-indexadas
+        if (matchedOptsSet.size === 0) {
           for (const cand of candidates) {
-            matchedOpt = optionsByCode.get(cand);
-            if (matchedOpt) break;
+            const foundList = optionsListByCode.get(cand);
+            if (foundList && foundList.length > 0) {
+              for (const fo of foundList) matchedOptsSet.add(fo);
+              break;
+            }
           }
-          if (!matchedOpt && optDesc) {
-            matchedOpt = optionsByDesc.get(optDesc);
+          if (matchedOptsSet.size === 0 && optDesc) {
+            const foundByDesc = optionsListByDesc.get(optDesc);
+            if (foundByDesc && foundByDesc.length > 0) {
+              for (const fo of foundByDesc) matchedOptsSet.add(fo);
+            }
           }
         }
 
-        if (matchedOpt) {
-          let optPriceNode = matchedOpt.getElementsByTagName("OptionPrice")[0];
-          if (!optPriceNode) {
-            optPriceNode = xmlDoc.createElement("OptionPrice");
-            const pRef = xmlDoc.createElement("PriceListRef");
-            pRef.textContent = defaultPriceListRef;
-            optPriceNode.appendChild(pRef);
-            matchedOpt.appendChild(optPriceNode);
+        if (matchedOptsSet.size > 0) {
+          const allMatchedOpts = Array.from(matchedOptsSet);
+          // Priorizar nodos Option que ya cuentan con <OptionPrice> para no alterar acabados base $0 si coexisten con el mismo código
+          const pricedOpts = allMatchedOpts.filter((o) => o.getElementsByTagName("OptionPrice").length > 0);
+          const targetOptsToUpdate = pricedOpts.length > 0 ? pricedOpts : allMatchedOpts;
+
+          for (const matchedOpt of targetOptsToUpdate) {
+            let optPriceNode = matchedOpt.getElementsByTagName("OptionPrice")[0];
+            if (!optPriceNode) {
+              optPriceNode = xmlDoc.createElement("OptionPrice");
+              const pRef = xmlDoc.createElement("PriceListRef");
+              pRef.textContent = defaultPriceListRef;
+              optPriceNode.appendChild(pRef);
+              matchedOpt.appendChild(optPriceNode);
+            }
+            let valNode = optPriceNode.getElementsByTagName("Value")[0];
+            if (!valNode) {
+              valNode = xmlDoc.createElement("Value");
+              optPriceNode.appendChild(valNode);
+            }
+            valNode.textContent = cleanVal;
           }
-          let valNode = optPriceNode.getElementsByTagName("Value")[0];
-          if (!valNode) {
-            valNode = xmlDoc.createElement("Value");
-            optPriceNode.appendChild(valNode);
-          }
-          valNode.textContent = cleanVal;
           appliedUpdates++;
         }
       }

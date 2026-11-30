@@ -146,10 +146,30 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
 
     const globalFeatures = Array.from(xmlDoc.getElementsByTagName('Feature'));
     const featureMap = new Map();
+    const featureMapLower = new Map();
+    const getDirectCode = (node) => {
+      const children = node?.children || node?.childNodes || [];
+      for (let i = 0; i < children.length; i++) {
+        const ch = children[i];
+        if ((ch.localName || ch.nodeName) === 'Code') {
+          return ch.textContent?.trim() || '';
+        }
+      }
+      return node?.getElementsByTagName?.('Code')?.[0]?.textContent?.trim() || '';
+    };
+
     for (const f of globalFeatures) {
-      const fCode = f.getElementsByTagName('Code')[0]?.textContent?.trim();
-      if (fCode) featureMap.set(fCode, f);
+      const fCode = getDirectCode(f);
+      if (fCode) {
+        featureMap.set(fCode, f);
+        featureMapLower.set(fCode.toLowerCase(), f);
+      }
     }
+
+    const resolveFeatureNode = (code) => {
+      if (!code) return null;
+      return featureMap.get(code) || featureMapLower.get(code.toLowerCase()) || null;
+    };
 
     const featureCache = new Map();
     const getProductFeatureCodes = (pNode) => {
@@ -157,7 +177,7 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
         .map((r) => r.textContent?.trim())
         .filter(Boolean);
       const localFeatures = Array.from(pNode.getElementsByTagName('Feature'))
-        .map((lf) => lf.getElementsByTagName('Code')[0]?.textContent?.trim())
+        .map((lf) => getDirectCode(lf))
         .filter(Boolean);
 
       const allDirect = [...directRefs, ...localFeatures];
@@ -167,15 +187,25 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
       const resolved = [];
       const visited = new Set();
       const traverse = (fCode) => {
-        if (!fCode || visited.has(fCode)) return;
-        visited.add(fCode);
-        resolved.push(fCode);
-        const fNode = featureMap.get(fCode);
+        if (!fCode) return;
+        const normKey = fCode.toLowerCase();
+        if (visited.has(normKey)) return;
+        visited.add(normKey);
+        const fNode = resolveFeatureNode(fCode);
+        const canonicalCode = fNode ? getDirectCode(fNode) || fCode : fCode;
+        resolved.push(canonicalCode);
         if (fNode) {
+          // Recorrer recursivamente todos los FeatureRef anidados (incluyendo Option -> Features -> FeatureRef a N niveles)
           const subRefs = Array.from(fNode.getElementsByTagName('FeatureRef'));
           for (const sub of subRefs) {
             const subCode = sub.textContent?.trim();
             if (subCode) traverse(subCode);
+          }
+          // Recorrer también posibles nodos <Feature> anidados inline dentro de este Feature u Option
+          const nestedInlineFeatures = Array.from(fNode.getElementsByTagName('Feature'));
+          for (const nf of nestedInlineFeatures) {
+            const nfCode = getDirectCode(nf);
+            if (nfCode) traverse(nfCode);
           }
         }
       };

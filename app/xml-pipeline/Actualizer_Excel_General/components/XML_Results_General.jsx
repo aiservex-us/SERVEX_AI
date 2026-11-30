@@ -524,18 +524,37 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
 
       const globalFeatures = Array.from(xmlDoc.getElementsByTagName("Feature"));
       const featureMap = new Map();
+      const featureMapLower = new Map();
+      const getDirectCode = (node) => {
+        const children = node?.children || node?.childNodes || [];
+        for (let i = 0; i < children.length; i++) {
+          const ch = children[i];
+          if ((ch.localName || ch.nodeName) === "Code") {
+            return ch.textContent?.trim() || "";
+          }
+        }
+        return node?.getElementsByTagName?.("Code")?.[0]?.textContent?.trim() || "";
+      };
 
       for (const f of globalFeatures) {
-        const fCode = f.getElementsByTagName("Code")[0]?.textContent;
+        const fCode = getDirectCode(f);
         if (fCode) {
           featureMap.set(fCode, f);
+          featureMapLower.set(fCode.toLowerCase(), f);
         }
       }
+
+      const resolveFeatureNode = (code) => {
+        if (!code) return null;
+        return featureMap.get(code) || featureMapLower.get(code.toLowerCase()) || null;
+      };
 
       const featureCache = new Map();
       const getProductFeatureCodes = (pNode) => {
         const directRefs = Array.from(pNode.getElementsByTagName("FeatureRef")).map(r => r.textContent?.trim()).filter(Boolean);
-        const cacheKey = directRefs.join('|');
+        const localFeatures = Array.from(pNode.getElementsByTagName("Feature")).map(lf => getDirectCode(lf)).filter(Boolean);
+        const allDirect = [...directRefs, ...localFeatures];
+        const cacheKey = allDirect.join('|');
         if (featureCache.has(cacheKey)) {
           return featureCache.get(cacheKey);
         }
@@ -544,21 +563,30 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
         const visited = new Set();
 
         const traverse = (fCode) => {
-          if (!fCode || visited.has(fCode)) return;
-          visited.add(fCode);
-          resolved.push(fCode);
+          if (!fCode) return;
+          const normKey = fCode.toLowerCase();
+          if (visited.has(normKey)) return;
+          visited.add(normKey);
 
-          const fNode = featureMap.get(fCode);
+          const fNode = resolveFeatureNode(fCode);
+          const canonicalCode = fNode ? getDirectCode(fNode) || fCode : fCode;
+          resolved.push(canonicalCode);
+
           if (fNode) {
             const subRefs = Array.from(fNode.getElementsByTagName("FeatureRef"));
             for (const sub of subRefs) {
               const subCode = sub.textContent?.trim();
               if (subCode) traverse(subCode);
             }
+            const nestedInlineFeatures = Array.from(fNode.getElementsByTagName("Feature"));
+            for (const nf of nestedInlineFeatures) {
+              const nfCode = getDirectCode(nf);
+              if (nfCode) traverse(nfCode);
+            }
           }
         };
 
-        for (const code of directRefs) {
+        for (const code of allDirect) {
           traverse(code);
         }
 
