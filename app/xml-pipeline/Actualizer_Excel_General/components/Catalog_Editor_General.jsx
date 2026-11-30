@@ -1131,12 +1131,25 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             t.tool === 'mcp::csv_edit_matrix.filter_by_category' ||
             t.tool === 'mcp::csv_edit_matrix.filter_products' ||
             t.tool === 'mcp::csv_edit_matrix.advanced_filter' ||
-            t.tool === 'mcp::csv_edit_matrix.batch_update_matrix'
+            t.tool === 'mcp::csv_edit_matrix.batch_update_matrix' ||
+            t.tool === 'mcp::csv_edit_matrix.code_mode_execute_plan'
         );
 
-        // Si se ejecutó una herramienta de actualización masiva MCP (batch_update_matrix), aplicar sincronización en la matriz
+        // Si se ejecutó una herramienta de actualización masiva MCP (batch_update_matrix o code_mode_execute_plan), sincronizar en la matriz
+        const codeModeTrace = mcpTraces.find((t) => t.tool === 'mcp::csv_edit_matrix.code_mode_execute_plan');
         const batchTrace = mcpTraces.find((t) => t.tool === 'mcp::csv_edit_matrix.batch_update_matrix');
-        if (batchTrace || data?.applied_batch_update) {
+
+        if (codeModeTrace && Array.isArray(codeModeTrace.step_results) && codeModeTrace.step_results.length > 0) {
+          codeModeTrace.step_results.forEach((stepRes) => {
+            const stepSkus = stepRes.affected_skus || [];
+            const stepCols = stepRes.target_columns || ['List Price'];
+            const stepMode = stepRes.mode || 'percent';
+            const stepVal = stepRes.value;
+            if (stepSkus.length > 0 && stepVal !== undefined && stepVal !== null) {
+              handleApplyBulkUpdate(stepSkus, stepCols, stepMode, stepVal, stepCols);
+            }
+          });
+        } else if (batchTrace || data?.applied_batch_update) {
           const batchInfo = batchTrace?.params || data?.applied_batch_update || {};
           const targetSkus =
             batchTrace?.affected_skus ||
