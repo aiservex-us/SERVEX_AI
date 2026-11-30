@@ -21,6 +21,14 @@ import { marked } from 'marked';
  * Explica en profundidad tanto el contenedor de cambios matriciales
  * como el contenedor de anomalías e inconsistencias para que el usuario no tenga dudas.
  */
+const stripAllEmojis = (str) => {
+  if (!str || typeof str !== 'string') return str || '';
+  return str
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{200D}\u{FE0F}]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+};
+
 export default function AiAuditExplanationCard({
   explanation,
   data,
@@ -28,14 +36,14 @@ export default function AiAuditExplanationCard({
 }) {
   const [copied, setCopied] = useState(false);
 
-  // ── RESOLUCIÓN DE EXPLICACIÓN (API O FALLBACK LOCAL DETERMINISTA) ──
+  // ── RESOLUCIÓN DE EXPLICACIÓN (API O FALLBACK LOCAL DETERMINISTA, 100% LIBRE DE EMOJIS) ──
   const resolvedExplanation = useMemo(() => {
     if (explanation && typeof explanation === 'string' && explanation.trim().length > 0) {
-      return explanation;
+      return stripAllEmojis(explanation);
     }
 
     if (data?.ai_explanation && typeof data.ai_explanation === 'string' && data.ai_explanation.trim().length > 0) {
-      return data.ai_explanation;
+      return stripAllEmojis(data.ai_explanation);
     }
 
     // Fallback determinista local en caso de registros históricos sin explicación previa
@@ -59,8 +67,8 @@ export default function AiAuditExplanationCard({
       ``,
       `### 3. Technical Assessment & Operational Recommendation`,
       anomCount > 0
-        ? `⚠️ **Suggested Review:** Correct or confirm the cells flagged in the anomalies container in your spreadsheet to ensure a catalog free of inconsistencies.`
-        : `✅ **Catalog Approved:** The comparison is 100% consistent and ready to be integrated into CET Designer and Catalog Creator.`
+        ? `**Suggested Review:** Correct or confirm the cells flagged in the anomalies container in your spreadsheet to ensure a catalog free of inconsistencies.`
+        : `**Catalog Approved:** The comparison is 100% consistent and ready to be integrated into CET Designer and Catalog Creator.`
     ];
 
     return lines.join('\n');

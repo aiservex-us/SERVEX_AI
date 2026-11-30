@@ -117,7 +117,6 @@ export default function CatalogAnalyticsCard({ data, onCommandSelect, isDarkMode
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-base sm:text-lg">📋</span>
                 <h3 className={`text-base sm:text-lg font-black tracking-tight ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
                   {title}
                 </h3>

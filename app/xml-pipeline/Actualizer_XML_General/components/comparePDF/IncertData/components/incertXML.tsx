@@ -604,7 +604,7 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
           const cacheData = await cacheRes.json().catch(() => ({}));
           if (cacheData?.coherent === false) {
             setMessage({
-              text: `⚠️ Dataset does not match base catalog (${cacheData.common_count || 0} common models). Please upload the correct CSV file.`,
+              text: `Dataset does not match base catalog (${cacheData.common_count || 0} common models). Please upload the correct CSV file.`,
               type: 'error'
             });
             setLoading(false);

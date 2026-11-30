@@ -701,7 +701,7 @@ export default function CETDirectPipelinePage() {
         {
           id: Date.now() + 1,
           from: 'bot',
-          text: `❌ **Connection error with CET AI engine:** ${err.message}`,
+          text: `**Connection error with CET AI engine:** ${err.message}`,
           time: botTime
         }
       ]);
@@ -723,7 +723,7 @@ export default function CETDirectPipelinePage() {
       {
         id: Date.now(),
         from: 'user',
-        text: `🔍 **Inspect SKU:** \`${inspectTarget}\``,
+        text: `**Inspect SKU:** \`${inspectTarget}\``,
         time: userTime
       }
     ]);
@@ -750,7 +750,7 @@ export default function CETDirectPipelinePage() {
         {
           id: Date.now() + 1,
           from: 'bot',
-          text: `🔍 **Node Inspection for \`${inspectTarget}\` in master XML:**`,
+          text: `**Node Inspection for \`${inspectTarget}\` in master XML:**`,
           inspectionResult: data.report,
           time: botTime
         }
@@ -763,7 +763,7 @@ export default function CETDirectPipelinePage() {
         {
           id: Date.now() + 1,
           from: 'bot',
-          text: `⚠️ **Could not inspect code \`${inspectTarget}\`:** ${err.message}`,
+          text: `**Could not inspect code \`${inspectTarget}\`:** ${err.message}`,
           time: botTime
         }
       ]);
@@ -806,7 +806,7 @@ export default function CETDirectPipelinePage() {
         {
           id: Date.now(),
           from: 'bot',
-          text: `🎯 **1-to-1 Surgical Injection Completed Successfully**\n\n• **Modified Nodes:** **${data.applied_count || stagedItems.length}**\n• **Affected Catalog:** \`${targetComp}\`\n• **XML Integrity:** 100% Certified for CET Designer and Catalog Creator.\n\nThe master XML file now contains the new prices. You can download it directly below:`,
+          text: `**1-to-1 Surgical Injection Completed Successfully**\n\n• **Modified Nodes:** **${data.applied_count || stagedItems.length}**\n• **Affected Catalog:** \`${targetComp}\`\n• **XML Integrity:** 100% Certified for CET Designer and Catalog Creator.\n\nThe master XML file now contains the new prices. You can download it directly below:`,
           showDownloadCard: true,
           downloadCompany: targetComp,
           time: botTime

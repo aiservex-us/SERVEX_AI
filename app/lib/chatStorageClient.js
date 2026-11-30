@@ -1,5 +1,13 @@
 import { supabase, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getActiveUserIdSync } from './supabaseClient';
 
+function stripChatEmojis(str) {
+  if (!str || typeof str !== 'string') return str || '';
+  return str
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B50}\u{200D}\u{FE0F}]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 function sanitizeSummaryForChatJson(summaryObj) {
   if (!summaryObj || typeof summaryObj !== 'object') return summaryObj;
   const clean = { ...summaryObj };
@@ -38,7 +46,8 @@ export function formatChatForStorage(messages, catalogName = 'General Process') 
       const isUser = m.from === 'user' || m.role === 'user';
       const role = isUser ? 'user' : m.from === 'bot' || m.role === 'assistant' ? 'assistant' : m.role || 'system';
       const from = isUser ? 'user' : m.from === 'tool' ? 'tool' : 'bot';
-      const text = typeof m.text === 'string' ? m.text : typeof m.content === 'string' ? m.content : '';
+      const rawText = typeof m.text === 'string' ? m.text : typeof m.content === 'string' ? m.content : '';
+      const text = stripChatEmojis(rawText);
 
       const entry = {
         id: m.id || `msg-${idx}-${from}`,
@@ -76,7 +85,13 @@ export function formatChatForStorage(messages, catalogName = 'General Process') 
       if (m.inspection_report) entry.inspection_report = m.inspection_report;
       if (m.catalog_data) entry.catalog_data = m.catalog_data;
       if (m.uploadSummary) entry.uploadSummary = sanitizeSummaryForChatJson(m.uploadSummary);
-      if (m.comparisonReport) entry.comparisonReport = m.comparisonReport;
+      if (m.comparisonReport) {
+        const cleanComp = { ...m.comparisonReport };
+        if (typeof cleanComp.ai_explanation === 'string') {
+          cleanComp.ai_explanation = stripChatEmojis(cleanComp.ai_explanation);
+        }
+        entry.comparisonReport = cleanComp;
+      }
       if (m.isXmlInjected !== undefined) entry.isXmlInjected = Boolean(m.isXmlInjected);
       if (m.isXmlSuccess) entry.isXmlSuccess = true;
       if (m.xmlDownloadAvailable) entry.xmlDownloadAvailable = true;
