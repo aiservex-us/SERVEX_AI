@@ -903,6 +903,20 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 {proc.fileSizeKb} KB
                               </span>
                             )}
+
+                            {proc.hasCertifiedXml && (
+                              <span
+                                className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
+                                  isDarkMode
+                                    ? 'bg-white/10 text-zinc-100 border-white/25'
+                                    : 'bg-slate-100 text-slate-900 border-slate-300'
+                                }`}
+                                title="Estructura DOM XML, FeatureRefs y Precios certificados para CET Designer"
+                              >
+                                <ShieldCheck size={10} />
+                                <span>100% CET Schema Certified</span>
+                              </span>
+                            )}
                           </div>
 
                           {/* Métricas resumidas del catálogo y sus cambios */}

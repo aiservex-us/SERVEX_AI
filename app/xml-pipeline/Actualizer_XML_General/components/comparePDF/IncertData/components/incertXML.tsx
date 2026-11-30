@@ -4,6 +4,7 @@ import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { useState, useRef, useTransition, useEffect, useCallback } from 'react';
 import { supabase, uploadToCatalogsStorage, upsertGeneralProcessRecord, getActiveTenantKeySync, getActiveTenantKey } from '@/app/lib/supabaseClient';
+import { normalizeExternalManufacturerCsv } from '@/app/lib/cetXmlCertifier';
 import {
   FileCode,
   Building2,
@@ -574,31 +575,35 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
           }).catch(() => {});
         } catch (_) {}
       } else if (type === 'csv_new') {
+        const baseCsvCached = typeof window !== 'undefined' ? (sessionStorage.getItem('csv_raw') || '') : '';
+        const { normalizedCsv } = normalizeExternalManufacturerCsv(rawContent, baseCsvCached);
+        const effectiveNewCsv = (normalizedCsv && normalizedCsv.trim()) ? normalizedCsv : rawContent;
+
         let storageCsvNewUrl: string | null = null;
-        if (rawContent && rawContent.length > 200 * 1024) {
+        if (effectiveNewCsv && effectiveNewCsv.length > 200 * 1024) {
           try {
             storageCsvNewUrl = await uploadToCatalogsStorage(
-              rawContent,
+              effectiveNewCsv,
               `csv_matrices/${tenantKey}/csv_new_${Date.now()}.csv`,
               'text/csv'
             );
           } catch (_) {}
         }
-        const valToStore = storageCsvNewUrl ? `[STORAGE_URL]: ${storageCsvNewUrl}` : rawContent;
+        const valToStore = storageCsvNewUrl ? `[STORAGE_URL]: ${storageCsvNewUrl}` : effectiveNewCsv;
         payload.csv_new_raw = valToStore;
         payload.CSV_final = valToStore;
         try {
           if (typeof window !== 'undefined') {
-            sessionStorage.setItem('csv_new_raw', rawContent);
-            window.dispatchEvent(new CustomEvent('catalogCsvNewUpdated', { detail: { csvNewRaw: rawContent } }));
+            sessionStorage.setItem('csv_new_raw', effectiveNewCsv);
+            window.dispatchEvent(new CustomEvent('catalogCsvNewUpdated', { detail: { csvNewRaw: effectiveNewCsv } }));
           }
         } catch (_) {}
         try {
           const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
           const fd = new FormData();
           fd.append('company_name', tenantKey);
-          // Enviar rawContent directamente para validación rápida en memoria sin round-trips
-          fd.append('csv_new_raw', rawContent);
+          // Enviar effectiveNewCsv directamente para validación rápida en memoria sin round-trips
+          fd.append('csv_new_raw', effectiveNewCsv);
           const cacheRes = await fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-new`, {
             method: 'POST',
             body: fd

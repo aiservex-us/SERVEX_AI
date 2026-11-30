@@ -33,6 +33,12 @@ import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
 import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
+import {
+  applySharedFeatureIsolationOnDom,
+  syncProductLifecycleOnDom,
+  validateCetXmlIntegrity,
+  normalizeExternalManufacturerCsv
+} from '@/app/lib/cetXmlCertifier';
 // Función utilitaria para eliminar emojis de respuestas y textos (prohibición estricta de emojis en interfaz y chat)
 export const stripEmojis = (str) => {
   if (!str || typeof str !== 'string') return str || '';
@@ -64,11 +70,15 @@ const extractCatalogMatrixColumns = (xmlText) => {
  * (como '-FG (Felt Glide)', '-SG (Steel Glide)', etc.) en <Option><OptionPrice><Value>.
  * Preserva al 100% la estructura del árbol XML, namespaces, declaraciones y nodos existentes.
  */
-export const injectChangesIntoXml = (xmlString, detectedChanges = []) => {
+export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleOptions = {}) => {
   if (!xmlString || typeof xmlString !== 'string' || !xmlString.includes('<')) {
     return xmlString;
   }
-  if (!Array.isArray(detectedChanges) || detectedChanges.length === 0) {
+  const hasCellChanges = Array.isArray(detectedChanges) && detectedChanges.length > 0;
+  const addedModels = Array.isArray(lifecycleOptions?.addedModels) ? lifecycleOptions.addedModels : [];
+  const deletedModels = Array.isArray(lifecycleOptions?.deletedModels) ? lifecycleOptions.deletedModels : [];
+
+  if (!hasCellChanges && addedModels.length === 0 && deletedModels.length === 0) {
     return xmlString;
   }
 
@@ -198,7 +208,22 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = []) => {
 
     let appliedUpdates = 0;
 
-    for (const ch of detectedChanges) {
+    // ── PASE 2 ADITIVO: Desacoplamiento inteligente de opciones compartidas si distintos SKUs reciben valores divergentes ──
+    const { isolatedChangeIndexes, isolatedFeaturesCreated } = applySharedFeatureIsolationOnDom({
+      xmlDoc,
+      detectedChanges,
+      productMap,
+      featureListMap,
+      getProductReachableFeatures,
+      defaultPriceListRef
+    });
+    if (isolatedChangeIndexes.size > 0) {
+      appliedUpdates += isolatedChangeIndexes.size;
+    }
+
+    for (let chIdx = 0; chIdx < detectedChanges.length; chIdx++) {
+      if (isolatedChangeIndexes.has(chIdx)) continue;
+      const ch = detectedChanges[chIdx];
       const modelId = (ch.model_id || ch.sku || ch.code || "").trim();
       const colName = (ch.column_name || ch.column || "").trim();
       const newVal = ch.new_value !== undefined ? ch.new_value : ch.value;
@@ -355,7 +380,20 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = []) => {
       }
     }
 
-    console.log(`[+] injectChangesIntoXml inyectó exitosamente ${appliedUpdates} modificaciones.`);
+    // ── PASE 3 ADITIVO: Sincronización de altas (new_models) y bajas (deleted_models) de nodos <Product> en el DOM XML ──
+    const { deletedXmlProductsCount, addedXmlProductsCount } = syncProductLifecycleOnDom({
+      xmlDoc,
+      productMap,
+      featureListMap,
+      addedModels,
+      deletedModels,
+      editedCsvString: lifecycleOptions?.editedCsvString || '',
+      defaultPriceListRef
+    });
+
+    console.log(
+      `[+] injectChangesIntoXml completado: ${appliedUpdates} celdas modificadas (${isolatedFeaturesCreated} features aislados), ${addedXmlProductsCount} SKUs nuevos insertados, ${deletedXmlProductsCount} SKUs descontinuados removidos.`
+    );
     const serializer = new XMLSerializer();
     return serializer.serializeToString(xmlDoc);
   } catch (err) {
@@ -2137,7 +2175,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
     const tenantKey = await getActiveTenantKey();
 
-    if (!targetCompData?.detected_changes?.length) {
+    if (!targetCompData?.detected_changes?.length && !targetCompData?.added_products?.length && !targetCompData?.deleted_products?.length && !targetCompData?.summary?.new_models_list?.length && !targetCompData?.summary?.deleted_models_list?.length) {
       try {
         const { data: dbRec } = await supabase
           .from('ClientsSERVEX_General_Procces')
@@ -2146,15 +2184,26 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           .order('id', { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (dbRec?.audit_report_json?.detected_changes?.length) {
+        if (dbRec?.audit_report_json) {
           targetCompData = dbRec.audit_report_json;
         }
       } catch (_) { }
     }
 
     const detectedChangesList = targetCompData?.detected_changes || [];
+    const addedModelsList =
+      targetCompData?.added_products ||
+      targetCompData?.summary?.added_products_detailed ||
+      targetCompData?.summary?.new_models_list ||
+      [];
+    const deletedModelsList =
+      targetCompData?.deleted_products ||
+      targetCompData?.summary?.deleted_models_list ||
+      [];
+    const totalLifecycleMods =
+      detectedChangesList.length + addedModelsList.length + deletedModelsList.length;
 
-    if (!detectedChangesList || detectedChangesList.length === 0) {
+    if (totalLifecycleMods === 0) {
       setMessages(prev => [
         ...prev,
         {
@@ -2176,7 +2225,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         id: `injecting-start-${Date.now()}`,
         from: "bot",
         role: "assistant",
-        text: `Starting **precise injection of ${detectedChangesList.length} modifications** into the original master XML tree... Preserving 100% of the structure, namespaces, and commercial tags.`,
+        text: `Starting **precise injection of ${totalLifecycleMods} modifications** (${detectedChangesList.length} price/option changes, ${addedModelsList.length} new SKUs, ${deletedModelsList.length} discontinued SKUs) into the original master XML tree... Preserving 100% of the structure, namespaces, and commercial tags.`,
         time: startMsgTime
       }
     ]);
@@ -2225,9 +2274,26 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         }
       }
 
-      // 2. Inyección exacta de cambios sobre el árbol DOM XML
-      const finalUpdatedXml = injectChangesIntoXml(baseXmlStr, detectedChangesList);
-      const appliedXmlCount = detectedChangesList.length;
+      // 2. Obtener csv_edit_raw o csv_new_raw para hidratar atributos completos de nuevos SKUs si existen
+      let activeEditedCsvStr =
+        dbCsvNewRaw ||
+        (typeof window !== 'undefined'
+          ? sessionStorage.getItem('csv_edit_raw') ||
+            sessionStorage.getItem('csv_new_raw') ||
+            localStorage.getItem(`csv_edit_raw_${tenantKey}`)
+          : '') ||
+        '';
+
+      // 3. Inyección exacta de cambios (Pases 1, 2 y 3) sobre el árbol DOM XML
+      const finalUpdatedXml = injectChangesIntoXml(baseXmlStr, detectedChangesList, {
+        addedModels: addedModelsList,
+        deletedModels: deletedModelsList,
+        editedCsvString: activeEditedCsvStr
+      });
+      const appliedXmlCount = totalLifecycleMods;
+
+      // 4. Pase 4: Certificación de Integridad XSD / CET Pre-Descarga
+      const cetCertification = validateCetXmlIntegrity(finalUpdatedXml);
 
       // 3. Persistencia segura en Supabase: Si es un archivo masivo (> 200KB), se sube a Storage para evitar límite de PostgREST
       let xmlRefToPersist = finalUpdatedXml;
@@ -2284,6 +2350,10 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
       if (unlockedPhase < 4) updatePhase(4);
 
+      const certBadgeLine = cetCertification?.isValidCetXml
+        ? `\n\n**CET Schema Integrity Certified:** \`0 DOM errors\` · **${cetCertification.totalProducts} Active SKUs** · **${cetCertification.totalFeatures} Features** · **${cetCertification.resolvedFeatureRefs} Verified FeatureRefs**.`
+        : '';
+
       const successTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setMessages(prev => [
         ...prev,
@@ -2291,9 +2361,10 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           id: `inject-success-${Date.now()}`,
           from: "bot",
           role: "assistant",
-          text: `**XML Catalog Update Completed (Step 2 of 2)**\n\n**${appliedXmlCount} modifications were precisely injected** into the original master XML tree. The resulting file has been saved in \`xml_actualizer_raw\` with its structure, tags, and namespaces intact, **100% ready for CET Designer**.\n\nYou can download it directly below or open it in **XML Actualizer Viewer** from the sidebar.`,
+          text: `**XML Catalog Update Completed (Step 2 of 2)**\n\n**${appliedXmlCount} modifications were precisely injected** (${detectedChangesList.length} price/option updates, ${addedModelsList.length} new SKUs inserted, ${deletedModelsList.length} discontinued SKUs removed) into the original master XML tree. The resulting file has been saved in \`xml_actualizer_raw\` with its structure, tags, and namespaces intact, **100% ready for CET Designer**.${certBadgeLine}\n\nYou can download it directly below or open it in **XML Actualizer Viewer** from the sidebar.`,
           isXmlSuccess: true,
           xmlDownloadAvailable: true,
+          cetCertification,
           time: successTime
         }
       ]);
@@ -3116,8 +3187,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         throw new Error('The selected file is empty or could not be read.');
       }
 
-      // ── PASO 0: Validación Previa de Coherencia entre Datasets ──
+      // ── PASO 0: Auto-Mapper Determinista de Encabezados del Fabricante y Validación de Coherencia ──
       const baseCsvContent = dbCsvRaw || (typeof window !== 'undefined' ? sessionStorage.getItem('csv_raw') : null);
+      const { normalizedCsv } = normalizeExternalManufacturerCsv(fileText, baseCsvContent);
+      if (normalizedCsv && normalizedCsv.trim()) {
+        fileText = normalizedCsv;
+      }
       const clientCoh = checkClientCsvCoherence(baseCsvContent, fileText);
 
       // Notificar y consultar al backend para validación contra DB y memoria viva del usuario/tenant actual
