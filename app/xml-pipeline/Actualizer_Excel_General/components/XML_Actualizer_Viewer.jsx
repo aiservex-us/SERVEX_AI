@@ -348,37 +348,7 @@ export default function XMLActualizerViewer({
     const conOpciones = parsedRows.filter((r) => r.optsCount >= 1).map((r) => r.sku);
     const multiOpciones = parsedRows.filter((r) => r.optsCount >= 2).map((r) => r.sku);
 
-    const optionsFilters = [
-      {
-        id: 'opt-base',
-        label: 'Base Models (No surcharges)',
-        prompt: 'Filter base models',
-        skus: sinOpciones,
-        badge: `${sinOpciones.length} SKUs · Base`
-      },
-      ...(conOpciones.length > 0
-        ? [
-            {
-              id: 'opt-configurable',
-              label: 'Configurable Models',
-              prompt: 'Filter configurable models',
-              skus: conOpciones,
-              badge: `${conOpciones.length} SKUs · Options`
-            }
-          ]
-        : []),
-      ...(multiOpciones.length > 0
-        ? [
-            {
-              id: 'opt-multi',
-              label: 'With multiple surcharges (≥2)',
-              prompt: 'Filter models with multiple surcharges',
-              skus: multiOpciones,
-              badge: `${multiOpciones.length} SKUs · Multi`
-            }
-          ]
-        : [])
-    ];
+    const optionsFilters = [];
 
     optionCols.forEach((colName) => {
       const matchingRows = parsedRows.filter((r) => r.activeOpts.some((o) => o.col === colName));
@@ -399,11 +369,10 @@ export default function XMLActualizerViewer({
           : minUp === maxUp
           ? `+$${minUp % 1 === 0 ? minUp.toFixed(0) : minUp.toFixed(2)}`
           : `+$${minUp.toFixed(0)}–$${maxUp.toFixed(0)}`;
-      const cleanColName = colName.length > 24 ? colName.slice(0, 22) + '…' : colName;
 
       optionsFilters.push({
         id: `opt-dyn-${colName}`,
-        label: cleanColName,
+        label: colName,
         targetCol: colName,
         prompt: `Filter products with option "${colName}"`,
         skus: colSkus,
@@ -735,120 +704,50 @@ export default function XMLActualizerViewer({
     [chatInput, isChatLoading, rows]
   );
 
-  // Herramientas dinámicas (Slash Commands) para el Visor Certificado
+  // Herramientas dinámicas (Slash Commands) para el Visor Certificado: EXCLUSIVAMENTE opciones de precio editables del catálogo
   const availableCatalogTools = useMemo(() => {
     const tools = [];
 
-    // 1. Tipologías
-    if (Array.isArray(catalogFacets?.tipologias)) {
-      catalogFacets.tipologias.forEach((t) => {
-        const cleanSlug = t.label
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^a-z0-9]/g, '-')
-          .replace(/-+/g, '-')
-          .replace(/^-|-$/g, '');
-        tools.push({
-          id: `cmd-tipo-${cleanSlug}`,
-          label: `/${cleanSlug}`,
-          displayName: t.label,
-          desc: `${t.skus.length} SKUs`,
-          category: 'Product Typologies',
-          icon: Layers,
-          prompt: `Filter only ${t.label.toLowerCase()}`,
-          skus: t.skus,
-          filterLabel: `Typology: ${t.label} (${t.skus.length} SKUs)`,
-          targetCol: null
-        });
-      });
-    }
-
-    // 2. Opciones & Recargos
     if (Array.isArray(catalogFacets?.options)) {
       catalogFacets.options.forEach((o) => {
-        let cleanSlug = '';
-        if (o.id === 'opt-base') cleanSlug = 'modelos-base';
-        else if (o.id === 'opt-configurable') cleanSlug = 'configurables';
-        else if (o.id === 'opt-multi') cleanSlug = 'multiples-recargos';
-        else {
-          cleanSlug = (o.targetCol || o.label)
+        if (!o.targetCol) return;
+        const codePart = o.targetCol.split('(')[0].trim() || o.targetCol;
+        const cleanSlug =
+          codePart
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9_-]/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^(-)+|(-)+$/g, '') ||
+          o.targetCol
             .toLowerCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .replace(/[^a-z0-9_-]/g, '-')
             .replace(/-+/g, '-')
             .replace(/^-|-$/g, '');
-        }
+
+        const displayCode = codePart.startsWith('-') ? codePart : `/${cleanSlug}`;
+        const slashLabel = displayCode.startsWith('/') ? displayCode : `/${displayCode}`;
+
         tools.push({
-          id: `cmd-opt-${cleanSlug}`,
-          label: `/${cleanSlug}`,
-          displayName: o.label,
+          id: `cmd-opt-${o.targetCol}`,
+          label: slashLabel,
+          displayName: o.targetCol,
           desc: o.badge || `${o.skus.length} SKUs`,
-          category: 'XML Options & Surcharges',
+          category: 'Editable Price Options (XML Surcharges)',
           icon: SlidersHorizontal,
           prompt: o.prompt,
           skus: o.skus,
-          filterLabel: o.label,
-          targetCol: o.targetCol || null
+          filterLabel: o.targetCol,
+          targetCol: o.targetCol
         });
       });
     }
-
-    // 3. Auditoría de Calidad
-    if (Array.isArray(catalogFacets?.calidad)) {
-      catalogFacets.calidad.forEach((c) => {
-        let cleanSlug = '';
-        if (c.id === 'audit-price') cleanSlug = 'sin-precio';
-        else if (c.id === 'audit-weight') cleanSlug = 'sin-peso';
-        else if (c.id === 'audit-cat') cleanSlug = 'sin-categoria';
-        else if (c.id === 'audit-name') cleanSlug = 'sin-nombre';
-        else cleanSlug = c.id;
-
-        tools.push({
-          id: `cmd-audit-${cleanSlug}`,
-          label: `/${cleanSlug}`,
-          displayName: c.label,
-          desc: c.badge || `${c.skus.length} SKUs`,
-          category: 'XML Schema Audit',
-          icon: AlertCircle,
-          prompt: c.prompt,
-          skus: c.skus,
-          filterLabel: c.label,
-          targetCol: null
-        });
-      });
-    }
-
-    // 4. Comandos Globales
-    tools.push({
-      id: 'cmd-global-todos',
-      label: '/todos',
-      displayName: 'View Full Catalog',
-      desc: `Reset filters (${rows.length} SKUs)`,
-      category: 'Global Views & Inspection',
-      icon: Sparkles,
-      prompt: 'Show all products in the full catalog',
-      skus: rows.map((r) => r['Model #']).filter(Boolean),
-      filterLabel: null,
-      targetCol: null
-    });
-
-    tools.push({
-      id: 'cmd-global-resumen',
-      label: '/resumen',
-      displayName: 'General XML Summary',
-      desc: 'Price metrics, families, and commercial options',
-      category: 'Global Views & Inspection',
-      icon: Filter,
-      prompt: 'Give me a general summary of the certified XML catalog',
-      skus: [],
-      filterLabel: null,
-      targetCol: null
-    });
 
     return tools;
-  }, [catalogFacets, rows]);
+  }, [catalogFacets]);
 
   const filteredSlashCommands = useMemo(() => {
     if (!chatInput.startsWith('/')) return availableCatalogTools;

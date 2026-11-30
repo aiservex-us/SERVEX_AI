@@ -714,39 +714,9 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       };
     });
 
-    // 1. OPCIONES COMERCIALES XML (Columnas dinámicas de recargo activo desestructuradas del XML)
-    const sinOpciones = parsedRows.filter((r) => r.optsCount === 0).map((r) => r.sku);
-    const conOpciones = parsedRows.filter((r) => r.optsCount >= 1).map((r) => r.sku);
-    const multiOpciones = parsedRows.filter((r) => r.optsCount >= 2).map((r) => r.sku);
+    // 1. OPCIONES DE PRECIO EDITABLES DEL CATÁLOGO XML (Columnas dinámicas de recargo comercial activo)
+    const optionsFilters = [];
 
-    const optionsFilters = [
-      {
-        id: 'opt-base',
-        label: 'Base Models (No surcharges)',
-        prompt: 'Filter base models',
-        skus: sinOpciones,
-        badge: `${sinOpciones.length} SKUs · Base`,
-        toolCall: { name: 'mcp::csv_edit_matrix.advanced_filter', parameters: { max_options: 0 } }
-      },
-      ...(conOpciones.length > 0 ? [{
-        id: 'opt-configurable',
-        label: 'Configurable Models',
-        prompt: 'Filter configurable models',
-        skus: conOpciones,
-        badge: `${conOpciones.length} SKUs · Options`,
-        toolCall: { name: 'mcp::csv_edit_matrix.advanced_filter', parameters: { min_options: 1 } }
-      }] : []),
-      ...(multiOpciones.length > 0 ? [{
-        id: 'opt-multi',
-        label: 'With multiple surcharges (≥2)',
-        prompt: 'Filter models with multiple surcharges',
-        skus: multiOpciones,
-        badge: `${multiOpciones.length} SKUs · Multi`,
-        toolCall: { name: 'mcp::csv_edit_matrix.advanced_filter', parameters: { min_options: 2 } }
-      }] : [])
-    ];
-
-    // Opciones comerciales dinámicas del XML (un chip único por opción de precio del catálogo)
     optionCols.forEach((colName) => {
       const matchingRows = parsedRows.filter((r) => r.activeOpts.some((o) => o.col === colName));
       if (matchingRows.length === 0) return;
@@ -765,11 +735,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         : minUp === maxUp
           ? `+$${minUp % 1 === 0 ? minUp.toFixed(0) : minUp.toFixed(2)}`
           : `+$${minUp.toFixed(0)}–$${maxUp.toFixed(0)}`;
-      const cleanColName = colName.length > 24 ? colName.slice(0, 22) + '…' : colName;
 
       optionsFilters.push({
         id: `opt-dyn-${colName}`,
-        label: cleanColName,
+        label: colName,
         targetCol: colName,
         prompt: `Filter products with option "${colName}"`,
         skus: colSkus,
@@ -1219,125 +1188,51 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     [chatInputUi, isMcpThinking, apiURL, chatMessages, serializeRowsToCsv, mcpActiveSkuFilter, catalogFacets]
   );
 
-  // Catálogo dinámico de Herramientas (Slash Commands) para Alysa
+  // Catálogo dinámico de Herramientas (Slash Commands) para Alysa: EXCLUSIVAMENTE las opciones de precio editables del catálogo
   const availableCatalogTools = useMemo(() => {
     const tools = [];
 
-    // 1. Tipologías de Producto XML
-    if (Array.isArray(catalogFacets?.tipologias)) {
-      catalogFacets.tipologias.forEach((t) => {
-        const cleanSlug = t.label
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^a-z0-9]/g, '-')
-          .replace(/-+/g, '-')
-          .replace(/^-|-$/g, '');
-        tools.push({
-          id: `cmd-tipo-${cleanSlug}`,
-          label: `/${cleanSlug}`,
-          displayName: t.label,
-          desc: `${t.skus.length} SKUs`,
-          category: 'Product Typologies',
-          icon: Layers,
-          prompt: `Filter only ${t.label.toLowerCase()}`,
-          skus: t.skus,
-          filterLabel: `Typology: ${t.label} (${t.skus.length} SKUs)`,
-          targetCol: null,
-          toolCall: t.toolCall
-        });
-      });
-    }
-
-    // 2. Opciones de Recargo & Tiers XML
     if (Array.isArray(catalogFacets?.options)) {
       catalogFacets.options.forEach((o) => {
-        let cleanSlug = '';
-        if (o.id === 'opt-base') cleanSlug = 'modelos-base';
-        else if (o.id === 'opt-configurable') cleanSlug = 'configurables';
-        else if (o.id === 'opt-multi') cleanSlug = 'multiples-recargos';
-        else {
-          cleanSlug = (o.targetCol || o.label)
+        if (!o.targetCol) return;
+        const codePart = o.targetCol.split('(')[0].trim() || o.targetCol;
+        const cleanSlug =
+          codePart
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9_-]/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^(-)+|(-)+$/g, '') ||
+          o.targetCol
             .toLowerCase()
             .normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .replace(/[^a-z0-9_-]/g, '-')
             .replace(/-+/g, '-')
             .replace(/^-|-$/g, '');
-        }
+
+        const displayCode = codePart.startsWith('-') ? codePart : `/${cleanSlug}`;
+        const slashLabel = displayCode.startsWith('/') ? displayCode : `/${displayCode}`;
+
         tools.push({
-          id: `cmd-opt-${cleanSlug}`,
-          label: `/${cleanSlug}`,
-          displayName: o.label,
+          id: `cmd-opt-${o.targetCol}`,
+          label: slashLabel,
+          displayName: o.targetCol,
           desc: o.badge || `${o.skus.length} SKUs`,
-          category: 'XML Options & Surcharges',
+          category: 'Editable Price Options (XML Surcharges)',
           icon: SlidersHorizontal,
           prompt: o.prompt,
           skus: o.skus,
-          filterLabel: o.label,
-          targetCol: o.targetCol || null,
+          filterLabel: o.targetCol,
+          targetCol: o.targetCol,
           toolCall: o.toolCall
         });
       });
     }
 
-    // 3. Auditoría de Calidad y Esquema XML
-    if (Array.isArray(catalogFacets?.calidad)) {
-      catalogFacets.calidad.forEach((c) => {
-        let cleanSlug = '';
-        if (c.id === 'audit-price') cleanSlug = 'sin-precio';
-        else if (c.id === 'audit-weight') cleanSlug = 'sin-peso';
-        else if (c.id === 'audit-cat') cleanSlug = 'sin-categoria';
-        else if (c.id === 'audit-name') cleanSlug = 'sin-nombre';
-        else cleanSlug = c.id;
-
-        tools.push({
-          id: `cmd-audit-${cleanSlug}`,
-          label: `/${cleanSlug}`,
-          displayName: c.label,
-          desc: c.badge || `${c.skus.length} SKUs`,
-          category: 'XML Schema Audit',
-          icon: AlertCircle,
-          prompt: c.prompt,
-          skus: c.skus,
-          filterLabel: c.label,
-          targetCol: null,
-          toolCall: c.toolCall
-        });
-      });
-    }
-
-    // 4. Vistas Globales y Diagnóstico
-    tools.push({
-      id: 'cmd-global-todos',
-      label: '/todos',
-      displayName: 'View Full Catalog',
-      desc: `Reset filters (${editRows.length} SKUs)`,
-      category: 'Global Views & Diagnostics',
-      icon: Sparkles,
-      prompt: 'Show all products in the full catalog without any active filter',
-      skus: editRows.map((r) => r[0]).filter(Boolean),
-      filterLabel: null,
-      targetCol: null,
-      toolCall: null
-    });
-
-    tools.push({
-      id: 'cmd-global-resumen',
-      label: '/resumen',
-      displayName: 'General Catalog Summary',
-      desc: 'Price metrics, families, and commercial options',
-      category: 'Global Views & Diagnostics',
-      icon: Filter,
-      prompt: 'Give me a complete executive summary of the catalog, with price metrics, typologies, and detected surcharge options',
-      skus: [],
-      filterLabel: null,
-      targetCol: null,
-      toolCall: null
-    });
-
     return tools;
-  }, [catalogFacets, editRows]);
+  }, [catalogFacets]);
 
   // Herramientas filtradas dinámicamente cuando el usuario teclea '/' en el input
   const filteredSlashCommands = useMemo(() => {
@@ -2744,7 +2639,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                   </ul>
 
                   <div className={`pt-2 border-t text-[10px] font-mono leading-relaxed ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-600'}`}>
-                    Type <strong className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>/</strong> in the chat to open the tool palette by typology, surcharge, or XML options.
+                    Type <strong className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>/</strong> in the chat to filter by the editable price &amp; surcharge options of this catalog.
                   </div>
                 </div>
               </div>
