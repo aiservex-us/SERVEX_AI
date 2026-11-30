@@ -355,13 +355,6 @@ export async function upsertGeneralProcessRecord(payload, companyName = 'General
         }
       }
 
-      // Sincronizar automáticamente en segundo plano con la tabla histórica multi-fila ClientsSERVEX_Process_History
-      if (!payload?._skipHistorySync) {
-        syncProcessHistoryRecord(payload, cleanCompany).catch((err) => {
-          console.warn('[-] Advertencia sincronizando ClientsSERVEX_Process_History:', err);
-        });
-      }
-
       return { data, error, rlsBypassed: false };
     }
 
@@ -389,13 +382,6 @@ export async function upsertGeneralProcessRecord(payload, companyName = 'General
         .upsert(fallbackPayload, { onConflict: 'company_name' });
       data = retry.data;
       error = retry.error;
-    }
-
-    // Sincronizar automáticamente en segundo plano con la tabla histórica multi-fila ClientsSERVEX_Process_History
-    if (!payload?._skipHistorySync) {
-      syncProcessHistoryRecord(payload, cleanCompany).catch((err) => {
-        console.warn('[-] Advertencia sincronizando ClientsSERVEX_Process_History:', err);
-      });
     }
 
     return { data, error, rlsBypassed: false };
@@ -482,8 +468,15 @@ export async function ensureGeneralProcessBaseRecord(companyName = 'General_Proc
 }
 
 // =============================================================================
-// BÓVEDA HISTÓRICA Y GALERÍA DE PROCESOS (ClientsSERVEX_Process_History)
+// BÓVEDA HISTÓRICA ULTRA-LIGERA Y GALERÍA DE PROCESOS (ClientsSERVEX_Process_History)
 // =============================================================================
+// REGLA CRÍTICA DE RENDIMIENTO ("ZERO-BLOAT BUCKET VAULT"):
+// 1. NUNCA se ejecuta dentro de `upsertGeneralProcessRecord`, ni en cada mensaje de chat, ni en cada edición de celda.
+// 2. NUNCA hace `SELECT` de columnas pesadas desde `ClientsSERVEX_General_Procces`.
+// 3. Todo archivo o texto > 15 KB (xml_raw, csv_raw, csv_edit_raw, xml_actualizer_raw) se sube al bucket `catalogs-storage`
+//    y en la tabla `ClientsSERVEX_Process_History` SOLO se guarda su puntero ligero `[STORAGE_URL]: https://...`.
+// 4. Los objetos JSONB (`xml_structure_context`, `audit_report_json`) se compactan a resúmenes (< 10 KB) para que cada fila
+//    de la galería pese pocos kilobytes y jamás sature PostgreSQL ni PostgREST.
 
 let _activeProcessHistoryId = null;
 
@@ -518,19 +511,142 @@ export function setActiveProcessHistoryIdSync(historyId) {
 }
 
 /**
- * Sincroniza de forma transparente cada avance relevante del proceso activo
- * hacia la tabla multi-fila `ClientsSERVEX_Process_History`.
- * - Cuando el usuario sube un nuevo catálogo XML (o fuerza nueva fila), inserta un nuevo registro histórico.
- * - En cada avance posterior (estructura XML, edición de matriz, auditoría IA, inyección XML final, chat, tracking),
- *   actualiza esa misma fila histórica con la fase actual y todos los artefactos del proceso.
+ * Helper interno: garantiza que cualquier string pesado (> 12 KB) se almacene en el bucket `catalogs-storage`
+ * y retorne únicamente un puntero `[STORAGE_URL]: ...` de ~120 bytes para no inflar PostgreSQL.
  */
-export async function syncProcessHistoryRecord(payload, companyName = 'General_Procces') {
+async function offloadHeavyTextToBucket(rawOrUrl, storagePath, mimeType = 'text/plain') {
+  if (!rawOrUrl || typeof rawOrUrl !== 'string') return null;
+  const trimmed = rawOrUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('[STORAGE_URL]:') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed.startsWith('[STORAGE_URL]:') ? trimmed : `[STORAGE_URL]: ${trimmed}`;
+  }
+  // Si pesa más de 12 KB, subir al bucket catalogs-storage y guardar solo la URL
+  if (trimmed.length > 12_000) {
+    const publicUrl = await uploadToCatalogsStorage(trimmed, storagePath, mimeType);
+    if (publicUrl) {
+      return `[STORAGE_URL]: ${publicUrl}`;
+    }
+    // Si por alguna razón falló la subida al bucket y el texto es gigante (> 50 KB), no guardarlo crudo en la tabla de historial
+    if (trimmed.length > 50_000) {
+      return null;
+    }
+  }
+  return trimmed;
+}
+
+/**
+ * Compacta `xml_structure_context` a un resumen ultra-ligero (< 4 KB) con todas las métricas
+ * que necesita la galería para renderizar instantáneamente.
+ */
+function compactXmlStructureForHistory(struct) {
+  if (!struct || typeof struct !== 'object') return null;
+  const optionsList = Array.isArray(struct.commercial_options_list)
+    ? struct.commercial_options_list.slice(0, 40).map((o) => ({
+        code: o.code,
+        name: o.name,
+        price: o.price,
+        feature_code: o.feature_code
+      }))
+    : [];
+
+  return {
+    file_name: struct.file_name || null,
+    catalog_code: struct.catalog_code || struct.manufacturer_code || null,
+    file_size_kb: struct.file_size_kb ?? null,
+    total_products: struct.total_products ?? struct.product_count ?? struct.total_skus ?? 0,
+    total_features: struct.total_features ?? struct.features_count ?? 0,
+    total_options: struct.total_options ?? struct.options_count ?? 0,
+    commercial_options_list: optionsList
+  };
+}
+
+/**
+ * Compacta `audit_report_json` para que nunca supere ~8 KB en PostgreSQL.
+ * Si el JSON completo de auditoría es masivo, lo respalda en el bucket `catalogs-storage`
+ * y conserva en la columna `jsonb` las métricas totales + los primeros 35 cambios para vista rápida.
+ */
+async function compactAuditReportForHistory(auditData, tenantKey) {
+  if (!auditData || typeof auditData !== 'object') return null;
+
+  const detected = Array.isArray(auditData.detected_changes) ? auditData.detected_changes : [];
+  const added = Array.isArray(auditData.added_products)
+    ? auditData.added_products
+    : Array.isArray(auditData.summary?.new_models_list)
+    ? auditData.summary.new_models_list
+    : [];
+  const deleted = Array.isArray(auditData.deleted_products)
+    ? auditData.deleted_products
+    : Array.isArray(auditData.summary?.deleted_models_list)
+    ? auditData.summary.deleted_models_list
+    : [];
+
+  let fullReportStorageUrl = auditData.full_audit_storage_url || null;
+  if (!fullReportStorageUrl && detected.length > 40) {
+    try {
+      const jsonStr = JSON.stringify(auditData);
+      if (jsonStr.length > 15_000) {
+        const stgUrl = await uploadToCatalogsStorage(
+          jsonStr,
+          `history/${tenantKey}/audit_report_${Date.now()}.json`,
+          'application/json'
+        );
+        if (stgUrl) fullReportStorageUrl = stgUrl;
+      }
+    } catch (_) {}
+  }
+
+  return {
+    changes_detected_count:
+      auditData.changes_detected_count ??
+      auditData.summary_metrics?.cell_changes_detected_count ??
+      detected.length,
+    new_models_count:
+      auditData.new_models_count ??
+      auditData.summary?.new_models_detected_count ??
+      added.length,
+    deleted_models_count:
+      auditData.deleted_models_count ??
+      auditData.summary?.deleted_models_detected_count ??
+      deleted.length,
+    total_evaluated:
+      auditData.total_evaluated ??
+      auditData.summary?.total_common_models_evaluated ??
+      0,
+    full_audit_storage_url: fullReportStorageUrl,
+    detected_changes: detected.slice(0, 40).map((c) => ({
+      model_id: c.model_id || c.sku || c.code || '',
+      column_name: c.column_name || c.column || 'List Price',
+      old_value: c.old_value ?? c.oldValue ?? '',
+      new_value: c.new_value ?? c.newValue ?? '',
+      percentage_change: c.percentage_change ?? null
+    })),
+    summary: {
+      new_models_detected_count:
+        auditData.new_models_count ??
+        auditData.summary?.new_models_detected_count ??
+        added.length,
+      deleted_models_detected_count:
+        auditData.deleted_models_count ??
+        auditData.summary?.deleted_models_detected_count ??
+        deleted.length,
+      new_models_list: added.slice(0, 30),
+      deleted_models_list: deleted.slice(0, 30)
+    }
+  };
+}
+
+/**
+ * Guarda un Checkpoint discreto y ultra-ligero en `ClientsSERVEX_Process_History`.
+ * Solo se invoca en los 3 hitos del pipeline (1. Ingesta XML, 2. Auditoría Comparativa, 3. Inyección XML Certificado).
+ * NUNCA lee la tabla `ClientsSERVEX_General_Procces` y NUNCA guarda textos pesados fuera del Bucket.
+ */
+export async function saveProcessHistoryCheckpoint(payload, companyName = 'General_Procces') {
   try {
     if (!payload || typeof payload !== 'object') return null;
 
     const cleanCompany = await resolveTenantKey(payload?.company_name || companyName);
 
-    // Resolver user_id autenticado (requerido por RLS: auth.uid() = user_id)
     let userId = payload.user_id || getActiveUserIdSync();
     if (!userId) {
       try {
@@ -538,166 +654,118 @@ export async function syncProcessHistoryRecord(payload, companyName = 'General_P
         userId = sData?.session?.user?.id || null;
       } catch (_) {}
     }
-    if (!userId) {
-      // Si el usuario no tiene sesión autenticada en Supabase Auth, RLS rechazará la escritura
-      return null;
-    }
+    if (!userId) return null;
 
-    // Determinar si este payload representa la subida de un nuevo catálogo XML maestro
-    const isNewXmlUpload =
-      Boolean(payload._forceNewHistoryRow) ||
-      (Boolean(payload.xml_raw || payload.XM_CET_import) &&
-        Boolean(payload.file_name || payload.xml_name) &&
-        payload.xml_actualizer_raw === null);
+    const isNewProcess = Boolean(payload.isNewProcess || payload._forceNewHistoryRow);
+    let targetHistoryId = isNewProcess ? null : getActiveProcessHistoryIdSync();
 
-    let targetHistoryId = isNewXmlUpload ? null : getActiveProcessHistoryIdSync();
-
-    // Si no tenemos un ID en caché (o si queremos verificar la última fila de este usuario), consultamos la más reciente
-    let latestRow = null;
-    if (targetHistoryId) {
-      const { data: byId } = await supabase
-        .from('ClientsSERVEX_Process_History')
-        .select('id, file_name, xml_name, process_status, current_phase, phase_label, xml_actualizer_raw, audit_report_json')
-        .eq('id', targetHistoryId)
-        .eq('user_id', userId)
-        .maybeSingle();
-      if (byId?.id) {
-        latestRow = byId;
-      } else {
-        targetHistoryId = null;
-      }
-    }
-
-    if (!targetHistoryId && !isNewXmlUpload) {
+    // Si es actualización de un proceso en curso pero no tenemos el ID en memoria local, buscar solo el ID de la última fila (< 5ms)
+    if (!targetHistoryId && !isNewProcess) {
       const { data: recent } = await supabase
         .from('ClientsSERVEX_Process_History')
-        .select('id, file_name, xml_name, process_status, current_phase, phase_label, xml_actualizer_raw, audit_report_json')
+        .select('id, current_phase, process_status, phase_label')
         .eq('user_id', userId)
         .order('id', { ascending: false })
         .limit(1)
         .maybeSingle();
 
       if (recent?.id) {
-        const incomingFile = payload.file_name || payload.xml_name;
-        const recentFile = recent.file_name || recent.xml_name;
-        // Si cambia el nombre del catálogo o si la fila anterior ya estaba completada y viene un nuevo XML, crear nueva fila
-        if (incomingFile && recentFile && incomingFile !== recentFile && (payload.xml_raw || payload.xml_structure_context)) {
-          targetHistoryId = null;
-        } else {
-          targetHistoryId = recent.id;
-          latestRow = recent;
-          setActiveProcessHistoryIdSync(targetHistoryId);
-        }
+        targetHistoryId = recent.id;
+        setActiveProcessHistoryIdSync(targetHistoryId);
       }
     }
 
-    // Si es apenas un evento vacío de inicialización sin catálogo y no hay fila activa, no crear filas fantasma vacías
-    const hasMeaningfulCatalogData = Boolean(
-      payload.file_name ||
-      payload.xml_name ||
-      payload.xml_raw ||
-      payload.XM_CET_import ||
-      payload.xml_structure_context ||
-      payload.csv_raw ||
-      payload.csv_edit_raw ||
-      payload.csv_new_raw ||
-      payload.audit_report_json ||
-      payload.xml_actualizer_raw
-    );
+    const ts = Date.now();
+    const historyFields = {
+      company_name: cleanCompany,
+      updated_at: new Date().toISOString()
+    };
 
-    if (!targetHistoryId && !hasMeaningfulCatalogData) {
-      return null;
+    if (payload.file_name) historyFields.file_name = payload.file_name;
+    if (payload.xml_name) historyFields.xml_name = payload.xml_name;
+    if (payload.storage_url) historyFields.storage_url = payload.storage_url;
+
+    // 1. Subir al bucket cualquier archivo XML/CSV si no es ya un puntero [STORAGE_URL]
+    if (payload.xml_raw) {
+      const xmlPtr = await offloadHeavyTextToBucket(
+        payload.xml_raw,
+        `history/${cleanCompany}/xml_raw_${ts}.xml`,
+        'application/xml'
+      );
+      if (xmlPtr) {
+        historyFields.xml_raw = xmlPtr;
+        historyFields.XM_CET_import = xmlPtr;
+      }
     }
 
-    // Construir objeto limpio con las columnas válidas de ClientsSERVEX_Process_History
-    const allowedColumns = [
-      'company_name',
-      'process_status',
-      'current_phase',
-      'phase_label',
-      'file_name',
-      'xml_name',
-      'storage_url',
-      'xml_raw',
-      'XM_CET_import',
-      'csv_raw',
-      'csv_new_raw',
-      'csv_edit_raw',
-      'CSV_final',
-      'xml_actualizer_raw',
-      'informa_agent_raw',
-      'xml_structure_context',
-      'audit_report_json',
-      'audit_report_jsonP',
-      'audit_summary_markdown1',
-      'seguimiento_client',
-      'general_procces_chat'
-    ];
+    if (payload.csv_raw) {
+      const csvPtr = await offloadHeavyTextToBucket(
+        payload.csv_raw,
+        `history/${cleanCompany}/csv_raw_${ts}.csv`,
+        'text/csv'
+      );
+      if (csvPtr) historyFields.csv_raw = csvPtr;
+    }
 
-    const historyFields = {};
-    allowedColumns.forEach((col) => {
-      if (col in payload && payload[col] !== undefined) {
-        historyFields[col] = payload[col];
+    if (payload.csv_edit_raw || payload.csv_new_raw) {
+      const editPtr = await offloadHeavyTextToBucket(
+        payload.csv_edit_raw || payload.csv_new_raw,
+        `history/${cleanCompany}/csv_edit_${ts}.csv`,
+        'text/csv'
+      );
+      if (editPtr) {
+        historyFields.csv_edit_raw = editPtr;
+        historyFields.csv_new_raw = editPtr;
+        historyFields.CSV_final = editPtr;
       }
-    });
-    historyFields.company_name = cleanCompany;
-    historyFields.updated_at = new Date().toISOString();
-
-    // Calcular automáticamente la Fase y el Estado según los datos presentes
-    const prevPhase = latestRow?.current_phase || 1;
-    let nextPhase = prevPhase;
-    let nextStatus = latestRow?.process_status || 'phase_1_ingested';
-    let nextLabel = latestRow?.phase_label || 'Fase 1: Catálogo Ingerido';
+    }
 
     if (payload.xml_actualizer_raw) {
-      nextPhase = 4;
-      nextStatus = 'completed';
-      nextLabel = 'Fase 4: Terminado · XML Certificado';
-    } else if (payload.audit_report_json || payload.audit_summary_markdown1) {
-      if (prevPhase < 4 || isNewXmlUpload) {
-        nextPhase = 3;
-        nextStatus = 'phase_3_audited';
-        nextLabel = 'Fase 3: Auditoría Comparativa IA';
-      }
-    } else if ((payload.csv_new_raw || payload.CSV_final) && !payload.xml_structure_context) {
-      if (prevPhase < 3 || isNewXmlUpload) {
-        nextPhase = 2;
-        nextStatus = 'phase_2_edited';
-        nextLabel = 'Fase 2: Matriz de Precios Editada';
-      }
-    } else if (isNewXmlUpload || payload.xml_structure_context) {
-      if (isNewXmlUpload || prevPhase <= 1) {
-        nextPhase = 1;
-        nextStatus = 'phase_1_ingested';
-        nextLabel = 'Fase 1: Catálogo XML Ingerido';
+      const certPtr = await offloadHeavyTextToBucket(
+        payload.xml_actualizer_raw,
+        `history/${cleanCompany}/xml_certified_${ts}.xml`,
+        'application/xml'
+      );
+      if (certPtr) historyFields.xml_actualizer_raw = certPtr;
+    }
+
+    // 2. Compactar JSONBs para que la fila en Postgres sea ultra-ligera (< 15 KB)
+    if (payload.xml_structure_context) {
+      historyFields.xml_structure_context = compactXmlStructureForHistory(payload.xml_structure_context);
+    }
+
+    if (payload.audit_report_json) {
+      historyFields.audit_report_json = await compactAuditReportForHistory(
+        payload.audit_report_json,
+        cleanCompany
+      );
+    }
+
+    if (payload.audit_summary_markdown1) {
+      historyFields.audit_summary_markdown1 = String(payload.audit_summary_markdown1).slice(0, 12_000);
+    }
+
+    // 3. Asignar Fase y Estado del Checkpoint
+    if (payload.xml_actualizer_raw || payload.current_phase === 4) {
+      historyFields.current_phase = 4;
+      historyFields.process_status = 'completed';
+      historyFields.phase_label = 'Fase 4: Terminado · XML Certificado';
+    } else if (payload.audit_report_json || payload.current_phase === 3) {
+      historyFields.current_phase = 3;
+      historyFields.process_status = 'phase_3_audited';
+      historyFields.phase_label = 'Fase 3: Auditoría Comparativa IA';
+    } else if (payload.current_phase === 2 || payload.csv_edit_raw || payload.csv_new_raw) {
+      if (!isNewProcess) {
+        historyFields.current_phase = 2;
+        historyFields.process_status = 'phase_2_edited';
+        historyFields.phase_label = 'Fase 2: Matriz de Precios Editada';
       }
     }
 
-    historyFields.current_phase = payload.current_phase || nextPhase;
-    historyFields.process_status = payload.process_status || nextStatus;
-    historyFields.phase_label = payload.phase_label || nextLabel;
-
-    // Si aún no teníamos datos completos de la sesión activa, enriquecer con la fila actual de ClientsSERVEX_General_Procces
-    if (!targetHistoryId || payload.xml_actualizer_raw || payload.audit_report_json) {
-      try {
-        const { data: liveSession } = await supabase
-          .from('ClientsSERVEX_General_Procces')
-          .select(
-            'file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client, general_procces_chat'
-          )
-          .eq('company_name', cleanCompany)
-          .order('id', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (liveSession) {
-          Object.entries(liveSession).forEach(([k, v]) => {
-            if ((historyFields[k] === undefined || historyFields[k] === null) && v !== null && v !== undefined) {
-              historyFields[k] = v;
-            }
-          });
-        }
-      } catch (_) {}
+    if (isNewProcess && !historyFields.current_phase) {
+      historyFields.current_phase = 1;
+      historyFields.process_status = 'phase_1_ingested';
+      historyFields.phase_label = 'Fase 1: Catálogo XML Ingerido';
     }
 
     if (targetHistoryId) {
@@ -711,40 +779,29 @@ export async function syncProcessHistoryRecord(payload, companyName = 'General_P
 
       if (!error && data?.id) {
         setActiveProcessHistoryIdSync(data.id);
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('processHistoryUpdated', { detail: { historyId: data.id } }));
-        }
         return data;
       }
     }
 
-    // Insertar nueva fila en ClientsSERVEX_Process_History
-    const insertPayload = {
-      ...historyFields,
-      user_id: userId
-    };
-
+    // Insertar nueva fila ultra-ligera
     const { data: inserted, error: insertErr } = await supabase
       .from('ClientsSERVEX_Process_History')
-      .insert([insertPayload])
+      .insert([{ ...historyFields, user_id: userId }])
       .select('id')
       .maybeSingle();
 
     if (!insertErr && inserted?.id) {
       setActiveProcessHistoryIdSync(inserted.id);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('processHistoryUpdated', { detail: { historyId: inserted.id } }));
-      }
       return inserted;
     }
 
-    if (insertErr) {
-      console.warn('[-] Advertencia insertando en ClientsSERVEX_Process_History:', insertErr);
-    }
     return null;
   } catch (err) {
-    console.warn('[-] Advertencia en syncProcessHistoryRecord:', err);
+    console.warn('[-] Advertencia en saveProcessHistoryCheckpoint:', err);
     return null;
   }
 }
+
+// Alias de compatibilidad
+export const syncProcessHistoryRecord = saveProcessHistoryCheckpoint;
 

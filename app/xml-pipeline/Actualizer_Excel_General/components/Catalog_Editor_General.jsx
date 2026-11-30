@@ -438,13 +438,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               csvValueToPersist = `[STORAGE_URL]: ${stgUrl}`;
             }
           }
-          await upsertGeneralProcessRecord(
-            {
-              company_name: resolvedTenant,
-              csv_edit_raw: csvValueToPersist
-            },
-            resolvedTenant
-          );
+          await supabase
+            .from('ClientsSERVEX_General_Procces')
+            .update({ csv_edit_raw: csvValueToPersist })
+            .eq('company_name', resolvedTenant);
 
           setSyncStatus('synced');
           setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -1824,15 +1821,14 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         }
       }
 
-      await upsertGeneralProcessRecord(
-        {
-          company_name: tenantKey,
+      await supabase
+        .from('ClientsSERVEX_General_Procces')
+        .update({
           csv_edit_raw: csvRefToPersist,
           csv_new_raw: csvRefToPersist,
           CSV_final: csvRefToPersist
-        },
-        tenantKey
-      );
+        })
+        .eq('company_name', tenantKey);
 
       recordClientAction({
         companyName: tenantKey,

@@ -9,6 +9,7 @@ import {
   resolveStorageContent,
   uploadToCatalogsStorage,
   upsertGeneralProcessRecord,
+  saveProcessHistoryCheckpoint,
   ensureGeneralProcessBaseRecord,
   getActiveTenantKey,
   getActiveTenantKeySync
@@ -2314,6 +2315,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         xml_actualizer_raw: xmlRefToPersist
       }, tenantKey);
 
+      // Checkpoint Hito 3 (No-bloqueante, solo puntero URL en ClientsSERVEX_Process_History)
+      saveProcessHistoryCheckpoint(
+        {
+          company_name: tenantKey,
+          current_phase: 4,
+          xml_actualizer_raw: xmlRefToPersist
+        },
+        tenantKey
+      ).catch(() => {});
+
       // 4. Persistencia local segura en memoria viva y sessionStorage (garantiza que el visor muestre siempre el último proceso hecho)
       if (typeof window !== 'undefined') {
         window.__LATEST_CERTIFIED_XML__ = {
@@ -2648,6 +2659,17 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             if (currentUserId) persistencePayload.user_id = currentUserId;
 
             await upsertGeneralProcessRecord(persistencePayload, tenantKey);
+            // Checkpoint Hito 2 (No-bloqueante, resumen compacto en ClientsSERVEX_Process_History)
+            saveProcessHistoryCheckpoint(
+              {
+                company_name: tenantKey,
+                user_id: currentUserId || undefined,
+                current_phase: 3,
+                audit_summary_markdown1: resData.markdown_report_1,
+                audit_report_json: resData
+              },
+              tenantKey
+            ).catch(() => {});
             console.log('[+] Auditoría comparativa matricial sincronizada con éxito en ClientsSERVEX_General_Procces');
           } catch (syncErr) {
             console.warn('[-] Advertencia persistiendo auditoría en Supabase:', syncErr);
@@ -2977,6 +2999,22 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         if (currentUser?.id) payloadContext.user_id = currentUser.id;
 
         await upsertGeneralProcessRecord(payloadContext, tenantKey);
+
+        // Checkpoint Hito 1 (No-bloqueante, solo URLs y resumen compacto en ClientsSERVEX_Process_History)
+        saveProcessHistoryCheckpoint(
+          {
+            isNewProcess: true,
+            company_name: tenantKey,
+            user_id: currentUser?.id || undefined,
+            file_name: file.name,
+            xml_name: (file.name || '').replace(/\.xml$/i, '').trim(),
+            storage_url: uploadedPublicUrl || null,
+            xml_raw: uploadedPublicUrl ? `[STORAGE_URL]: ${uploadedPublicUrl}` : fileText,
+            csv_raw: csvRefToStore,
+            xml_structure_context: structureToStore
+          },
+          tenantKey
+        ).catch(() => {});
       } catch (saveContextErr) {
         console.warn('[-] Advertencia persistiendo contexto y matriz base en Supabase:', saveContextErr);
       }

@@ -61,28 +61,28 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         } catch (_) {}
       }
 
-      // 1. Consultar todas las filas históricas del usuario en ClientsSERVEX_Process_History
+      // 1. Consultar metadatos ligeros del historial en ClientsSERVEX_Process_History (SIN descargar xml_raw ni CSVs pesados)
       let historyList = [];
       if (userId) {
         const { data: histData, error: histErr } = await supabase
           .from('ClientsSERVEX_Process_History')
           .select(
-            'id, created_at, updated_at, user_id, company_name, process_status, current_phase, phase_label, file_name, xml_name, storage_url, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_report_jsonP, audit_summary_markdown1, seguimiento_client, general_procces_chat'
+            'id, created_at, updated_at, user_id, company_name, process_status, current_phase, phase_label, file_name, xml_name, storage_url, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client'
           )
           .eq('user_id', userId)
           .order('id', { ascending: false })
-          .limit(50);
+          .limit(30);
 
         if (!histErr && Array.isArray(histData)) {
           historyList = histData;
         }
       }
 
-      // 2. Consultar la sesión activa en vivo en ClientsSERVEX_General_Procces
+      // 2. Consultar metadatos ligeros de la sesión activa en ClientsSERVEX_General_Procces (SIN descargar xml_raw ni CSVs pesados)
       const { data: liveData } = await supabase
         .from('ClientsSERVEX_General_Procces')
         .select(
-          'id, company_name, file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client, general_procces_chat, created_at'
+          'id, company_name, file_name, xml_name, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client, created_at'
         )
         .eq('company_name', tenantKey)
         .order('id', { ascending: false })
@@ -91,68 +91,26 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
       setLiveSessionRecord(liveData || null);
 
-      // Si hay una sesión activa con catálogo cargado pero aún no estaba en ClientsSERVEX_Process_History, incluirla/sincronizarla
       const liveHasCatalog = Boolean(
         liveData &&
           (liveData.file_name ||
             liveData.xml_name ||
             liveData.xml_structure_context ||
-            liveData.xml_actualizer_raw ||
             liveData.audit_report_json)
       );
 
-      if (liveHasCatalog && historyList.length === 0 && userId) {
-        try {
-          await upsertGeneralProcessRecord(
-            {
-              company_name: tenantKey,
-              file_name: liveData.file_name,
-              xml_name: liveData.xml_name,
-              xml_structure_context: liveData.xml_structure_context,
-              audit_report_json: liveData.audit_report_json,
-              audit_summary_markdown1: liveData.audit_summary_markdown1,
-              xml_actualizer_raw: liveData.xml_actualizer_raw,
-              seguimiento_client: liveData.seguimiento_client,
-              general_procces_chat: liveData.general_procces_chat
-            },
-            tenantKey
-          );
-          const { data: refreshedHist } = await supabase
-            .from('ClientsSERVEX_Process_History')
-            .select(
-              'id, created_at, updated_at, user_id, company_name, process_status, current_phase, phase_label, file_name, xml_name, storage_url, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_report_jsonP, audit_summary_markdown1, seguimiento_client, general_procces_chat'
-            )
-            .eq('user_id', userId)
-            .order('id', { ascending: false })
-            .limit(50);
-          if (Array.isArray(refreshedHist) && refreshedHist.length > 0) {
-            historyList = refreshedHist;
-          }
-        } catch (_) {}
-      }
-
-      // Fallback si el usuario es invitado sin user_id pero tiene sesión activa
+      // Fallback en memoria si aún no hay filas en ClientsSERVEX_Process_History pero hay sesión activa
       if (historyList.length === 0 && liveHasCatalog) {
-        const inferredPhase = liveData.xml_actualizer_raw
-          ? 4
-          : liveData.audit_report_json
-          ? 3
-          : liveData.csv_new_raw || liveData.csv_edit_raw
-          ? 2
-          : 1;
+        const inferredPhase = liveData.audit_report_json ? 3 : 1;
         historyList = [
           {
             ...liveData,
             id: liveData.id || 1,
             current_phase: inferredPhase,
-            process_status: inferredPhase === 4 ? 'completed' : `phase_${inferredPhase}`,
+            process_status: `phase_${inferredPhase}`,
             phase_label:
-              inferredPhase === 4
-                ? 'Fase 4: Terminado · XML Certificado'
-                : inferredPhase === 3
+              inferredPhase === 3
                 ? 'Fase 3: Auditoría Comparativa IA'
-                : inferredPhase === 2
-                ? 'Fase 2: Matriz de Precios Editada'
                 : 'Fase 1: Catálogo XML Ingerido',
             isLiveFallback: true
           }
@@ -209,9 +167,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       const deletedModelsCount =
         audit?.deleted_models_count ?? audit?.summary?.deleted_models_detected_count ?? 0;
 
-      const hasCertifiedXml = Boolean(rec.xml_actualizer_raw);
-      const hasAudit = Boolean(audit || rec.audit_summary_markdown1);
-      const hasEditedMatrix = Boolean(rec.csv_edit_raw || rec.csv_new_raw || rec.CSV_final);
+      const hasCertifiedXml =
+        Boolean(rec.xml_actualizer_raw) ||
+        rec.current_phase === 4 ||
+        rec.process_status === 'completed';
+      const hasAudit = Boolean(audit || rec.audit_summary_markdown1 || rec.current_phase >= 3);
+      const hasEditedMatrix = Boolean(
+        rec.csv_edit_raw || rec.csv_new_raw || rec.CSV_final || rec.current_phase >= 2
+      );
 
       const phase = hasCertifiedXml
         ? 4
@@ -319,13 +282,26 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
     [normalizedProcesses]
   );
 
-  // Restaurar cualquier proceso histórico a la sesión activa (ClientsSERVEX_General_Procces)
+  // Restaurar cualquier proceso histórico a la sesión activa (ClientsSERVEX_General_Procces) cargando bajo demanda sus punteros de Storage
   const handleRestoreProcessToWorkspace = async (proc) => {
     if (!proc?.raw || restoringId) return;
     setRestoringId(proc.id);
     try {
       const tenantKey = await getActiveTenantKey();
-      const rec = proc.raw;
+      let rec = proc.raw;
+
+      if (!rec.isLiveFallback) {
+        const { data: fullRow } = await supabase
+          .from('ClientsSERVEX_Process_History')
+          .select(
+            'file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client, general_procces_chat'
+          )
+          .eq('id', proc.id)
+          .maybeSingle();
+        if (fullRow) {
+          rec = { ...rec, ...fullRow };
+        }
+      }
 
       setActiveProcessHistoryIdSync(proc.id);
 
@@ -345,8 +321,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           audit_report_json: rec.audit_report_json,
           audit_summary_markdown1: rec.audit_summary_markdown1,
           seguimiento_client: rec.seguimiento_client,
-          general_procces_chat: rec.general_procces_chat,
-          _skipHistorySync: true
+          general_procces_chat: rec.general_procces_chat
         },
         tenantKey
       );
@@ -369,13 +344,24 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
     }
   };
 
-  // Descargar cualquier artefacto guardado en la fila histórica (XML Original, CSV Editado o XML Certificado)
+  // Descargar bajo demanda cualquier artefacto guardado en la fila histórica (XML Original, CSV Editado o XML Certificado)
   const handleDownloadArtifact = async (proc, artifactType) => {
     const dlKey = `${proc.id}-${artifactType}`;
     if (downloadingKey) return;
     setDownloadingKey(dlKey);
     try {
-      const rec = proc.raw;
+      let rec = proc.raw;
+      if (!rec.isLiveFallback) {
+        const { data: fullRow } = await supabase
+          .from('ClientsSERVEX_Process_History')
+          .select('storage_url, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw')
+          .eq('id', proc.id)
+          .maybeSingle();
+        if (fullRow) {
+          rec = { ...rec, ...fullRow };
+        }
+      }
+
       let rawRef = null;
       let downloadName = proc.fileName;
       let mime = 'application/xml;charset=utf-8';
