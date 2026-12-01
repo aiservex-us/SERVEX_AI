@@ -1003,6 +1003,15 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                 true
               );
 
+              // Reemplazar automáticamente el filtro superior "Filtro activo" con los SKUs recién modificados por Code Mode
+              setMcpActiveSkuFilter({
+                label: `Code Mode (${codeModeResult.affectedSkus.length} SKUs)`,
+                targetCol: codeModeResult.primaryTargetCol,
+                skuSet: new Set(codeModeResult.affectedSkus)
+              });
+              setSelectedFamilyFilter('');
+              setSelectedTypologyFilter('');
+
               recordClientAction({
                 companyName: getActiveTenantKeySync(),
                 eventType: 'CODE_MODE_MULTI_RULE_EXECUTION',
@@ -1035,19 +1044,36 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         let data = null;
 
-        const activeSkusToSend =
-          mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0
+        // Determinar si el usuario está iniciando una NUEVA búsqueda/filtro global vs. editando la selección actual
+        const isEditOrFollowUpIntent =
+          /\b(sube|subele|subeles|subir|incrementa|aumenta|baja|bajale|reduce|descuenta|fija|pon|ponle|cambia|ajusta|aplica|actualiza|quita|elimina|increase|decrease|set\s+to|add|subtract|a\s+estos|a\s+esos|de\s+estos|sobre\s+estos|de\s+los\s+filtrados|here|these|those)\b/i.test(
+            qLower
+          ) || /([+-]?\s*\d+(?:\.\d+)?\s*%)|([+-]\s*\$?\s*\d+)/.test(qLower);
+
+        const isNewGlobalQuery =
+          !isEditOrFollowUpIntent &&
+          (Boolean(explicitToolCall) ||
+            Boolean(naturalTypoMatch) ||
+            isFilterIntent ||
+            /\b(busca|buscar|encuentra|top\s+\d+|m[aá]s\s+caros?|m[aá]s\s+baratos?|arriba\s+de|abajo\s+de|mayor(?:es)?\s+a|menor(?:es)?\s+a|entre\s+\$?\d+|familia|classic|premium|sin\s+precio|sin\s+peso|opci[oó]n|todos\s+los|todo\s+el\s+cat[aá]logo|cheapest|expensive|above|below|between)\b/i.test(
+              qLower
+            ));
+
+        // Si el usuario hace una nueva consulta/búsqueda global, NO restringir el backend al filtro anterior
+        const activeSkusToSend = isNewGlobalQuery
+          ? []
+          : mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0
             ? Array.from(mcpActiveSkuFilter.skuSet)
-            : (lastFilteredSkusRef.current && lastFilteredSkusRef.current.length > 0
-                ? lastFilteredSkusRef.current
-                : []);
+            : lastFilteredSkusRef.current && lastFilteredSkusRef.current.length > 0
+              ? lastFilteredSkusRef.current
+              : [];
 
         const activeTargetColToSend =
           targetColOverride ||
           explicitToolCall?.parameters?.target_column ||
           explicitToolCall?.parameters?.option_col ||
           (explicitToolCall?.parameters?.options_any && explicitToolCall.parameters.options_any[0]) ||
-          mcpActiveSkuFilter?.targetCol ||
+          (isNewGlobalQuery ? null : mcpActiveSkuFilter?.targetCol) ||
           null;
 
         const tenantKey = await getActiveTenantKey();
@@ -1174,17 +1200,33 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           primaryFilter?.params?.target_column ||
           primaryFilter?.params?.option_col ||
           (primaryFilter?.params?.options_any && primaryFilter.params.options_any[0]) ||
-          mcpActiveSkuFilter?.targetCol ||
+          (isNewGlobalQuery ? null : mcpActiveSkuFilter?.targetCol) ||
           null;
 
-        // Si el usuario solicitó filtrar o aislar los productos en la tabla, activar filtro automáticamente
+        // Reemplazar automáticamente el filtro superior "Filtro activo" cuando llega una nueva consulta/búsqueda con resultados (sin obligar al usuario a cerrar el filtro anterior)
+        const isFilterToolResult = Boolean(
+          primaryFilter &&
+            [
+              'mcp::csv_edit_matrix.filter_by_price',
+              'mcp::csv_edit_matrix.filter_by_category',
+              'mcp::csv_edit_matrix.filter_products',
+              'mcp::csv_edit_matrix.advanced_filter'
+            ].includes(primaryFilter.tool)
+        );
+
         if (
           matchedSkus.length > 0 &&
-          /\b(filtra|filtrar|filtro|muestra|muestrame|mostrar|tabla|solo\s+los|solo\s+las|deja\s+solo|pasame|pásame|dame|aislar|filter|show|only|isolate)\b/.test(qLower)
+          (isNewGlobalQuery ||
+            isFilterToolResult ||
+            /\b(filtra|filtrar|filtro|muestra|muestrame|mostrar|tabla|solo\s+los|solo\s+las|deja\s+solo|pasame|pásame|dame|aislar|filter|show|only|isolate)\b/.test(
+              qLower
+            ))
         ) {
-          const filterTag = filterLabelOverride || (primaryFilter
-            ? `${primaryFilter.tool.replace('mcp::csv_edit_matrix.', '')} (${matchedSkus.length})`
-            : `${matchedSkus.length} SKUs`);
+          const filterTag =
+            filterLabelOverride ||
+            (primaryFilter
+              ? `${primaryFilter.tool.replace('mcp::csv_edit_matrix.', '')} (${matchedSkus.length})`
+              : `${matchedSkus.length} SKUs`);
           setMcpActiveSkuFilter({
             label: filterTag,
             targetCol: resolvedTargetCol,
@@ -1192,7 +1234,17 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           });
           if (naturalTypoMatch) {
             setSelectedTypologyFilter(naturalTypoMatch.label);
+            setSelectedFamilyFilter('');
+          } else if (isNewGlobalQuery) {
+            setSelectedTypologyFilter('');
+            setSelectedFamilyFilter('');
           }
+        } else if (
+          /\b(mostrar\s+todos|ver\s+todos|quitar\s+filtro|limpiar\s+filtro|show\s+all|clear\s+filter)\b/i.test(qLower)
+        ) {
+          setMcpActiveSkuFilter(null);
+          setSelectedTypologyFilter('');
+          setSelectedFamilyFilter('');
         }
 
         const botMsg = {

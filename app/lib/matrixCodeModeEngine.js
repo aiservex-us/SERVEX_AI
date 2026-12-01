@@ -86,7 +86,8 @@ function parseNumericPrice(val) {
 
 /**
  * Resuelve las columnas de opción comercial mencionadas en un fragmento de texto.
- * Ejemplo: "-FG", "/-fg", "-FG (Felt Glide)" -> devuelve el nombre exacto de la columna en `headers`.
+ * Prioriza coincidencia exacta del nombre completo de la columna (ej. "-GR (Per grommet hole...)").
+ * Si ya hubo coincidencia exacta del nombre completo, NO mezcla otras columnas con código parecido (ej. "GR (Garment Rod)").
  */
 function resolveMentionedOptionColumns(clauseText, headers = []) {
   if (!clauseText || !Array.isArray(headers)) return [];
@@ -94,35 +95,43 @@ function resolveMentionedOptionColumns(clauseText, headers = []) {
   if (optionHeaders.length === 0) return [];
 
   const textLower = clauseText.toLowerCase();
-  const matchedCols = [];
+  const exactFullMatches = [];
+  const codeMatches = [];
 
   for (const col of optionHeaders) {
     const colLower = col.toLowerCase();
     const codePart = col.split('(')[0].trim();
     const codeLower = codePart.toLowerCase();
+    const hasLeadingDash = codeLower.startsWith('-');
     const bareCode = codeLower.replace(/^-+/, '');
 
-    // 1. Coincidencia exacta con el nombre completo de la columna (ej. "-FG (Felt Glide)")
+    // 1. Coincidencia exacta con el nombre completo de la columna (ej. "-GR (Per grommet hole...)")
     if (colLower.length >= 3 && textLower.includes(colLower)) {
-      matchedCols.push(col);
+      exactFullMatches.push(col);
       continue;
     }
 
-    // 2. Coincidencia por código de opción con guion o slash (ej. "-FG", "/-FG", "/fg")
+    // 2. Coincidencia por código respetando si lleva guion (ej. "-GR" no debe matchear "GR" si existe "-GR")
     if (bareCode.length >= 1) {
+      const escapedCode = codeLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const escapedBare = bareCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const codeRegex = new RegExp(`(?:^|[\\s"'(/])(?:-|/|-/|/-)${escapedBare}(?=$|[\\s"').,;!?])`, 'i');
-      const explicitOptionRegex = new RegExp(
-        `\\b(?:opci[oó]n|option|recargo|surcharge|columna|column)\\s+['"]?-?/?${escapedBare}['"]?(?=$|[\\s"').,;!?])`,
-        'i'
-      );
-      if (codeRegex.test(clauseText) || explicitOptionRegex.test(clauseText)) {
-        matchedCols.push(col);
+      const strictCodeRegex = hasLeadingDash
+        ? new RegExp(`(?:^|[\\s"'(/])(?:${escapedCode}|/${escapedCode}|/${escapedBare})(?=$|[\\s"').,;!?])`, 'i')
+        : new RegExp(`(?:^|[\\s"'(/])(?:${escapedCode}|/${escapedCode})(?=$|[\\s"').,;!?])`, 'i');
+      const explicitOptionRegex = hasLeadingDash
+        ? new RegExp(`\\b(?:opci[oó]n|option|recargo|surcharge|columna|column)\\s+['"]?/?${escapedCode}['"]?(?=$|[\\s"').,;!?])`, 'i')
+        : new RegExp(`\\b(?:opci[oó]n|option|recargo|surcharge|columna|column)\\s+['"]?/?${escapedBare}['"]?(?=$|[\\s"').,;!?])`, 'i');
+
+      if (strictCodeRegex.test(clauseText) || explicitOptionRegex.test(clauseText)) {
+        codeMatches.push(col);
       }
     }
   }
 
-  return Array.from(new Set(matchedCols));
+  if (exactFullMatches.length > 0) {
+    return Array.from(new Set(exactFullMatches));
+  }
+  return Array.from(new Set(codeMatches));
 }
 
 /**
@@ -405,11 +414,11 @@ export function compileMatrixCodeModePlan(promptText, headers = [], catalogFacet
     .map((s) => s.trim())
     .filter(Boolean);
 
-  // Sub-dividir bloques compuestos unidos por " y a todas/todos los..."
+  // Sub-dividir bloques compuestos unidos por " y a todas/todos los..." o " y a los que..."
   const blocks = [];
   for (const b of rawBlocks) {
     const subParts = b
-      .split(/\s+\by\s+(?=(?:a\s+)?(?:todas?\s+las|todos?\s+los|la\s+familia|los\s+modelos|las\s+sillas|las\s+mesas|los\s+escritorios))/i)
+      .split(/\s+\by\s+(?=(?:a\s+)?(?:todas?\s+las|todos?\s+los|la\s+familia|los\s+modelos|los\s+que|las\s+que|los\s+productos|las\s+sillas|las\s+mesas|los\s+escritorios))/i)
       .map((s) => s.trim())
       .filter(Boolean);
     blocks.push(...subParts);
@@ -556,6 +565,8 @@ export function executeMatrixCodeModePlan({
   }
 
   const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  // Snapshot original para evaluar condiciones de precio ("<= $1500" vs "> $1500") sin que una regla previa contamine el umbral de la siguiente
+  const originalRowsSnapshot = editRows.map((r) => ({ ...r }));
   const workingRows = editRows.map((r) => ({ ...r }));
   const globalAffectedSkus = new Set();
   const modifiedColumnsSet = new Set();
@@ -575,8 +586,10 @@ export function executeMatrixCodeModePlan({
       criteria.maxPrice !== null;
 
     const stepAffectedSkus = [];
+    const stepSampleDiffs = [];
 
     for (let i = 0; i < workingRows.length; i++) {
+      const evalRow = originalRowsSnapshot[i];
       const row = workingRows[i];
       const sku = String(row['Model #'] || '').trim();
       if (!sku || (deletedSkusSet && deletedSkusSet.has(sku))) continue;
@@ -584,18 +597,23 @@ export function executeMatrixCodeModePlan({
       // Si el paso no especifica selector propio pero hay un filtro activo en la tabla, aplicar sobre el filtro activo
       if (!hasExplicitSelector && activeSkuFilterSet && activeSkuFilterSet.size > 0) {
         if (!activeSkuFilterSet.has(sku)) continue;
-      } else if (!rowMatchesCriteria(row, criteria, deletedSkusSet)) {
+      } else if (!rowMatchesCriteria(evalRow, criteria, deletedSkusSet)) {
         continue;
       }
 
-      // Verificar cláusula de exclusión ("excepto a los modelos que ya cuesten más de $1,200")
-      if (excludeCriteria && rowMatchesCriteria(row, excludeCriteria, deletedSkusSet)) {
+      // Verificar cláusula de exclusión ("excepto a los modelos que ya cuesten más de $1,200") sobre el precio original
+      if (excludeCriteria && rowMatchesCriteria(evalRow, excludeCriteria, deletedSkusSet)) {
         continue;
       }
 
       let rowChanged = false;
       for (const colName of targetCols) {
         const currentNum = parseNumericPrice(row[colName]);
+        // Para opciones comerciales (no List Price), solo modificar si el SKU realmente tiene esa opción activa (> 0)
+        const isOptionCol = !BASE_HEADERS.includes(colName) && !isBasePriceColumn(colName);
+        if (isOptionCol && currentNum <= 0) {
+          continue;
+        }
         let updatedNum = currentNum;
 
         if (mutation.mode === 'percent') {
@@ -612,6 +630,14 @@ export function executeMatrixCodeModePlan({
           row[colName] = updatedNum > 0 ? updatedNum : '';
           rowChanged = true;
           modifiedColumnsSet.add(colName);
+          if (stepSampleDiffs.length < 3) {
+            stepSampleDiffs.push({
+              sku,
+              col: colName.split('(')[0].trim(),
+              before: currentNum,
+              after: updatedNum
+            });
+          }
         }
       }
 
@@ -670,7 +696,7 @@ export function executeMatrixCodeModePlan({
       targetCols: colShort,
       actionFormatted,
       matchedCount: stepAffectedSkus.length,
-      sampleSkus: stepAffectedSkus.slice(0, 4)
+      sampleDiffs: stepSampleDiffs
     });
   });
 
@@ -685,13 +711,19 @@ export function executeMatrixCodeModePlan({
   const markdownLines = [
     `**Code Mode Multi-Rule Execution Completed** (${totalLatency}ms in-memory over \`csv_edit_raw\`)`,
     '',
-    `I have compiled and executed **${plan.steps.length} ${plan.steps.length === 1 ? 'rule' : 'chained rules'}** across **${allAffectedList.length} unique SKUs**:`
+    `I have compiled and executed **${plan.steps.length} ${plan.steps.length === 1 ? 'rule' : 'chained rules'}** across **${allAffectedList.length} unique SKUs** (changes are now live in the matrix and highlighted in the table):`
   ];
 
   stepSummaries.forEach((s) => {
-    const sampleTxt = s.sampleSkus.length > 0 ? ` *(e.g. \`${s.sampleSkus.join('`, `')}\`)*` : '';
+    const sampleTxt =
+      s.sampleDiffs && s.sampleDiffs.length > 0
+        ? '\n  ' +
+          s.sampleDiffs
+            .map((d) => `\`${d.sku}\`: $${d.before.toLocaleString()} -> **$${d.after.toLocaleString()}**`)
+            .join(' · ')
+        : '';
     markdownLines.push(
-      `- **Rule #${s.stepNumber} (${s.scopeLabel})**: Applied **${s.actionFormatted}** on column \`${s.targetCols}\` ➔ **${s.matchedCount} SKUs updated**${sampleTxt}.`
+      `- **Rule #${s.stepNumber} (${s.scopeLabel})**: Applied **${s.actionFormatted}** on \`${s.targetCols}\` -> **${s.matchedCount} SKUs updated**.${sampleTxt}`
     );
   });
 
