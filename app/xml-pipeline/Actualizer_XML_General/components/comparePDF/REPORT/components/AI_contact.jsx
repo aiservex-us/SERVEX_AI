@@ -3790,7 +3790,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               )}
 
               {/* Bubble column */}
-              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%]'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1'}`}>
+              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId || msg.comparisonReport || msg.staged_result || msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess || msg.needs_upload ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%]'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1'}`}>
                 {/* Cabecera de mensaje (solo para la IA; el usuario no tiene ni 'You' ni la hora) */}
                 {!isUser && msg.time && (
                   <motion.div
@@ -3846,6 +3846,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                          className="w-full min-w-0 max-w-full"
                         >
                           <CatalogProcessConsole
                             fileName={msg.processFileName || 'catalogo.xml'}
@@ -3862,7 +3863,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                           initial={{ opacity: 0, y: 10, scale: 0.995 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                          className="alysa-card-stagger"
+                          className="w-full min-w-0 max-w-full alysa-card-stagger"
                         >
                           <AiCatalogIngestionReport
                             summary={msg.uploadSummary}
@@ -3878,11 +3879,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
                       {/* ── REPORTE CONVERSACIONAL DE COMPARACIÓN MATRICIAL (/executeProcess) ── */}
                       {msg.comparisonReport && (
-                        <div className="space-y-3.5 alysa-card-stagger">
+                        <div className="w-full min-w-0 max-w-full space-y-4 alysa-card-stagger">
                           <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.04, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                            className="w-full min-w-0 max-w-full"
                           >
                             <AiComparisonReportCard
                               data={msg.comparisonReport}
@@ -3896,6 +3898,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.12, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                            className="w-full min-w-0 max-w-full"
                           >
                             <AiAnomalyReportCard
                               data={msg.comparisonReport}
@@ -3907,6 +3910,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: 0.2, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                            className="w-full min-w-0 max-w-full"
                           >
                             <AiAuditExplanationCard
                               explanation={msg.comparisonReport.ai_explanation}
@@ -3921,7 +3925,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                               initial={{ opacity: 0, y: 10 }}
                               animate={{ opacity: 1, y: 0 }}
                               transition={{ delay: 0.26, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                              className={`p-4 border rounded-none ${isDarkMode
+                              className={`w-full min-w-0 max-w-full box-border p-4 border rounded-none ${isDarkMode
                                 ? 'bg-[#09090b]/90 border-white/20 text-zinc-100 shadow-md'
                                 : 'bg-white border-zinc-300 text-zinc-900 shadow-sm'
                                 }`}
@@ -3993,7 +3997,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                           initial={{ opacity: 0, y: 10, scale: 0.995 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           transition={{ delay: 0.06, duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                          className={`mt-4 border rounded-xl overflow-hidden shadow-xs backdrop-blur-xl alysa-card-stagger ${isDarkMode ? 'border-white/10 bg-[#09090b]/80 text-zinc-100' : 'border-[#18181b]/25 bg-white/95 text-slate-700'}`}
+                          className={`w-full min-w-0 max-w-full box-border mt-4 border rounded-xl overflow-hidden shadow-xs backdrop-blur-xl alysa-card-stagger ${isDarkMode ? 'border-white/10 bg-[#09090b]/80 text-zinc-100' : 'border-[#18181b]/25 bg-white/95 text-slate-700'}`}
                         >
                           <div className={`p-3.5 border-b flex flex-wrap items-center justify-between gap-2 ${isDarkMode ? 'bg-white/5 border-white/10' : 'bg-gradient-to-r from-[#18181b]/12 via-[#18181b]/6 to-transparent border-[#18181b]/15'}`}>
                             <div>
@@ -4123,7 +4127,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                           initial={{ opacity: 0, y: 10, scale: 0.99 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           transition={{ delay: 0.1, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                          className={`mt-3 p-3.5 border rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
+                          className={`w-full min-w-0 max-w-full box-border mt-3 p-3.5 border rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
                             ? 'bg-[#09090b]/85 border-white/20 text-zinc-100 shadow-md'
                             : 'bg-zinc-50 border-zinc-300 text-zinc-900 shadow-sm'
                             }`}

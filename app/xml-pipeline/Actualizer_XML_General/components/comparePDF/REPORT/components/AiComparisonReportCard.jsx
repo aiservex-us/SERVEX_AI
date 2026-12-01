@@ -182,11 +182,11 @@ export default function AiComparisonReportCard({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-3 space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
+      className={`mt-3 w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
       {/* ── BLOQUE 1: KPIS DE AUDITORÍA MATRICIAL (IDÉNTICO A AiCatalogIngestionReport) ── */}
       <div
-        className={`p-4 ${isDarkMode
+        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
           ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
           : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'
           } backdrop-blur-md rounded-none border transition-colors`}
@@ -244,7 +244,7 @@ export default function AiComparisonReportCard({
 
       {/* ── BLOQUE 2: MATRIZ COMPARATIVA Y DISCREPANCIAS (ESTILO RECTO MONOCROMÁTICO) ── */}
       <div
-        className={`p-4 ${isDarkMode
+        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
           ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
           : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'
           } backdrop-blur-md rounded-none border space-y-3 transition-colors`}
@@ -395,7 +395,7 @@ export default function AiComparisonReportCard({
         </div>
 
         {/* ── CONTENIDO PRINCIPAL: TABLA O LISTAS ── */}
-        <div className={`border rounded-none overflow-hidden ${isDarkMode ? 'border-white/10 bg-black/40' : 'border-slate-200 bg-white'}`}>
+        <div className={`w-full min-w-0 max-w-full border rounded-none overflow-hidden ${isDarkMode ? 'border-white/10 bg-black/40' : 'border-slate-200 bg-white'}`}>
           {activeTab === 'changes' && (
             <div className="rounded-none">
               {filteredChanges.length === 0 ? (

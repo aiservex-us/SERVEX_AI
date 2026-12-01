@@ -176,13 +176,13 @@ function AiCatalogIngestionReport({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-3 space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
+      className={`mt-3 w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
       {/* ── PROCESO 1: MÉTRICAS E INTEGRIDAD ── */}
       <motion.div
         initial={{ opacity: 0, y: 3 }}
         animate={{ opacity: 1, y: 0 }}
-        className={`p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border transition-colors`}
+        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border transition-colors`}
       >
         {/* Cards internas con esquinas rectas */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-none">
@@ -240,7 +240,7 @@ function AiCatalogIngestionReport({
       <motion.div
           initial={{ opacity: 0, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
         >
           {/* Mensaje Explicativo de la IA */}
           <div className="space-y-1 rounded-none">
@@ -324,7 +324,7 @@ function AiCatalogIngestionReport({
         <motion.div
           initial={{ opacity: 0, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
         >
           {/* Mensaje Explicativo de la IA */}
           <div className="space-y-1 rounded-none">
@@ -426,7 +426,7 @@ function AiCatalogIngestionReport({
         <motion.div
           initial={{ opacity: 0, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
         >
           {/* Mensaje Explicativo de la IA */}
           <div className="space-y-1 rounded-none">
@@ -510,7 +510,7 @@ function AiCatalogIngestionReport({
       )}
 
       {/* ── CONCLUSIÓN Y BARRA DE ACCIÓN RÁPIDA DE LA IA ── */}
-      <div className={`p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-none border space-y-3 transition-colors`}>
+      <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-none border space-y-3 transition-colors`}>
         <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
           The master catalog is ready in memory. Open <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Export Data Client (Live Matrix Editor)</strong> to integrate and generate all your price changes live with Alysa, query products directly in this chat, or open <code className="font-mono text-[12px]">/exportCETcsv</code> for the complementary Excel download:
         </p>

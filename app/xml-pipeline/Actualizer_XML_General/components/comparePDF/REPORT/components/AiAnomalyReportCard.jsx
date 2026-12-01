@@ -238,11 +238,11 @@ export default function AiAnomalyReportCard({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-4 space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
+      className={`w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
       {/* ── BLOQUE 2: DETECCIÓN HEURÍSTICA DE ANOMALÍAS (IDÉNTICO A AiCatalogIngestionReport) ── */}
       <div
-        className={`p-4 ${isDarkMode
+        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
           ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
           : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'
           } backdrop-blur-md rounded-none border space-y-3 transition-colors`}

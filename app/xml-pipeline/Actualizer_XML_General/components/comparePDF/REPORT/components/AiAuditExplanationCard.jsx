@@ -92,7 +92,7 @@ export default function AiAuditExplanationCard({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-4 p-4 ${isDarkMode
+      className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
         ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
         : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'
         } backdrop-blur-md rounded-none border space-y-3 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed transition-colors`}
@@ -132,7 +132,7 @@ export default function AiAuditExplanationCard({
       </div>
 
       {/* ── CUERPO DE LA EXPLICACIÓN INTERPRETATIVA ── */}
-      <div className={`p-3 rounded-none border ${isDarkMode ? 'bg-black/40 border-white/10' : 'bg-white/90 border-slate-200/90'}`}>
+      <div className={`w-full min-w-0 overflow-x-auto p-3 rounded-none border ${isDarkMode ? 'bg-black/40 border-white/10' : 'bg-white/90 border-slate-200/90'}`}>
         <div
           className={`alysa-markdown-flow prose prose-sm max-w-none text-[13px] leading-relaxed ${isDarkMode
             ? 'prose-invert prose-p:text-zinc-300 prose-headings:text-white prose-strong:text-white prose-code:text-zinc-100 prose-code:bg-white/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-none'

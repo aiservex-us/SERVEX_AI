@@ -173,10 +173,10 @@ function CatalogProcessConsole({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-3 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
+      className={`mt-3 w-full min-w-0 max-w-full box-border font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
       {/* ── CONTENEDOR FROSTED GLASS CON ESQUINAS RECTAS ── */}
-      <div className={`p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)] text-zinc-100' : 'bg-white/90 border-slate-200/90 shadow-sm text-gray-800'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}>
+      <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)] text-zinc-100' : 'bg-white/90 border-slate-200/90 shadow-sm text-gray-800'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}>
         {/* Encabezado y diagnóstico de ejecución nativa */}
         <div className="space-y-1 rounded-none">
           <h4 className={`text-[13.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} flex items-center justify-between gap-2`}>
