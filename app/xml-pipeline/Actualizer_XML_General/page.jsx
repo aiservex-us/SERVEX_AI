@@ -235,6 +235,14 @@ export default function MenuInicial() {
       return;
     }
 
+    if (id === 'reporting') {
+      setIsProcessGridOpen(false);
+      setIsCatalogEditorOpen(false);
+      setIsXmlViewerOpen(false);
+      setActive('reporting');
+      return;
+    }
+
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
     setIsXmlViewerOpen(false);
@@ -247,9 +255,6 @@ export default function MenuInicial() {
         break;
       case 'inbox_updated':
         botText = 'Here is the current catalog of updated products and prices (**Current Catalog**):';
-        break;
-      case 'reporting':
-        botText = 'Here is the general process overview and architecture (**General Process Overview**):';
         break;
       default:
         botText = `Here is the requested section (**${id}**):`;
