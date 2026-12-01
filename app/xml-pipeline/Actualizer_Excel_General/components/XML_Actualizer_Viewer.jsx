@@ -74,8 +74,8 @@ export default function XMLActualizerViewer({
   const [headers, setHeaders] = useState(BASE_HEADERS);
   const [rows, setRows] = useState([]);
 
-  // Modo de visualización: 'matrix' | 'xml'
-  const [viewMode, setViewMode] = useState('matrix');
+  // Modo de visualización: 'xml' (principal) | 'matrix'
+  const [viewMode, setViewMode] = useState('xml');
 
   // Búsqueda y filtros
   const [searchTerm, setSearchTerm] = useState('');
@@ -1509,6 +1509,7 @@ export default function XMLActualizerViewer({
                                   targetCol: msg.targetCol || null,
                                   skuSet: new Set(msg.matchedSkus)
                                 });
+                                setViewMode('matrix');
                               }
                             }}
                             className={`px-2 py-0.5 text-[9.5px] font-mono border rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
