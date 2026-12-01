@@ -440,27 +440,27 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
   return (
     <div
-      className={`w-full h-full flex flex-col overflow-hidden select-none font-sans ${
+      className={`w-full h-full flex flex-col overflow-hidden select-none font-sans rounded-none ${
         isDarkMode ? 'bg-[#09090b] text-zinc-100' : 'bg-slate-50 text-slate-800'
       }`}
     >
-      {/* ── TOP HEADER / ACCIONES ── */}
+      {/* ── TOP HEADER / ACCIONES (ESTILO ARQUITECTÓNICO RECTO MONOCROMÁTICO) ── */}
       <header
-        className={`h-14 shrink-0 px-4 flex items-center justify-between border-b backdrop-blur-xl ${
+        className={`h-14 shrink-0 px-4 sm:px-6 flex items-center justify-between border-b backdrop-blur-md rounded-none ${
           isDarkMode
-            ? 'bg-[#0c0c0e]/80 border-white/10 shadow-[0_4px_24px_rgba(0,0,0,0.4)]'
-            : 'bg-white/85 border-slate-200 shadow-xs'
+            ? 'bg-[#09090b]/85 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.45),inset_0_-1px_0_0_rgba(255,255,255,0.06)]'
+            : 'bg-white/90 border-slate-200/90 shadow-xs'
         }`}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-xs font-semibold border transition-all cursor-pointer shrink-0 shadow-2xs ${
                 isDarkMode
-                  ? 'bg-white/5 hover:bg-white/15 text-zinc-300 border-white/15'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 shadow-2xs'
+                  ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                  : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
               }`}
             >
               <ArrowLeft size={13} />
@@ -468,124 +468,148 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
             </button>
           )}
 
-          <div className="h-4 w-[1px] bg-white/10 hidden sm:block" />
+          <div
+            className={`h-4 w-[1px] hidden sm:block shrink-0 ${
+              isDarkMode ? 'bg-white/15' : 'bg-slate-200'
+            }`}
+          />
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className={`p-1.5 rounded-lg border ${
+              className={`p-1.5 rounded-none border shrink-0 ${
                 isDarkMode
-                  ? 'bg-white/10 border-white/20 text-white'
-                  : 'bg-slate-100 border-slate-300 text-slate-800'
+                  ? 'bg-white text-zinc-950 border-white'
+                  : 'bg-[#18181b] text-white border-[#18181b]'
               }`}
             >
-              <LayoutGrid size={15} />
+              <LayoutGrid size={14} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xs sm:text-sm font-bold tracking-tight">
-                  Galería e Historial de Procesos &amp; Catálogos
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1
+                  className={`text-xs sm:text-[13.5px] font-bold tracking-tight truncate ${
+                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  Historial de Procesos &amp; Catálogos
                 </h1>
                 <span
-                  className={`text-[9.5px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded border ${
+                  className={`px-2 py-0.5 rounded-none text-[9.5px] font-mono font-bold uppercase tracking-wider shadow-2xs shrink-0 ${
                     isDarkMode
-                      ? 'bg-white/10 text-white border-white/20'
-                      : 'bg-zinc-100 text-zinc-900 border-zinc-300'
+                      ? 'bg-white text-zinc-950 font-black'
+                      : 'bg-slate-900 text-white'
                   }`}
                 >
                   {normalizedProcesses.length} {normalizedProcesses.length === 1 ? 'Proceso' : 'Procesos'}
                 </span>
               </div>
               <p
-                className={`text-[10.5px] hidden sm:block ${
+                className={`text-[10.5px] hidden sm:block truncate ${
                   isDarkMode ? 'text-zinc-400' : 'text-slate-500'
                 }`}
               >
-                Bóveda multi-catálogo en Supabase (<code className="font-mono">ClientsSERVEX_Process_History</code>) con esquema XML, cambios, auditorías IA y fases
+                Bóveda multi-catálogo en Supabase (
+                <code
+                  className={`px-1 py-0.2 rounded-none font-mono text-[10px] border ${
+                    isDarkMode
+                      ? 'bg-white/10 text-zinc-200 border-white/15'
+                      : 'bg-slate-100 text-slate-800 border-slate-200'
+                  }`}
+                >
+                  ClientsSERVEX_Process_History
+                </code>
+                ) con esquema XML, matriz de cambios, auditorías IA y fases certificadas
               </p>
             </div>
           </div>
         </div>
 
         {/* Acciones de Cabecera */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={fetchGridData}
-            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs border rounded-md cursor-pointer transition-colors ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-none cursor-pointer transition-all shadow-2xs ${
               isDarkMode
-                ? 'bg-white/5 hover:bg-white/10 border-white/10 text-zinc-300'
-                : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700'
+                ? 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                : 'bg-white hover:bg-slate-100 border-slate-300 text-slate-800'
             }`}
             title="Sincronizar galería desde ClientsSERVEX_Process_History"
           >
-            <RefreshCw size={12} className={loading ? 'animate-spin text-zinc-400' : 'text-zinc-400'} />
+            <RefreshCw
+              size={12}
+              className={loading ? 'animate-spin' : ''}
+            />
             <span className="text-[11px] font-mono hidden sm:inline">Sincronizar</span>
           </button>
           <div
-            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs border rounded-md ${
+            className={`hidden md:flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] font-mono border rounded-none ${
               isDarkMode
-                ? 'bg-white/5 border-white/10 text-zinc-300'
+                ? 'bg-white/[0.04] border-white/10 text-zinc-300'
                 : 'bg-slate-100 border-slate-200 text-slate-700'
             }`}
           >
-            <Database size={12} className="text-zinc-400" />
-            <span className="text-[11px] font-mono">Bóveda RLS Activa</span>
+            <Database size={12} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
+            <span>Bóveda RLS Activa</span>
           </div>
         </div>
       </header>
 
       {/* ── BARRA DE BÚSQUEDA Y FILTROS DE GALERÍA ── */}
       <div
-        className={`px-4 py-3 shrink-0 border-b flex flex-wrap items-center justify-between gap-3 ${
-          isDarkMode ? 'bg-[#09090b]/60 border-white/10' : 'bg-white/60 border-slate-200'
+        className={`px-4 sm:px-6 py-2.5 shrink-0 border-b flex flex-wrap items-center justify-between gap-3 backdrop-blur-md rounded-none ${
+          isDarkMode
+            ? 'bg-[#09090b]/70 border-white/10'
+            : 'bg-white/85 border-slate-200/90'
         }`}
       >
-        <div className="flex items-center gap-2 flex-1 min-w-[220px] max-w-md">
-          <div
-            className={`w-full flex items-center gap-2 px-3 py-1.5 border text-xs rounded-md ${
-              isDarkMode
-                ? 'bg-white/5 border-white/10 text-white focus-within:border-white/30'
-                : 'bg-white border-slate-200 text-slate-900 focus-within:border-slate-400 shadow-2xs'
+        <div className="relative flex items-center flex-1 min-w-[220px] max-w-md">
+          <Search
+            size={12}
+            className={`absolute left-2.5 pointer-events-none ${
+              isDarkMode ? 'text-zinc-500' : 'text-slate-400'
             }`}
-          >
-            <Search size={13} className="text-zinc-400 shrink-0" />
-            <input
-              type="text"
-              placeholder="Buscar catálogo, código, fase, cambios o reporte IA..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-transparent outline-none text-xs placeholder:text-zinc-500"
-            />
-          </div>
+          />
+          <input
+            type="text"
+            placeholder="Buscar catálogo, código, fase, cambios o reporte IA..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className={`w-full rounded-none pl-8 pr-3 py-1.5 text-[11px] font-medium transition-all border focus:outline-none shadow-2xs ${
+              isDarkMode
+                ? 'bg-white/5 border-white/15 text-zinc-100 placeholder-zinc-500 focus:border-white/40'
+                : 'bg-slate-50 border-slate-200 text-slate-700 placeholder-slate-400 focus:border-slate-800'
+            }`}
+          />
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => setActiveTab('all')}
-            className={`px-2.5 py-1 text-[11px] font-medium border rounded-md cursor-pointer transition-all ${
+            className={`px-2.5 py-1.5 text-[10.5px] font-semibold border rounded-none cursor-pointer transition-all ${
               activeTab === 'all'
                 ? isDarkMode
-                  ? 'bg-white text-zinc-950 font-bold border-white'
-                  : 'bg-slate-900 text-white font-bold border-slate-900'
+                  ? 'bg-white text-zinc-950 font-bold border-white shadow-2xs'
+                  : 'bg-slate-900 text-white font-bold border-slate-900 shadow-2xs'
                 : isDarkMode
-                ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
             }`}
           >
-            Todos los Procesos ({normalizedProcesses.length})
+            Todos ({normalizedProcesses.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('completed')}
-            className={`px-2.5 py-1 text-[11px] font-medium border rounded-md cursor-pointer transition-all ${
+            className={`px-2.5 py-1.5 text-[10.5px] font-semibold border rounded-none cursor-pointer transition-all ${
               activeTab === 'completed'
                 ? isDarkMode
-                  ? 'bg-white text-zinc-950 font-bold border-white'
-                  : 'bg-slate-900 text-white font-bold border-slate-900'
+                  ? 'bg-white text-zinc-950 font-bold border-white shadow-2xs'
+                  : 'bg-slate-900 text-white font-bold border-slate-900 shadow-2xs'
                 : isDarkMode
-                ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
             }`}
           >
             Terminados · Fase 4 ({completedCount})
@@ -593,14 +617,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           <button
             type="button"
             onClick={() => setActiveTab('in_progress')}
-            className={`px-2.5 py-1 text-[11px] font-medium border rounded-md cursor-pointer transition-all ${
+            className={`px-2.5 py-1.5 text-[10.5px] font-semibold border rounded-none cursor-pointer transition-all ${
               activeTab === 'in_progress'
                 ? isDarkMode
-                  ? 'bg-white text-zinc-950 font-bold border-white'
-                  : 'bg-slate-900 text-white font-bold border-slate-900'
+                  ? 'bg-white text-zinc-950 font-bold border-white shadow-2xs'
+                  : 'bg-slate-900 text-white font-bold border-slate-900 shadow-2xs'
                 : isDarkMode
-                ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
             }`}
           >
             En Proceso · Fases 1-3 ({inProgressCount})
@@ -608,14 +632,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           <button
             type="button"
             onClick={() => setActiveTab('timeline')}
-            className={`px-2.5 py-1 text-[11px] font-medium border rounded-md cursor-pointer transition-all ${
+            className={`px-2.5 py-1.5 text-[10.5px] font-semibold border rounded-none cursor-pointer transition-all ${
               activeTab === 'timeline'
                 ? isDarkMode
-                  ? 'bg-white text-zinc-950 font-bold border-white'
-                  : 'bg-slate-900 text-white font-bold border-slate-900'
+                  ? 'bg-white text-zinc-950 font-bold border-white shadow-2xs'
+                  : 'bg-slate-900 text-white font-bold border-slate-900 shadow-2xs'
                 : isDarkMode
-                ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
             }`}
           >
             Bitácora de Eventos ({allTrackingEvents.length})
@@ -625,76 +649,148 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
       {/* ── CUERPO PRINCIPAL: GALERÍA DE PROCESOS Y DETALLE ── */}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar select-text">
-        <div className="max-w-6xl mx-auto space-y-6">
-          {/* Métricas globales del historial del usuario */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div
-              className={`p-4 border rounded-xl transition-all ${
-                isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200 shadow-xs'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>
-                  Catálogos en Galería
+        <div className="w-full max-w-[1080px] mx-auto min-w-0 space-y-4">
+          {/* ── BLOQUE 1: MÉTRICAS GLOBALES (IDÉNTICO A AiCatalogIngestionReport / AiComparisonReportCard) ── */}
+          <div
+            className={`w-full min-w-0 max-w-full box-border p-4 rounded-none border backdrop-blur-md transition-colors ${
+              isDarkMode
+                ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'
+            }`}
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-none">
+              <div
+                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
+                  isDarkMode
+                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
+                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`text-[9px] font-bold uppercase tracking-wider block ${
+                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                    }`}
+                  >
+                    Catálogos en Galería
+                  </span>
+                  <FolderOpen size={11} className={isDarkMode ? 'text-zinc-500' : 'text-slate-400'} />
+                </div>
+                <span
+                  className={`text-base font-extrabold font-mono block mt-0.5 ${
+                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  {normalizedProcesses.length.toLocaleString()}
                 </span>
-                <FolderOpen size={14} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
+                <span
+                  className={`text-[9px] font-medium block ${
+                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                  }`}
+                >
+                  Filas almacenadas por usuario
+                </span>
               </div>
-              <div className="text-xl font-bold tracking-tight">{normalizedProcesses.length}</div>
-              <div className={`text-[10.5px] mt-1 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Filas almacenadas por usuario
-              </div>
-            </div>
 
-            <div
-              className={`p-4 border rounded-xl transition-all ${
-                isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200 shadow-xs'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>
-                  Procesos Terminados
+              <div
+                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
+                  isDarkMode
+                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
+                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`text-[9px] font-bold uppercase tracking-wider block ${
+                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                    }`}
+                  >
+                    Procesos Terminados
+                  </span>
+                  <CheckCircle2 size={11} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
+                </div>
+                <span
+                  className={`text-base font-extrabold font-mono block mt-0.5 ${
+                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  {completedCount.toLocaleString()}
                 </span>
-                <CheckCircle2 size={14} className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'} />
+                <span
+                  className={`text-[9px] font-medium block ${
+                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                  }`}
+                >
+                  Con XML Certificado (Fase 4)
+                </span>
               </div>
-              <div className="text-xl font-bold tracking-tight">{completedCount}</div>
-              <div className={`text-[10.5px] mt-1 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Con XML Certificado inyectado (Fase 4)
-              </div>
-            </div>
 
-            <div
-              className={`p-4 border rounded-xl transition-all ${
-                isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200 shadow-xs'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>
-                  En Edición / Auditoría
+              <div
+                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
+                  isDarkMode
+                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
+                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`text-[9px] font-bold uppercase tracking-wider block ${
+                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                    }`}
+                  >
+                    En Edición / Auditoría
+                  </span>
+                  <Layers size={11} className={isDarkMode ? 'text-zinc-500' : 'text-slate-400'} />
+                </div>
+                <span
+                  className={`text-base font-extrabold font-mono block mt-0.5 ${
+                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  {inProgressCount.toLocaleString()}
                 </span>
-                <Layers size={14} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
+                <span
+                  className={`text-[9px] font-medium block ${
+                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                  }`}
+                >
+                  Listos para retomar (Fases 1-3)
+                </span>
               </div>
-              <div className="text-xl font-bold tracking-tight">{inProgressCount}</div>
-              <div className={`text-[10.5px] mt-1 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Listos para retomar en Fases 1, 2 o 3
-              </div>
-            </div>
 
-            <div
-              className={`p-4 border rounded-xl transition-all ${
-                isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200 shadow-xs'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>
-                  Cambios Auditados
+              <div
+                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
+                  isDarkMode
+                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
+                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`text-[9px] font-bold uppercase tracking-wider block ${
+                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                    }`}
+                  >
+                    Cambios Auditados
+                  </span>
+                  <Activity size={11} className={isDarkMode ? 'text-zinc-500' : 'text-slate-400'} />
+                </div>
+                <span
+                  className={`text-base font-extrabold font-mono block mt-0.5 ${
+                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  {normalizedProcesses
+                    .reduce((acc, p) => acc + (Number(p.changesCount) || 0), 0)
+                    .toLocaleString()}
                 </span>
-                <Activity size={14} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-              </div>
-              <div className="text-xl font-bold tracking-tight">
-                {normalizedProcesses.reduce((acc, p) => acc + (Number(p.changesCount) || 0), 0)}
-              </div>
-              <div className={`text-[10.5px] mt-1 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Modificaciones de precios y celdas registradas
+                <span
+                  className={`text-[9px] font-medium block ${
+                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                  }`}
+                >
+                  Modificaciones de precios y celdas
+                </span>
               </div>
             </div>
           </div>
@@ -702,50 +798,96 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           {/* Vista de Bitácora Global si el tab es 'timeline' */}
           {activeTab === 'timeline' ? (
             <div
-              className={`border rounded-xl overflow-hidden ${
-                isDarkMode ? 'bg-[#0c0c0e]/70 border-white/10' : 'bg-white border-slate-200 shadow-xs'
+              className={`w-full min-w-0 max-w-full box-border p-4 rounded-none border backdrop-blur-md space-y-3 transition-colors ${
+                isDarkMode
+                  ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                  : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'
               }`}
             >
+              <div className="space-y-1">
+                <h2
+                  className={`text-[13.5px] font-bold flex items-center gap-1.5 ${
+                    isDarkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  <History size={14} className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'} />
+                  <span>Bitácora Cronológica de Procesos</span>
+                </h2>
+                <p className={`text-[12.5px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'}`}>
+                  Registro secuencial de hitos ejecutados en cada catálogo desde la ingesta XML hasta la certificación final.
+                </p>
+              </div>
+
               <div
-                className={`px-4 py-3 border-b flex items-center justify-between ${
-                  isDarkMode ? 'border-white/10 bg-white/[0.02]' : 'border-slate-200 bg-slate-50/50'
+                className={`flex items-center justify-between gap-2 border-t border-b py-2 rounded-none ${
+                  isDarkMode ? 'border-white/10' : 'border-slate-200/80'
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <History size={14} className="text-zinc-400" />
-                  <h2 className="text-xs font-semibold tracking-wide uppercase">
-                    Bitácora Cronológica de Todos los Procesos ({allTrackingEvents.length})
-                  </h2>
-                </div>
+                <span
+                  className={`text-[11px] font-bold uppercase tracking-wider ${
+                    isDarkMode ? 'text-zinc-200' : 'text-slate-800'
+                  }`}
+                >
+                  Eventos Registrados
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-none text-[9.5px] font-mono shadow-2xs ${
+                    isDarkMode
+                      ? 'bg-white text-zinc-950 font-black'
+                      : 'bg-slate-900 text-white font-bold'
+                  }`}
+                >
+                  {allTrackingEvents.length} eventos
+                </span>
               </div>
 
               {allTrackingEvents.length === 0 ? (
-                <div className="py-12 px-6 text-center text-xs opacity-60">
+                <div
+                  className={`py-10 px-6 text-center text-xs font-mono border rounded-none ${
+                    isDarkMode
+                      ? 'border-white/10 bg-black/40 text-zinc-400'
+                      : 'border-slate-200 bg-white text-slate-500'
+                  }`}
+                >
                   No hay eventos registrados todavía.
                 </div>
               ) : (
-                <div className="divide-y divide-white/10">
+                <div
+                  className={`border rounded-none overflow-hidden divide-y ${
+                    isDarkMode
+                      ? 'border-white/10 bg-black/40 divide-white/[0.08]'
+                      : 'border-slate-200 bg-white divide-slate-200/80'
+                  }`}
+                >
                   {allTrackingEvents.map((ev, idx) => (
                     <div
                       key={`${ev.processId}-${ev.step || idx}-${idx}`}
-                      className={`p-3.5 flex items-start justify-between gap-3 text-xs ${
+                      className={`p-3 flex items-start justify-between gap-3 text-xs transition-colors ${
                         isDarkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <span
-                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold shrink-0 border ${
+                          className={`px-2 py-0.5 rounded-none font-mono text-[9.5px] font-bold shrink-0 border ${
                             isDarkMode
-                              ? 'bg-white/10 text-zinc-200 border-white/15'
+                              ? 'bg-white/10 text-zinc-100 border-white/20'
                               : 'bg-slate-100 text-slate-800 border-slate-300'
                           }`}
                         >
-                          Proceso #{ev.processNumber} · Paso {ev.step || idx + 1}
+                          PROC #{ev.processNumber} · Paso {ev.step || idx + 1}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold">{ev.title || ev.type}</span>
-                            <span className="text-[10px] font-mono opacity-60">({ev.fileName})</span>
+                            <span className={`font-semibold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                              {ev.title || ev.type}
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono ${
+                                isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                              }`}
+                            >
+                              ({ev.fileName})
+                            </span>
                           </div>
                           <p
                             className={`text-[11px] mt-0.5 leading-relaxed ${
@@ -771,35 +913,37 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           ) : filteredProcesses.length === 0 ? (
             /* Estado Vacío */
             <div
-              className={`border rounded-xl py-16 px-6 flex flex-col items-center justify-center text-center ${
-                isDarkMode ? 'bg-[#0c0c0e]/70 border-white/10' : 'bg-white border-slate-200 shadow-xs'
+              className={`w-full min-w-0 max-w-full box-border border rounded-none py-14 px-6 flex flex-col items-center justify-center text-center backdrop-blur-md ${
+                isDarkMode
+                  ? 'bg-[#09090b]/70 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                  : 'bg-white/85 border-slate-200/90 shadow-sm'
               }`}
             >
               <div
-                className={`w-14 h-14 rounded-xl border flex items-center justify-center mb-4 ${
+                className={`w-12 h-12 rounded-none border flex items-center justify-center mb-4 ${
                   isDarkMode
-                    ? 'bg-white/5 border-white/15 text-zinc-300'
-                    : 'bg-slate-100 border-slate-300 text-slate-700'
+                    ? 'bg-white/[0.04] border-white/15 text-zinc-200'
+                    : 'bg-slate-100 border-slate-300 text-slate-800'
                 }`}
               >
-                <LayoutGrid size={26} />
+                <LayoutGrid size={22} />
               </div>
 
-              <h3 className="text-sm font-bold tracking-tight mb-1">
+              <h3 className={`text-sm font-bold tracking-tight mb-1 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                 Galería de Procesos Preparada
               </h3>
               <p
-                className={`text-xs max-w-md leading-relaxed mb-6 ${
-                  isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                className={`text-xs max-w-md leading-relaxed mb-5 ${
+                  isDarkMode ? 'text-zinc-400' : 'text-slate-600'
                 }`}
               >
                 Cada vez que subas un catálogo XML, edites su matriz, ejecutes la auditoría comparativa o inyectes los cambios al XML final, el proceso completo quedará guardado aquí como una tarjeta histórica independiente.
               </p>
 
               <div
-                className={`inline-flex items-center gap-2 px-3 py-1.5 border text-xs font-mono rounded-md ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 border text-[11px] font-mono rounded-none ${
                   isDarkMode
-                    ? 'bg-white/5 border-white/10 text-zinc-300'
+                    ? 'bg-white/[0.04] border-white/15 text-zinc-300'
                     : 'bg-slate-50 border-slate-200 text-slate-700'
                 }`}
               >
@@ -808,8 +952,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               </div>
             </div>
           ) : (
-            /* ── LISTA DE TARJETAS DE PROCESOS (GALERÍA MULTI-FILA) ── */
-            <div className="space-y-4">
+            /* ── LISTA DE TARJETAS DE PROCESOS (GALERÍA MULTI-FILA ESTILO RECTO) ── */
+            <div className="w-full min-w-0 space-y-4">
               {filteredProcesses.map((proc) => {
                 const isExpanded = expandedProcessId === proc.id;
                 const activeDetailTab = detailTabByProcess[proc.id] || 'schema';
@@ -817,268 +961,299 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                 return (
                   <div
                     key={proc.id}
-                    className={`border rounded-xl overflow-hidden transition-all ${
+                    className={`w-full min-w-0 max-w-full box-border border rounded-none overflow-hidden backdrop-blur-md transition-colors ${
                       isDarkMode
                         ? proc.isCurrentActive
-                          ? 'bg-[#0c0c0e]/90 border-white/30 shadow-[0_8px_30px_rgba(0,0,0,0.45)]'
-                          : 'bg-[#0c0c0e]/70 border-white/10 hover:border-white/20'
+                          ? 'bg-[#09090b]/85 border-white/25 shadow-[0_8px_32px_0_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.16)]'
+                          : 'bg-[#09090b]/70 border-white/10 hover:border-white/20 shadow-[0_8px_32px_0_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.1)]'
                         : proc.isCurrentActive
-                        ? 'bg-white border-slate-400 shadow-md'
-                        : 'bg-white border-slate-200 shadow-xs'
+                        ? 'bg-white/95 border-slate-400 shadow-sm'
+                        : 'bg-white/85 border-slate-200/90 hover:border-slate-300 shadow-xs'
                     }`}
                   >
                     {/* Cabecera principal de la tarjeta del proceso */}
-                    <div className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        <div
-                          className={`w-11 h-11 rounded-xl border flex flex-col items-center justify-center shrink-0 font-mono ${
-                            proc.isCompleted
-                              ? isDarkMode
-                                ? 'bg-white text-zinc-950 border-white font-bold'
-                                : 'bg-zinc-900 text-white border-zinc-900 font-bold'
-                              : isDarkMode
-                              ? 'bg-white/5 text-zinc-200 border-white/15'
-                              : 'bg-slate-100 text-slate-800 border-slate-300'
-                          }`}
-                        >
-                          <span className="text-[9px] uppercase tracking-wider opacity-70">PROC</span>
-                          <span className="text-xs font-bold leading-none">#{proc.processNumber}</span>
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs sm:text-sm font-bold font-mono truncate">
-                              {proc.fileName}
-                            </span>
-
-                            {proc.isCurrentActive && (
-                              <span
-                                className={`text-[9.5px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${
-                                  isDarkMode
-                                    ? 'bg-white text-zinc-950 border-white'
-                                    : 'bg-zinc-900 text-white border-zinc-900'
-                                }`}
-                              >
-                                Sesión Activa
-                              </span>
-                            )}
-
-                            <span
-                              className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
-                                proc.isCompleted
-                                  ? isDarkMode
-                                    ? 'bg-white/15 text-white border-white/30'
-                                    : 'bg-zinc-900 text-white border-zinc-900'
-                                  : isDarkMode
-                                  ? 'bg-white/5 text-zinc-300 border-white/15'
-                                  : 'bg-slate-100 text-slate-700 border-slate-300'
-                              }`}
-                            >
-                              {proc.isCompleted ? <CheckCircle2 size={10} /> : <Clock size={10} />}
-                              <span>{proc.phaseLabel}</span>
-                            </span>
-
-                            {proc.fileSizeKb && (
-                              <span
-                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
-                                  isDarkMode
-                                    ? 'bg-white/5 border-white/10 text-zinc-400'
-                                    : 'bg-slate-50 border-slate-200 text-slate-600'
-                                }`}
-                              >
-                                {proc.fileSizeKb} KB
-                              </span>
-                            )}
-
-                            {proc.hasCertifiedXml && (
-                              <span
-                                className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
-                                  isDarkMode
-                                    ? 'bg-white/10 text-zinc-100 border-white/25'
-                                    : 'bg-slate-100 text-slate-900 border-slate-300'
-                                }`}
-                                title="Estructura DOM XML, FeatureRefs y Precios certificados para CET Designer"
-                              >
-                                <ShieldCheck size={10} />
-                                <span>100% CET Schema Certified</span>
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Métricas resumidas del catálogo y sus cambios */}
+                    <div className="p-4 space-y-3">
+                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3.5">
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
                           <div
-                            className={`text-[11px] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ${
-                              isDarkMode ? 'text-zinc-400' : 'text-slate-600'
+                            className={`w-11 h-11 rounded-none border flex flex-col items-center justify-center shrink-0 font-mono shadow-2xs ${
+                              proc.isCompleted
+                                ? isDarkMode
+                                  ? 'bg-white text-zinc-950 border-white font-black'
+                                  : 'bg-[#18181b] text-white border-[#18181b] font-bold'
+                                : isDarkMode
+                                ? 'bg-white/[0.05] text-zinc-100 border-white/15'
+                                : 'bg-slate-100 text-slate-900 border-slate-300'
                             }`}
                           >
-                            <span>
-                              SKUs: <strong className={isDarkMode ? 'text-zinc-200' : 'text-slate-900'}>{proc.totalProducts}</strong>
-                            </span>
-                            <span>·</span>
-                            <span>
-                              Features: <strong className={isDarkMode ? 'text-zinc-200' : 'text-slate-900'}>{proc.totalFeatures}</strong>
-                            </span>
-                            <span>·</span>
-                            <span>
-                              Opciones: <strong className={isDarkMode ? 'text-zinc-200' : 'text-slate-900'}>{proc.totalOptions}</strong>
-                            </span>
-                            {proc.hasAudit && (
-                              <>
-                                <span>·</span>
-                                <span>
-                                  Cambios aplicados:{' '}
-                                  <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>
-                                    {proc.changesCount} celdas
-                                  </strong>{' '}
-                                  ({proc.newModelsCount} nuevos / {proc.deletedModelsCount} eliminados)
-                                </span>
-                              </>
-                            )}
-                            <span>·</span>
-                            <span className="font-mono text-[10px] opacity-75">
-                              Actualizado: {formatDateLabel(proc.updatedAt)}
-                            </span>
+                            <span className="text-[8.5px] uppercase tracking-wider opacity-70">PROC</span>
+                            <span className="text-xs font-bold leading-none mt-0.5">#{proc.processNumber}</span>
                           </div>
 
-                          {/* Barra visual de progreso de las 4 Fases */}
-                          <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                            {PHASE_STEPS.map((st) => {
-                              const reached = proc.phase >= st.num;
-                              const isCurrent = proc.phase === st.num;
-                              return (
-                                <div
-                                  key={st.num}
-                                  className={`px-2 py-1 rounded border text-[10px] font-mono flex items-center gap-1.5 truncate ${
-                                    reached
-                                      ? isCurrent
-                                        ? isDarkMode
-                                          ? 'bg-white text-zinc-950 border-white font-bold'
-                                          : 'bg-zinc-900 text-white border-zinc-900 font-bold'
-                                        : isDarkMode
-                                        ? 'bg-white/10 text-zinc-200 border-white/20'
-                                        : 'bg-slate-200 text-slate-800 border-slate-300'
-                                      : isDarkMode
-                                      ? 'bg-white/[0.02] text-zinc-600 border-white/5'
-                                      : 'bg-slate-50 text-slate-400 border-slate-200'
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`text-[13px] sm:text-[13.5px] font-bold font-mono truncate ${
+                                  isDarkMode ? 'text-white' : 'text-slate-900'
+                                }`}
+                              >
+                                {proc.fileName}
+                              </span>
+
+                              {proc.isCurrentActive && (
+                                <span
+                                  className={`text-[9px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded-none border ${
+                                    isDarkMode
+                                      ? 'bg-white text-zinc-950 border-white'
+                                      : 'bg-slate-900 text-white border-slate-900'
                                   }`}
                                 >
-                                  <CheckCircle2 size={10} className="shrink-0" />
-                                  <span className="truncate">{st.title}</span>
-                                </div>
-                              );
-                            })}
+                                  Sesión Activa
+                                </span>
+                              )}
+
+                              <span
+                                className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-none border inline-flex items-center gap-1 ${
+                                  proc.isCompleted
+                                    ? isDarkMode
+                                      ? 'bg-white/15 text-white border-white/30'
+                                      : 'bg-slate-900 text-white border-slate-900'
+                                    : isDarkMode
+                                    ? 'bg-white/[0.05] text-zinc-200 border-white/15'
+                                    : 'bg-slate-100 text-slate-800 border-slate-300'
+                                }`}
+                              >
+                                {proc.isCompleted ? <CheckCircle2 size={10} /> : <Clock size={10} />}
+                                <span>{proc.phaseLabel}</span>
+                              </span>
+
+                              {proc.fileSizeKb && (
+                                <span
+                                  className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded-none border ${
+                                    isDarkMode
+                                      ? 'bg-white/[0.04] border-white/10 text-zinc-400'
+                                      : 'bg-slate-50 border-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  {proc.fileSizeKb} KB
+                                </span>
+                              )}
+
+                              {proc.hasCertifiedXml && (
+                                <span
+                                  className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-none border inline-flex items-center gap-1 ${
+                                    isDarkMode
+                                      ? 'bg-white/10 text-zinc-100 border-white/25'
+                                      : 'bg-slate-100 text-slate-900 border-slate-300'
+                                  }`}
+                                  title="Estructura DOM XML, FeatureRefs y Precios certificados para CET Designer"
+                                >
+                                  <ShieldCheck size={10} />
+                                  <span>100% CET Certified</span>
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Métricas resumidas del catálogo y sus cambios */}
+                            <div
+                              className={`text-[11px] flex flex-wrap items-center gap-x-2.5 gap-y-1 ${
+                                isDarkMode ? 'text-zinc-400' : 'text-slate-600'
+                              }`}
+                            >
+                              <span>
+                                SKUs:{' '}
+                                <strong className={`font-mono ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
+                                  {Number(proc.totalProducts || 0).toLocaleString()}
+                                </strong>
+                              </span>
+                              <span className="opacity-40">|</span>
+                              <span>
+                                Features:{' '}
+                                <strong className={`font-mono ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
+                                  {Number(proc.totalFeatures || 0).toLocaleString()}
+                                </strong>
+                              </span>
+                              <span className="opacity-40">|</span>
+                              <span>
+                                Opciones:{' '}
+                                <strong className={`font-mono ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
+                                  {Number(proc.totalOptions || 0).toLocaleString()}
+                                </strong>
+                              </span>
+                              {proc.hasAudit && (
+                                <>
+                                  <span className="opacity-40">|</span>
+                                  <span>
+                                    Cambios:{' '}
+                                    <strong className={`font-mono ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                      {Number(proc.changesCount || 0).toLocaleString()} celdas
+                                    </strong>{' '}
+                                    <span className="font-mono text-[10px]">
+                                      (+{proc.newModelsCount} / -{proc.deletedModelsCount})
+                                    </span>
+                                  </span>
+                                </>
+                              )}
+                              <span className="opacity-40">|</span>
+                              <span className="font-mono text-[10px] opacity-80">
+                                {formatDateLabel(proc.updatedAt)}
+                              </span>
+                            </div>
                           </div>
+                        </div>
+
+                        {/* Botones de Acción de cada Proceso */}
+                        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                          {proc.hasCertifiedXml && (
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadArtifact(proc, 'xml_certified')}
+                              disabled={downloadingKey === `${proc.id}-xml_certified`}
+                              className={`px-3 py-1.5 rounded-none text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                                isDarkMode
+                                  ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                                  : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
+                              }`}
+                              title="Descargar XML Certificado con los cambios inyectados"
+                            >
+                              <Download size={12} />
+                              <span>XML Certificado</span>
+                            </button>
+                          )}
+
+                          {proc.hasEditedMatrix && (
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadArtifact(proc, 'csv_edited')}
+                              disabled={downloadingKey === `${proc.id}-csv_edited`}
+                              className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                                isDarkMode
+                                  ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                                  : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                              }`}
+                              title="Descargar matriz CSV editada de este proceso"
+                            >
+                              <FileSpreadsheet size={12} />
+                              <span>CSV Matriz</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreProcessToWorkspace(proc)}
+                            disabled={restoringId === proc.id}
+                            className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              isDarkMode
+                                ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                                : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                            }`}
+                            title="Cargar este proceso en el espacio de trabajo activo para seguir editándolo o inspeccionarlo"
+                          >
+                            <RotateCcw size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
+                            <span>{proc.isCurrentActive ? 'Abrir en Editor' : 'Retomar Proceso'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setExpandedProcessId(isExpanded ? null : proc.id)}
+                            className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1 cursor-pointer transition-all ${
+                              isExpanded
+                                ? isDarkMode
+                                  ? 'bg-white text-zinc-950 border-white font-bold'
+                                  : 'bg-slate-900 text-white border-slate-900 font-bold'
+                                : isDarkMode
+                                ? 'bg-white/5 hover:bg-white/10 text-zinc-300 border-white/15'
+                                : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            <span>{isExpanded ? 'Ocultar Expediente' : 'Ver Expediente'}</span>
+                            {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                          </button>
+
+                          {!proc.raw.isLiveFallback && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteHistoryRow(proc.id)}
+                              disabled={deletingId === proc.id}
+                              className={`p-1.5 rounded-none border cursor-pointer transition-colors ${
+                                isDarkMode
+                                  ? 'bg-white/5 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 border-white/15'
+                                  : 'bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border-slate-200'
+                              }`}
+                              title="Eliminar este proceso del historial"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
                         </div>
                       </div>
 
-                      {/* Botones de Acción de cada Proceso */}
-                      <div className="flex items-center gap-2 flex-wrap shrink-0">
-                        {proc.hasCertifiedXml && (
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadArtifact(proc, 'xml_certified')}
-                            disabled={downloadingKey === `${proc.id}-xml_certified`}
-                            className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all ${
-                              isDarkMode
-                                ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
-                                : 'bg-zinc-900 text-white hover:bg-zinc-800 border-zinc-900'
-                            }`}
-                            title="Descargar XML Certificado con los cambios inyectados"
-                          >
-                            <Download size={12} />
-                            <span>XML Certificado</span>
-                          </button>
-                        )}
-
-                        {proc.hasEditedMatrix && (
-                          <button
-                            type="button"
-                            onClick={() => handleDownloadArtifact(proc, 'csv_edited')}
-                            disabled={downloadingKey === `${proc.id}-csv_edited`}
-                            className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
-                              isDarkMode
-                                ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
-                                : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
-                            }`}
-                            title="Descargar matriz CSV editada de este proceso"
-                          >
-                            <FileSpreadsheet size={12} />
-                            <span>CSV Matriz</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleRestoreProcessToWorkspace(proc)}
-                          disabled={restoringId === proc.id}
-                          className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
-                            isDarkMode
-                              ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
-                              : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
-                          }`}
-                          title="Cargar este proceso en el espacio de trabajo activo para seguir editándolo o inspeccionarlo"
-                        >
-                          <RotateCcw size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
-                          <span>{proc.isCurrentActive ? 'Abrir en Editor' : 'Retomar Proceso'}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setExpandedProcessId(isExpanded ? null : proc.id)}
-                          className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold border flex items-center gap-1 cursor-pointer transition-all ${
-                            isDarkMode
-                              ? 'bg-white/5 hover:bg-white/15 text-zinc-300 border-white/10'
-                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                          }`}
-                        >
-                          <span>{isExpanded ? 'Ocultar Detalle' : 'Ver Expediente'}</span>
-                          {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                        </button>
-
-                        {!proc.raw.isLiveFallback && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteHistoryRow(proc.id)}
-                            disabled={deletingId === proc.id}
-                            className={`p-1.5 rounded-md border cursor-pointer transition-colors ${
-                              isDarkMode
-                                ? 'bg-white/5 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 border-white/10'
-                                : 'bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border-slate-200'
-                            }`}
-                            title="Eliminar este proceso del historial"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
+                      {/* Barra visual de progreso de las 4 Fases (Estilo recto de alto contraste) */}
+                      <div
+                        className={`pt-3 border-t grid grid-cols-2 sm:grid-cols-4 gap-1.5 ${
+                          isDarkMode ? 'border-white/10' : 'border-slate-200/80'
+                        }`}
+                      >
+                        {PHASE_STEPS.map((st) => {
+                          const reached = proc.phase >= st.num;
+                          const isCurrent = proc.phase === st.num;
+                          return (
+                            <div
+                              key={st.num}
+                              className={`px-2.5 py-1.5 rounded-none border text-[10px] font-mono flex items-center gap-1.5 truncate shadow-2xs ${
+                                reached
+                                  ? isCurrent
+                                    ? isDarkMode
+                                      ? 'bg-white text-zinc-950 border-white font-black'
+                                      : 'bg-slate-900 text-white border-slate-900 font-bold'
+                                    : isDarkMode
+                                    ? 'bg-white/[0.08] text-zinc-100 border-white/20 font-semibold'
+                                    : 'bg-slate-200/80 text-slate-800 border-slate-300 font-semibold'
+                                  : isDarkMode
+                                  ? 'bg-white/[0.02] text-zinc-600 border-white/[0.07]'
+                                  : 'bg-slate-50/70 text-slate-400 border-slate-200/80'
+                              }`}
+                            >
+                              <CheckCircle2 size={10} className="shrink-0" />
+                              <span className="truncate">{st.title}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
                     {/* ── EXPEDIENTE EXPANDIBLE DEL PROCESO (ESQUEMA XML, CAMBIOS, AUDITORÍA IA, CHAT Y EVENTOS) ── */}
                     {isExpanded && (
                       <div
-                        className={`border-t px-4 py-4 space-y-4 ${
-                          isDarkMode ? 'border-white/10 bg-black/40' : 'border-slate-200 bg-slate-50/70'
+                        className={`border-t px-4 py-4 space-y-3.5 ${
+                          isDarkMode
+                            ? 'border-white/10 bg-black/50'
+                            : 'border-slate-200 bg-slate-50/80'
                         }`}
                       >
                         {/* Sub-tabs del expediente del proceso */}
-                        <div className="flex items-center justify-between flex-wrap gap-2 border-b pb-2.5 border-white/10">
+                        <div
+                          className={`flex items-center justify-between flex-wrap gap-2 border-b pb-2.5 ${
+                            isDarkMode ? 'border-white/10' : 'border-slate-200/80'
+                          }`}
+                        >
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <button
                               type="button"
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'schema' }))
                               }
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'schema'
                                   ? isDarkMode
-                                    ? 'bg-white text-zinc-950 border-white'
-                                    : 'bg-zinc-900 text-white border-zinc-900'
+                                    ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
+                                    : 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
                                   : isDarkMode
-                                  ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                                  : 'bg-white text-slate-600 border-slate-200'
+                                  ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                               }`}
                             >
-                              <FileCode2 size={12} />
+                              <FileCode2 size={11} />
                               <span>Esquema XML &amp; Opciones</span>
                             </button>
 
@@ -1087,17 +1262,17 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'audit' }))
                               }
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'audit'
                                   ? isDarkMode
-                                    ? 'bg-white text-zinc-950 border-white'
-                                    : 'bg-zinc-900 text-white border-zinc-900'
+                                    ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
+                                    : 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
                                   : isDarkMode
-                                  ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                                  : 'bg-white text-slate-600 border-slate-200'
+                                  ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                               }`}
                             >
-                              <ShieldCheck size={12} />
+                              <ShieldCheck size={11} />
                               <span>Auditoría IA &amp; Cambios ({proc.changesCount})</span>
                             </button>
 
@@ -1106,18 +1281,18 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'chat' }))
                               }
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'chat'
                                   ? isDarkMode
-                                    ? 'bg-white text-zinc-950 border-white'
-                                    : 'bg-zinc-900 text-white border-zinc-900'
+                                    ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
+                                    : 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
                                   : isDarkMode
-                                  ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                                  : 'bg-white text-slate-600 border-slate-200'
+                                  ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                               }`}
                             >
-                              <MessageSquare size={12} />
-                              <span>Respuestas IA &amp; Conversación ({proc.chatHistory.length})</span>
+                              <MessageSquare size={11} />
+                              <span>Conversación ({proc.chatHistory.length})</span>
                             </button>
 
                             <button
@@ -1125,23 +1300,23 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'events' }))
                               }
-                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'events'
                                   ? isDarkMode
-                                    ? 'bg-white text-zinc-950 border-white'
-                                    : 'bg-zinc-900 text-white border-zinc-900'
+                                    ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
+                                    : 'bg-slate-900 text-white border-slate-900 font-bold shadow-2xs'
                                   : isDarkMode
-                                  ? 'bg-white/5 text-zinc-400 border-white/10 hover:text-white'
-                                  : 'bg-white text-slate-600 border-slate-200'
+                                  ? 'bg-white/5 text-zinc-300 border-white/15 hover:bg-white/10 hover:text-white'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                               }`}
                             >
-                              <History size={12} />
+                              <History size={11} />
                               <span>Pasos Ejecutados ({proc.events.length})</span>
                             </button>
                           </div>
 
-                          {/* Accesos directos a herramientas si es la sesión activa */}
-                          <div className="flex items-center gap-1.5">
+                          {/* Accesos directos a herramientas */}
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <button
                               type="button"
                               onClick={async () => {
@@ -1152,9 +1327,9 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                   window.dispatchEvent(new CustomEvent('openCatalogEditor'));
                                 }
                               }}
-                              className={`px-2.5 py-1 rounded-md text-[10.5px] font-mono border flex items-center gap-1 cursor-pointer ${
+                              className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 isDarkMode
-                                  ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
+                                  ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'
                                   : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
                               }`}
                             >
@@ -1173,9 +1348,9 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                   );
                                 }
                               }}
-                              className={`px-2.5 py-1 rounded-md text-[10.5px] font-mono border flex items-center gap-1 cursor-pointer ${
+                              className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 isDarkMode
-                                  ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
+                                  ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'
                                   : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
                               }`}
                             >
@@ -1188,45 +1363,94 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                         {/* CONTENIDO TAB 1: ESQUEMA XML & ESTRUCTURA */}
                         {activeDetailTab === 'schema' && (
                           <div className="space-y-3">
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                               <div
-                                className={`p-3 rounded-lg border ${
-                                  isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200'
+                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                  isDarkMode
+                                    ? 'bg-white/[0.04] border-white/10'
+                                    : 'bg-white border-slate-200'
                                 }`}
                               >
-                                <div className="text-[10px] font-mono uppercase opacity-60">Archivo Maestro</div>
-                                <div className="text-xs font-bold font-mono truncate mt-0.5">
+                                <div
+                                  className={`text-[9px] font-bold uppercase tracking-wider ${
+                                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  Archivo Maestro
+                                </div>
+                                <div
+                                  className={`text-xs font-extrabold font-mono truncate mt-0.5 ${
+                                    isDarkMode ? 'text-white' : 'text-slate-900'
+                                  }`}
+                                  title={proc.fileName}
+                                >
                                   {proc.fileName}
                                 </div>
                               </div>
                               <div
-                                className={`p-3 rounded-lg border ${
-                                  isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200'
+                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                  isDarkMode
+                                    ? 'bg-white/[0.04] border-white/10'
+                                    : 'bg-white border-slate-200'
                                 }`}
                               >
-                                <div className="text-[10px] font-mono uppercase opacity-60">SKUs / Productos</div>
-                                <div className="text-xs font-bold font-mono mt-0.5">
-                                  {proc.totalProducts} modelos
+                                <div
+                                  className={`text-[9px] font-bold uppercase tracking-wider ${
+                                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  SKUs / Productos
+                                </div>
+                                <div
+                                  className={`text-xs font-extrabold font-mono mt-0.5 ${
+                                    isDarkMode ? 'text-white' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {Number(proc.totalProducts || 0).toLocaleString()} modelos
                                 </div>
                               </div>
                               <div
-                                className={`p-3 rounded-lg border ${
-                                  isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200'
+                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                  isDarkMode
+                                    ? 'bg-white/[0.04] border-white/10'
+                                    : 'bg-white border-slate-200'
                                 }`}
                               >
-                                <div className="text-[10px] font-mono uppercase opacity-60">Features / Grupos</div>
-                                <div className="text-xs font-bold font-mono mt-0.5">
-                                  {proc.totalFeatures} features
+                                <div
+                                  className={`text-[9px] font-bold uppercase tracking-wider ${
+                                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  Features / Grupos
+                                </div>
+                                <div
+                                  className={`text-xs font-extrabold font-mono mt-0.5 ${
+                                    isDarkMode ? 'text-white' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {Number(proc.totalFeatures || 0).toLocaleString()} features
                                 </div>
                               </div>
                               <div
-                                className={`p-3 rounded-lg border ${
-                                  isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200'
+                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                  isDarkMode
+                                    ? 'bg-white/[0.04] border-white/10'
+                                    : 'bg-white border-slate-200'
                                 }`}
                               >
-                                <div className="text-[10px] font-mono uppercase opacity-60">Opciones de Precio</div>
-                                <div className="text-xs font-bold font-mono mt-0.5">
-                                  {proc.totalOptions} opciones
+                                <div
+                                  className={`text-[9px] font-bold uppercase tracking-wider ${
+                                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  Opciones de Precio
+                                </div>
+                                <div
+                                  className={`text-xs font-extrabold font-mono mt-0.5 ${
+                                    isDarkMode ? 'text-white' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {Number(proc.totalOptions || 0).toLocaleString()} opciones
                                 </div>
                               </div>
                             </div>
@@ -1234,25 +1458,41 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             {Array.isArray(proc.struct?.commercial_options_list) &&
                               proc.struct.commercial_options_list.length > 0 && (
                                 <div
-                                  className={`p-3 rounded-lg border ${
-                                    isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'
+                                  className={`p-3 rounded-none border space-y-2 ${
+                                    isDarkMode
+                                      ? 'bg-black/40 border-white/10'
+                                      : 'bg-white border-slate-200'
                                   }`}
                                 >
-                                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider opacity-70 mb-2">
-                                    Opciones Comerciales y Recargos Detectados en el Esquema XML (
-                                    {proc.struct.commercial_options_list.length})
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span
+                                      className={`text-[9.5px] font-bold uppercase tracking-wider ${
+                                        isDarkMode ? 'text-zinc-400' : 'text-slate-600'
+                                      }`}
+                                    >
+                                      Opciones Comerciales y Recargos en Esquema XML
+                                    </span>
+                                    <span
+                                      className={`text-[9.5px] font-mono font-bold ${
+                                        isDarkMode ? 'text-zinc-200' : 'text-slate-800'
+                                      }`}
+                                    >
+                                      {proc.struct.commercial_options_list.length} opciones
+                                    </span>
                                   </div>
-                                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto custom-scrollbar">
+                                  <div className="flex flex-wrap gap-1 max-h-36 overflow-y-auto custom-scrollbar">
                                     {proc.struct.commercial_options_list.slice(0, 60).map((opt, i) => (
                                       <span
                                         key={`${opt.code || i}-${i}`}
-                                        className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                                        className={`px-2 py-0.5 rounded-none text-[9.5px] font-mono border shadow-2xs ${
                                           isDarkMode
-                                            ? 'bg-white/5 border-white/10 text-zinc-300'
-                                            : 'bg-slate-100 border-slate-200 text-slate-700'
+                                            ? 'bg-white/10 border-white/15 text-zinc-200'
+                                            : 'bg-slate-50 border-slate-200 text-slate-700'
                                         }`}
                                       >
-                                        <strong>{opt.code}</strong>
+                                        <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>
+                                          {opt.code}
+                                        </strong>
                                         {opt.name ? ` · ${opt.name}` : ''}
                                         {opt.price ? ` (+$${opt.price})` : ''}
                                       </span>
@@ -1267,23 +1507,54 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                         {activeDetailTab === 'audit' && (
                           <div className="space-y-3">
                             {!proc.hasAudit && proc.detectedChanges.length === 0 ? (
-                              <div className="py-8 text-center text-xs opacity-60 font-mono">
+                              <div
+                                className={`py-8 text-center text-xs font-mono border rounded-none ${
+                                  isDarkMode
+                                    ? 'border-white/10 bg-black/40 text-zinc-400'
+                                    : 'border-slate-200 bg-white text-slate-500'
+                                }`}
+                              >
                                 Este proceso aún no tiene auditoría comparativa registrada (Fase 1-2).
                               </div>
                             ) : (
                               <>
                                 {proc.auditMarkdown && (
                                   <div
-                                    className={`p-3.5 rounded-lg border text-xs leading-relaxed max-h-72 overflow-y-auto custom-scrollbar ${
+                                    className={`w-full min-w-0 p-3.5 rounded-none border text-xs leading-relaxed max-h-72 overflow-y-auto custom-scrollbar ${
                                       isDarkMode
-                                        ? 'bg-white/[0.03] border-white/10 text-zinc-200'
+                                        ? 'bg-black/40 border-white/10 text-zinc-200'
                                         : 'bg-white border-slate-200 text-slate-700'
                                     }`}
                                   >
-                                    <div className="text-[10px] font-mono font-bold uppercase tracking-wider opacity-60 mb-2">
-                                      Explicación y Dictamen de Auditoría IA (`audit_summary_markdown1`)
+                                    <div
+                                      className={`flex items-center justify-between gap-2 pb-2 mb-2.5 border-b ${
+                                        isDarkMode ? 'border-white/10' : 'border-slate-200/80'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`text-[10px] font-bold uppercase tracking-wider ${
+                                          isDarkMode ? 'text-zinc-300' : 'text-slate-700'
+                                        }`}
+                                      >
+                                        Dictamen de Auditoría IA
+                                      </span>
+                                      <span
+                                        className={`px-2 py-0.5 rounded-none text-[9px] font-mono ${
+                                          isDarkMode
+                                            ? 'bg-white text-zinc-950 font-black'
+                                            : 'bg-slate-900 text-white font-bold'
+                                        }`}
+                                      >
+                                        audit_summary_markdown1
+                                      </span>
                                     </div>
-                                    <div className="prose prose-xs max-w-none">
+                                    <div
+                                      className={`prose prose-sm max-w-none text-[12.5px] leading-relaxed ${
+                                        isDarkMode
+                                          ? 'prose-invert prose-p:text-zinc-300 prose-headings:text-white prose-strong:text-white prose-code:text-zinc-100 prose-code:bg-white/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-none'
+                                          : 'text-slate-700 prose-headings:text-slate-900 prose-strong:text-slate-900 prose-code:text-slate-900 prose-code:bg-slate-100 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-none'
+                                      }`}
+                                    >
                                       <ReactMarkdown remarkPlugins={[remarkGfm]}>
                                         {proc.auditMarkdown}
                                       </ReactMarkdown>
@@ -1293,45 +1564,74 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
                                 {proc.detectedChanges.length > 0 && (
                                   <div
-                                    className={`rounded-lg border overflow-hidden ${
-                                      isDarkMode ? 'border-white/10 bg-white/[0.02]' : 'border-slate-200 bg-white'
+                                    className={`w-full min-w-0 rounded-none border overflow-hidden ${
+                                      isDarkMode
+                                        ? 'border-white/10 bg-black/40'
+                                        : 'border-slate-200 bg-white'
                                     }`}
                                   >
-                                    <div className="px-3 py-2 border-b border-white/10 flex items-center justify-between text-[10.5px] font-mono font-bold">
+                                    <div
+                                      className={`px-3 py-2 border-b flex items-center justify-between text-[10px] font-mono font-bold uppercase tracking-wider ${
+                                        isDarkMode
+                                          ? 'border-white/10 bg-white/[0.04] text-zinc-300'
+                                          : 'border-slate-200 bg-slate-50 text-slate-700'
+                                      }`}
+                                    >
                                       <span>
-                                        Muestra de Cambios Detectados e Inyectados ({proc.detectedChanges.length} total)
+                                        Muestra de Cambios Detectados ({proc.detectedChanges.length} total)
                                       </span>
-                                      <span className="opacity-60">Mostrando primeros 50</span>
+                                      <span className="opacity-70">Primeros 50</span>
                                     </div>
-                                    <div className="max-h-64 overflow-y-auto custom-scrollbar">
+                                    <div className="max-h-64 overflow-auto custom-scrollbar">
                                       <table className="w-full text-left border-collapse text-[11px] font-mono">
                                         <thead>
                                           <tr
-                                            className={`border-b ${
+                                            className={`border-b text-[9.5px] font-bold uppercase tracking-wider ${
                                               isDarkMode
-                                                ? 'border-white/10 bg-white/5 text-zinc-300'
-                                                : 'border-slate-200 bg-slate-100 text-slate-700'
+                                                ? 'border-white/10 bg-white/[0.04] text-zinc-400'
+                                                : 'border-slate-200 bg-slate-50 text-slate-600'
                                             }`}
                                           >
-                                            <th className="py-1.5 px-3">SKU / Modelo</th>
-                                            <th className="py-1.5 px-3">Columna / Opción</th>
-                                            <th className="py-1.5 px-3">Valor Anterior</th>
-                                            <th className="py-1.5 px-3">Valor Nuevo</th>
+                                            <th className="py-2 px-3">SKU / Modelo</th>
+                                            <th className="py-2 px-3">Columna / Opción</th>
+                                            <th className="py-2 px-3 text-right">Valor Anterior</th>
+                                            <th className="py-2 px-3 text-right">Valor Nuevo</th>
                                           </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-white/5">
+                                        <tbody
+                                          className={`divide-y ${
+                                            isDarkMode
+                                              ? 'divide-white/[0.06] text-zinc-200'
+                                              : 'divide-slate-100 text-slate-700'
+                                          }`}
+                                        >
                                           {proc.detectedChanges.slice(0, 50).map((chg, cIdx) => (
-                                            <tr key={`${chg.sku || chg.model || cIdx}-${cIdx}`}>
-                                              <td className="py-1.5 px-3 font-bold">
+                                            <tr
+                                              key={`${chg.sku || chg.model || cIdx}-${cIdx}`}
+                                              className={
+                                                isDarkMode
+                                                  ? 'hover:bg-white/[0.03]'
+                                                  : 'hover:bg-slate-50'
+                                              }
+                                            >
+                                              <td
+                                                className={`py-1.5 px-3 font-bold ${
+                                                  isDarkMode ? 'text-white' : 'text-slate-900'
+                                                }`}
+                                              >
                                                 {chg.sku || chg.model || chg['Model #'] || '-'}
                                               </td>
                                               <td className="py-1.5 px-3 opacity-80">
                                                 {chg.column || chg.field || 'List Price'}
                                               </td>
-                                              <td className="py-1.5 px-3 opacity-60 line-through">
+                                              <td className="py-1.5 px-3 text-right opacity-60 line-through">
                                                 {chg.old_value ?? chg.oldValue ?? '-'}
                                               </td>
-                                              <td className="py-1.5 px-3 font-bold">
+                                              <td
+                                                className={`py-1.5 px-3 text-right font-bold ${
+                                                  isDarkMode ? 'text-white' : 'text-slate-900'
+                                                }`}
+                                              >
                                                 {chg.new_value ?? chg.newValue ?? '-'}
                                               </td>
                                             </tr>
@@ -1350,7 +1650,13 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                         {activeDetailTab === 'chat' && (
                           <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar">
                             {proc.chatHistory.length === 0 ? (
-                              <div className="py-8 text-center text-xs opacity-60 font-mono">
+                              <div
+                                className={`py-8 text-center text-xs font-mono border rounded-none ${
+                                  isDarkMode
+                                    ? 'border-white/10 bg-black/40 text-zinc-400'
+                                    : 'border-slate-200 bg-white text-slate-500'
+                                }`}
+                              >
                                 No hay mensajes de chat guardados en este proceso.
                               </div>
                             ) : (
@@ -1359,23 +1665,23 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 return (
                                   <div
                                     key={msg.id || mIdx}
-                                    className={`p-2.5 rounded-lg border text-xs ${
+                                    className={`p-3 rounded-none border text-xs ${
                                       isUser
                                         ? isDarkMode
                                           ? 'bg-white/10 border-white/20 text-white'
-                                          : 'bg-slate-200 border-slate-300 text-slate-900'
+                                          : 'bg-slate-100 border-slate-300 text-slate-900'
                                         : isDarkMode
-                                        ? 'bg-white/[0.03] border-white/10 text-zinc-300'
+                                        ? 'bg-black/40 border-white/10 text-zinc-300'
                                         : 'bg-white border-slate-200 text-slate-700'
                                     }`}
                                   >
-                                    <div className="flex items-center justify-between text-[10px] font-mono opacity-60 mb-1">
-                                      <span className="font-bold uppercase">
+                                    <div className="flex items-center justify-between text-[9.5px] font-mono opacity-70 mb-1">
+                                      <span className="font-bold uppercase tracking-wider">
                                         {isUser ? 'Usuario' : 'Alysa AI / MCP'}
                                       </span>
                                       <span>{msg.time || ''}</span>
                                     </div>
-                                    <div className="whitespace-pre-wrap leading-relaxed text-[11px]">
+                                    <div className="whitespace-pre-wrap leading-relaxed text-[11.5px]">
                                       {msg.text || msg.content}
                                     </div>
                                   </div>
@@ -1389,29 +1695,57 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                         {activeDetailTab === 'events' && (
                           <div className="space-y-1.5 max-h-64 overflow-y-auto custom-scrollbar">
                             {proc.events.length === 0 ? (
-                              <div className="py-8 text-center text-xs opacity-60 font-mono">
+                              <div
+                                className={`py-8 text-center text-xs font-mono border rounded-none ${
+                                  isDarkMode
+                                    ? 'border-white/10 bg-black/40 text-zinc-400'
+                                    : 'border-slate-200 bg-white text-slate-500'
+                                }`}
+                              >
                                 No hay eventos cronológicos en este proceso.
                               </div>
                             ) : (
                               proc.events.map((ev, eIdx) => (
                                 <div
                                   key={`${ev.step || eIdx}-${eIdx}`}
-                                  className={`p-2.5 rounded-lg border flex items-start justify-between gap-3 text-xs ${
+                                  className={`p-2.5 rounded-none border flex items-start justify-between gap-3 text-xs ${
                                     isDarkMode
-                                      ? 'bg-white/[0.02] border-white/10'
-                                      : 'bg-white border-slate-200'
+                                      ? 'bg-black/40 border-white/10 hover:bg-white/[0.03]'
+                                      : 'bg-white border-slate-200 hover:bg-slate-50'
                                   }`}
                                 >
                                   <div className="flex items-start gap-2 min-w-0">
-                                    <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-white/10">
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded-none font-mono text-[9.5px] font-bold border shrink-0 ${
+                                        isDarkMode
+                                          ? 'bg-white/10 border-white/15 text-zinc-100'
+                                          : 'bg-slate-100 border-slate-300 text-slate-800'
+                                      }`}
+                                    >
                                       #{ev.step || proc.events.length - eIdx}
                                     </span>
                                     <div className="min-w-0">
-                                      <div className="font-semibold">{ev.title || ev.type}</div>
-                                      <div className="text-[11px] opacity-75 mt-0.5">{ev.description}</div>
+                                      <div
+                                        className={`font-semibold ${
+                                          isDarkMode ? 'text-white' : 'text-slate-900'
+                                        }`}
+                                      >
+                                        {ev.title || ev.type}
+                                      </div>
+                                      <div
+                                        className={`text-[11px] mt-0.5 ${
+                                          isDarkMode ? 'text-zinc-400' : 'text-slate-600'
+                                        }`}
+                                      >
+                                        {ev.description}
+                                      </div>
                                     </div>
                                   </div>
-                                  <span className="text-[10px] font-mono opacity-60 shrink-0">
+                                  <span
+                                    className={`text-[10px] font-mono shrink-0 ${
+                                      isDarkMode ? 'text-zinc-500' : 'text-slate-400'
+                                    }`}
+                                  >
                                     {ev.time_label || ''}
                                   </span>
                                 </div>
