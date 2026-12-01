@@ -1775,6 +1775,60 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     return () => window.removeEventListener('catalogCsvNewUpdated', handleCsvNewUpdate);
   }, []);
 
+  // Sincronización inmediata al montar otro catálogo desde la Biblioteca (Historial de Procesos & Catálogos)
+  useEffect(() => {
+    const handleActiveCatalogChanged = async (e) => {
+      try {
+        const { fileName } = e.detail || {};
+        if (fileName) {
+          setActiveCatalogName(fileName);
+          activeCatalogRef.current = fileName;
+        }
+        setDbCsvRaw(null);
+        setDbCsvNewRaw(null);
+        setDbXmlRaw(null);
+
+        const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'xml-pipeline';
+        const tenantKey = await getActiveTenantKey();
+        const { data } = await supabase
+          .from('ClientsSERVEX_General_Procces')
+          .select('file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, xml_actualizer_raw, audit_summary_markdown1')
+          .eq('company_name', tenantKey)
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (!data) return;
+        const resolvedName = data.file_name || data.xml_name || fileName;
+        if (resolvedName) {
+          setActiveCatalogName(resolvedName);
+          activeCatalogRef.current = resolvedName;
+        }
+        if (data.csv_raw && String(data.csv_raw).trim()) setDbCsvRaw(data.csv_raw);
+        const editOrNew = (data.csv_new_raw && String(data.csv_new_raw).trim()) || (data.csv_edit_raw && String(data.csv_edit_raw).trim());
+        if (editOrNew) setDbCsvNewRaw(editOrNew);
+        const rawXml = (data.XM_CET_import && String(data.XM_CET_import).trim()) || (data.xml_raw && String(data.xml_raw).trim());
+        if (rawXml) setDbXmlRaw(rawXml);
+
+        const nextPhase =
+          (data.xml_actualizer_raw && String(data.xml_actualizer_raw).trim()) || (data.audit_summary_markdown1 && String(data.audit_summary_markdown1).trim())
+            ? 4
+            : rawXml && editOrNew
+              ? 3
+              : rawXml
+                ? 2
+                : 1;
+        setUnlockedPhase(nextPhase);
+        localStorage.setItem('alysa_phase_' + modName, nextPhase);
+      } catch (err) {
+        console.warn('Advertencia refrescando catálogo activo en AI_contact:', err);
+      }
+    };
+
+    window.addEventListener('activeCatalogChanged', handleActiveCatalogChanged);
+    return () => window.removeEventListener('activeCatalogChanged', handleActiveCatalogChanged);
+  }, []);
+
   useEffect(() => {
     const handleEditorCompare = (e) => {
       const { csvRaw, csvEditRaw } = e.detail || {};

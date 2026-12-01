@@ -34,7 +34,8 @@ import {
   upsertGeneralProcessRecord,
   setActiveProcessHistoryIdSync,
   getActiveProcessHistoryIdSync,
-  resolveStorageContent
+  resolveStorageContent,
+  flushCurrentWorkspaceDraftToHistory
 } from '@/app/lib/supabaseClient';
 
 export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
@@ -207,6 +208,10 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         (activeHistId && Number(rec.id) === Number(activeHistId)) ||
         (!activeHistId && index === 0 && liveSessionRecord?.file_name === rec.file_name);
 
+      const draftChangesCount = Number(struct.draft_changes_count || 0);
+      const hasUninjectedEdits = Boolean(struct.has_uninjected_edits && draftChangesCount > 0);
+      const draftUpdatedAt = struct.draft_updated_at || null;
+
       return {
         raw: rec,
         id: rec.id,
@@ -225,11 +230,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         fileSizeKb,
         hasAudit,
         hasCertifiedXml,
-        hasEditedMatrix,
+        hasEditedMatrix: hasEditedMatrix || draftChangesCount > 0,
         changesCount,
         newModelsCount,
         deletedModelsCount,
         detectedChanges,
+        draftChangesCount,
+        hasUninjectedEdits,
+        draftUpdatedAt,
         auditMarkdown: rec.audit_summary_markdown1 || audit?.markdown_report_1 || null,
         events,
         chatHistory,
@@ -282,14 +290,20 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
     [normalizedProcesses]
   );
 
-  // Restaurar cualquier proceso histórico a la sesión activa (ClientsSERVEX_General_Procces) cargando bajo demanda sus punteros de Storage
-  const handleRestoreProcessToWorkspace = async (proc) => {
+  // Montaje seguro (Checkout) de cualquier catálogo de la Biblioteca hacia la mesa de trabajo activa (ClientsSERVEX_General_Procces)
+  const handleRestoreProcessToWorkspace = async (proc, targetView = 'chat') => {
     if (!proc?.raw || restoringId) return;
     setRestoringId(proc.id);
     try {
       const tenantKey = await getActiveTenantKey();
-      let rec = proc.raw;
 
+      // 1. Respaldo preventivo del catálogo que estaba activo antes de cambiar (evita perder borradores sin comparar)
+      if (!proc.isCurrentActive) {
+        await flushCurrentWorkspaceDraftToHistory(proc.id);
+      }
+
+      // 2. Cargar punteros ligeros del catálogo seleccionado desde ClientsSERVEX_Process_History
+      let rec = proc.raw;
       if (!rec.isLiveFallback) {
         const { data: fullRow } = await supabase
           .from('ClientsSERVEX_Process_History')
@@ -305,38 +319,62 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
       setActiveProcessHistoryIdSync(proc.id);
 
+      // 3. Montar explícitamente todos los campos (con fallback a null / csv_raw para no arrastrar columnas del catálogo anterior)
       await upsertGeneralProcessRecord(
         {
           company_name: tenantKey,
-          file_name: rec.file_name,
-          xml_name: rec.xml_name,
-          xml_raw: rec.xml_raw,
-          XM_CET_import: rec.XM_CET_import,
-          csv_raw: rec.csv_raw,
-          csv_new_raw: rec.csv_new_raw,
-          csv_edit_raw: rec.csv_edit_raw,
-          CSV_final: rec.CSV_final,
-          xml_actualizer_raw: rec.xml_actualizer_raw,
-          xml_structure_context: rec.xml_structure_context,
-          audit_report_json: rec.audit_report_json,
-          audit_summary_markdown1: rec.audit_summary_markdown1,
-          seguimiento_client: rec.seguimiento_client,
-          general_procces_chat: rec.general_procces_chat
+          file_name: rec.file_name || null,
+          xml_name: rec.xml_name || null,
+          xml_raw: rec.xml_raw || null,
+          XM_CET_import: rec.XM_CET_import || rec.xml_raw || null,
+          csv_raw: rec.csv_raw || null,
+          csv_new_raw: rec.csv_new_raw || null,
+          csv_edit_raw: rec.csv_edit_raw || rec.csv_raw || null,
+          CSV_final: rec.CSV_final || null,
+          xml_actualizer_raw: rec.xml_actualizer_raw || null,
+          xml_structure_context: rec.xml_structure_context || null,
+          audit_report_json: rec.audit_report_json || null,
+          audit_summary_markdown1: rec.audit_summary_markdown1 || null,
+          seguimiento_client: rec.seguimiento_client || null,
+          general_procces_chat: Array.isArray(rec.general_procces_chat) ? rec.general_procces_chat : []
         },
         tenantKey
       );
 
+      // 4. Limpiar caché local del catálogo anterior y notificar al workspace en vivo
       if (typeof window !== 'undefined') {
         try {
           sessionStorage.removeItem('csv_raw');
+          sessionStorage.removeItem('csv_new_raw');
           sessionStorage.removeItem('csv_edit_raw');
           sessionStorage.removeItem('xml_actualizer_raw');
           localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
         } catch (_) {}
+
+        window.dispatchEvent(
+          new CustomEvent('activeCatalogChanged', {
+            detail: {
+              historyId: proc.id,
+              fileName: proc.fileName,
+              targetView
+            }
+          })
+        );
       }
 
-      await fetchGridData();
-      if (onBack) onBack();
+      // 5. Navegar directo a la herramienta solicitada
+      if (targetView === 'editor') {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('openCatalogEditor'));
+        }
+      } else if (targetView === 'xml_viewer') {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('navigateTo', { detail: 'xml_viewer' }));
+        }
+      } else {
+        await fetchGridData();
+        if (onBack) onBack();
+      }
     } catch (err) {
       console.error('Error restaurando proceso a la sesión activa:', err);
     } finally {
@@ -1052,6 +1090,27 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                   <span>100% CET Certified</span>
                                 </span>
                               )}
+
+                              {proc.draftChangesCount > 0 && (
+                                <span
+                                  className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-none border inline-flex items-center gap-1 ${
+                                    proc.hasCertifiedXml && proc.hasUninjectedEdits
+                                      ? isDarkMode
+                                        ? 'bg-white/15 text-white border-white/40'
+                                        : 'bg-slate-900 text-white border-slate-900'
+                                      : isDarkMode
+                                      ? 'bg-white/[0.06] text-zinc-200 border-white/20'
+                                      : 'bg-slate-100 text-slate-800 border-slate-300'
+                                  }`}
+                                  title="Cambios guardados en la matriz editable de este catálogo"
+                                >
+                                  <Table size={10} />
+                                  <span>
+                                    {proc.draftChangesCount.toLocaleString()} en borrador
+                                    {proc.hasCertifiedXml && proc.hasUninjectedEdits ? ' · Sin inyectar' : ''}
+                                  </span>
+                                </span>
+                              )}
                             </div>
 
                             {/* Métricas resumidas del catálogo y sus cambios */}
@@ -1104,15 +1163,45 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
                         {/* Botones de Acción de cada Proceso */}
                         <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreProcessToWorkspace(proc, 'editor')}
+                            disabled={restoringId === proc.id}
+                            className={`px-3 py-1.5 rounded-none text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              isDarkMode
+                                ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                                : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
+                            }`}
+                            title="Montar este catálogo en la mesa de trabajo y abrir directamente su matriz editable (Export Data Client) con los cambios guardados"
+                          >
+                            <Table size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
+                            <span>{restoringId === proc.id ? 'Montando...' : 'Abrir Matriz'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreProcessToWorkspace(proc, 'chat')}
+                            disabled={restoringId === proc.id}
+                            className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              isDarkMode
+                                ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                                : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                            }`}
+                            title="Cargar este catálogo en el chat principal para consultar con Alysa o ejecutar /executeProcess"
+                          >
+                            <RotateCcw size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
+                            <span>{proc.isCurrentActive ? 'Ir al Chat' : 'Montar en Chat'}</span>
+                          </button>
+
                           {proc.hasCertifiedXml && (
                             <button
                               type="button"
                               onClick={() => handleDownloadArtifact(proc, 'xml_certified')}
                               disabled={downloadingKey === `${proc.id}-xml_certified`}
-                              className={`px-3 py-1.5 rounded-none text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                                 isDarkMode
-                                  ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
-                                  : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
+                                  ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                                  : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
                               }`}
                               title="Descargar XML Certificado con los cambios inyectados"
                             >
@@ -1128,8 +1217,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               disabled={downloadingKey === `${proc.id}-csv_edited`}
                               className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                                 isDarkMode
-                                  ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
-                                  : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                                  ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
+                                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                               }`}
                               title="Descargar matriz CSV editada de este proceso"
                             >
@@ -1137,21 +1226,6 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               <span>CSV Matriz</span>
                             </button>
                           )}
-
-                          <button
-                            type="button"
-                            onClick={() => handleRestoreProcessToWorkspace(proc)}
-                            disabled={restoringId === proc.id}
-                            className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
-                              isDarkMode
-                                ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
-                                : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
-                            }`}
-                            title="Cargar este proceso en el espacio de trabajo activo para seguir editándolo o inspeccionarlo"
-                          >
-                            <RotateCcw size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
-                            <span>{proc.isCurrentActive ? 'Abrir en Editor' : 'Retomar Proceso'}</span>
-                          </button>
 
                           <button
                             type="button"
@@ -1319,14 +1393,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <button
                               type="button"
-                              onClick={async () => {
-                                if (!proc.isCurrentActive) {
-                                  await handleRestoreProcessToWorkspace(proc);
-                                }
-                                if (typeof window !== 'undefined') {
-                                  window.dispatchEvent(new CustomEvent('openCatalogEditor'));
-                                }
-                              }}
+                              onClick={() => handleRestoreProcessToWorkspace(proc, 'editor')}
+                              disabled={restoringId === proc.id}
                               className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 isDarkMode
                                   ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'
@@ -1338,16 +1406,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             </button>
                             <button
                               type="button"
-                              onClick={async () => {
-                                if (!proc.isCurrentActive) {
-                                  await handleRestoreProcessToWorkspace(proc);
-                                }
-                                if (typeof window !== 'undefined') {
-                                  window.dispatchEvent(
-                                    new CustomEvent('navigateTo', { detail: 'xml_viewer' })
-                                  );
-                                }
-                              }}
+                              onClick={() => handleRestoreProcessToWorkspace(proc, 'xml_viewer')}
+                              disabled={restoringId === proc.id}
                               className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 isDarkMode
                                   ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'

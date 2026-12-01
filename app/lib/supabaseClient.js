@@ -261,7 +261,7 @@ export async function resolveStorageContent(contentOrUrl, fallbackUrl) {
   if (str.startsWith('[STORAGE_URL]:') || str.startsWith('http://') || str.startsWith('https://')) {
     const cleanUrl = str.replace('[STORAGE_URL]:', '').trim();
     try {
-      const res = await fetch(cleanUrl);
+      const res = await fetch(cleanUrl, { cache: 'no-store' });
       if (res.ok) {
         return await res.text();
       }
@@ -557,7 +557,10 @@ function compactXmlStructureForHistory(struct) {
     total_products: struct.total_products ?? struct.product_count ?? struct.total_skus ?? 0,
     total_features: struct.total_features ?? struct.features_count ?? 0,
     total_options: struct.total_options ?? struct.options_count ?? 0,
-    commercial_options_list: optionsList
+    commercial_options_list: optionsList,
+    ...(struct.draft_changes_count != null ? { draft_changes_count: struct.draft_changes_count } : {}),
+    ...(struct.draft_updated_at ? { draft_updated_at: struct.draft_updated_at } : {}),
+    ...(typeof struct.has_uninjected_edits === 'boolean' ? { has_uninjected_edits: struct.has_uninjected_edits } : {})
   };
 }
 
@@ -750,6 +753,27 @@ export async function saveProcessHistoryCheckpoint(payload, companyName = 'Gener
       historyFields.current_phase = 4;
       historyFields.process_status = 'completed';
       historyFields.phase_label = 'Fase 4: Terminado · XML Certificado';
+      if (targetHistoryId && !historyFields.xml_structure_context) {
+        const { data: existingMeta } = await supabase
+          .from('ClientsSERVEX_Process_History')
+          .select('xml_structure_context')
+          .eq('id', targetHistoryId)
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (existingMeta?.xml_structure_context && typeof existingMeta.xml_structure_context === 'object') {
+          historyFields.xml_structure_context = {
+            ...existingMeta.xml_structure_context,
+            has_uninjected_edits: false,
+            draft_changes_count: 0
+          };
+        }
+      } else if (historyFields.xml_structure_context) {
+        historyFields.xml_structure_context = {
+          ...historyFields.xml_structure_context,
+          has_uninjected_edits: false,
+          draft_changes_count: 0
+        };
+      }
     } else if (payload.audit_report_json || payload.current_phase === 3) {
       historyFields.current_phase = 3;
       historyFields.process_status = 'phase_3_audited';
@@ -804,4 +828,181 @@ export async function saveProcessHistoryCheckpoint(payload, companyName = 'Gener
 
 // Alias de compatibilidad
 export const syncProcessHistoryRecord = saveProcessHistoryCheckpoint;
+
+/**
+ * Sincroniza de forma ultra-ligera el borrador de matriz (`csv_edit_raw`) del catálogo activo
+ * hacia su fila aislada en `ClientsSERVEX_Process_History` y su propia carpeta en Storage
+ * (`history/{tenant}/proc_{historyId}/csv_edit_live.csv`).
+ *
+ * - Nunca toca `xml_raw` ni `xml_actualizer_raw`.
+ * - Sobreescribe un único archivo en el bucket para evitar acumulación de basura.
+ * - Agrega `?v={timestamp}` al puntero para evitar lecturas cacheadas viejas del CDN.
+ */
+export async function syncCatalogDraftToHistory(csvContentOrPtr, options = {}) {
+  try {
+    if (!csvContentOrPtr || typeof csvContentOrPtr !== 'string' || !csvContentOrPtr.trim()) {
+      return null;
+    }
+
+    const cleanCompany = await resolveTenantKey(options.companyName || 'General_Procces');
+    let userId = options.userId || getActiveUserIdSync();
+    if (!userId) {
+      try {
+        const { data: sData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
+        userId = sData?.session?.user?.id || null;
+      } catch (_) {}
+    }
+    if (!userId) return null;
+
+    let targetHistoryId = options.historyId || getActiveProcessHistoryIdSync();
+    let existingRow = null;
+
+    if (targetHistoryId) {
+      const { data } = await supabase
+        .from('ClientsSERVEX_Process_History')
+        .select('id, current_phase, process_status, phase_label, xml_structure_context')
+        .eq('id', targetHistoryId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      existingRow = data || null;
+      if (!existingRow) targetHistoryId = null;
+    }
+
+    if (!targetHistoryId) {
+      const { data: recent } = await supabase
+        .from('ClientsSERVEX_Process_History')
+        .select('id, current_phase, process_status, phase_label, xml_structure_context')
+        .eq('user_id', userId)
+        .order('id', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (recent?.id) {
+        targetHistoryId = recent.id;
+        existingRow = recent;
+        setActiveProcessHistoryIdSync(targetHistoryId);
+      }
+    }
+
+    if (!targetHistoryId) return null;
+
+    const trimmed = csvContentOrPtr.trim();
+    const isAlreadyPtr =
+      trimmed.startsWith('[STORAGE_URL]:') ||
+      trimmed.startsWith('http://') ||
+      trimmed.startsWith('https://');
+
+    let persistedRef = trimmed;
+    const isolatedPath = `history/${cleanCompany}/proc_${targetHistoryId}/csv_edit_live.csv`;
+
+    if (isAlreadyPtr) {
+      // Si el puntero apunta al archivo compartido antiguo, copiarlo/aislarlo solo si ya está aislado dejarlo
+      persistedRef = trimmed.startsWith('[STORAGE_URL]:') ? trimmed : `[STORAGE_URL]: ${trimmed}`;
+    } else if (trimmed.length > 12_000) {
+      const publicUrl = await uploadToCatalogsStorage(trimmed, isolatedPath, 'text/csv');
+      if (publicUrl) {
+        persistedRef = `[STORAGE_URL]: ${publicUrl}?v=${Date.now()}`;
+      } else if (trimmed.length > 50_000) {
+        return null;
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const prevStruct =
+      existingRow?.xml_structure_context && typeof existingRow.xml_structure_context === 'object'
+        ? existingRow.xml_structure_context
+        : {};
+    const draftCount =
+      typeof options.draftChangesCount === 'number'
+        ? options.draftChangesCount
+        : prevStruct.draft_changes_count ?? 0;
+
+    const updateFields = {
+      csv_edit_raw: persistedRef,
+      updated_at: nowIso,
+      xml_structure_context: {
+        ...prevStruct,
+        draft_changes_count: draftCount,
+        draft_updated_at: nowIso,
+        has_uninjected_edits: draftCount > 0
+      }
+    };
+
+    const currentPhase = Number(existingRow?.current_phase || 1);
+    if (currentPhase < 2 && draftCount > 0) {
+      updateFields.current_phase = 2;
+      updateFields.process_status = 'phase_2_edited';
+      updateFields.phase_label = 'Fase 2: Matriz de Precios Editada';
+    }
+
+    const { error } = await supabase
+      .from('ClientsSERVEX_Process_History')
+      .update(updateFields)
+      .eq('id', targetHistoryId)
+      .eq('user_id', userId);
+
+    if (error) {
+      console.warn('[-] Advertencia en syncCatalogDraftToHistory:', error);
+      return null;
+    }
+
+    if (typeof window !== 'undefined' && !options.silentEvent) {
+      try {
+        window.dispatchEvent(
+          new CustomEvent('processHistoryUpdated', {
+            detail: { historyId: targetHistoryId, draftChangesCount: draftCount }
+          })
+        );
+      } catch (_) {}
+    }
+
+    return { historyId: targetHistoryId, csvEditRef: persistedRef };
+  } catch (err) {
+    console.warn('[-] Advertencia en syncCatalogDraftToHistory:', err);
+    return null;
+  }
+}
+
+/**
+ * Respaldo preventivo: antes de cambiar a otro catálogo desde la Biblioteca,
+ * garantiza que cualquier borrador guardado en `ClientsSERVEX_General_Procces.csv_edit_raw`
+ * quede sincronizado en la fila histórica del catálogo que estaba activo.
+ */
+export async function flushCurrentWorkspaceDraftToHistory(excludeHistoryId = null) {
+  try {
+    const activeHistoryId = getActiveProcessHistoryIdSync();
+    if (!activeHistoryId) return null;
+    if (excludeHistoryId && Number(activeHistoryId) === Number(excludeHistoryId)) return null;
+
+    const tenantKey = await getActiveTenantKey();
+    const { data: liveRow } = await supabase
+      .from('ClientsSERVEX_General_Procces')
+      .select('csv_edit_raw')
+      .eq('company_name', tenantKey)
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!liveRow?.csv_edit_raw || !String(liveRow.csv_edit_raw).trim()) {
+      return null;
+    }
+
+    const rawRef = String(liveRow.csv_edit_raw).trim();
+    // Si estaba apuntando al archivo compartido heredado `csv_edit_live.csv` fuera de `proc_{id}`, resolverlo y aislarlo
+    const isSharedLegacyUrl =
+      rawRef.includes('csv_matrices/') && !rawRef.includes(`proc_${activeHistoryId}/`);
+
+    const contentToSync = isSharedLegacyUrl ? await resolveStorageContent(rawRef) : rawRef;
+    if (!contentToSync) return null;
+
+    return await syncCatalogDraftToHistory(contentToSync, {
+      historyId: activeHistoryId,
+      companyName: tenantKey,
+      silentEvent: true
+    });
+  } catch (err) {
+    console.warn('[-] Advertencia en flushCurrentWorkspaceDraftToHistory:', err);
+    return null;
+  }
+}
 

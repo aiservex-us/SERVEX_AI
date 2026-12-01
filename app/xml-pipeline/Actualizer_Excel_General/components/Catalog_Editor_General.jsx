@@ -8,7 +8,9 @@ import {
   uploadToCatalogsStorage,
   upsertGeneralProcessRecord,
   getActiveTenantKey,
-  getActiveTenantKeySync
+  getActiveTenantKeySync,
+  getActiveProcessHistoryIdSync,
+  syncCatalogDraftToHistory
 } from '@/app/lib/supabaseClient';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import {
@@ -378,6 +380,11 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     };
   }, [editRows, headers, baseRowMap, deletedSkus, isCellModified]);
 
+  const diffChangesCountRef = useRef(0);
+  useEffect(() => {
+    diffChangesCountRef.current = diffMetrics.totalChanges;
+  }, [diffMetrics.totalChanges]);
+
   // Serializar editRows activos a formato CSV (; delimiter) para csv_edit_raw
   const serializeRowsToCsv = useCallback(
     (rowsToSerialize, activeDeletedSkus = deletedSkusRef.current, cols = headersRef.current) => {
@@ -428,21 +435,38 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         setSyncStatus('saving');
         try {
           const resolvedTenant = await getActiveTenantKey();
+          const activeHistId = getActiveProcessHistoryIdSync();
           let csvValueToPersist = csvString;
-          if (csvString.length > 200_000) {
+
+          // Aislar el archivo en Storage por catálogo (proc_{id}) para que ningún catálogo sobreescriba a otro
+          const shouldUploadToBucket = activeHistId ? csvString.length > 12_000 : csvString.length > 200_000;
+          if (shouldUploadToBucket) {
+            const storagePath = activeHistId
+              ? `history/${resolvedTenant}/proc_${activeHistId}/csv_edit_live.csv`
+              : `csv_matrices/${resolvedTenant}/csv_edit_live.csv`;
             const stgUrl = await uploadToCatalogsStorage(
               csvString,
-              `csv_matrices/${resolvedTenant}/csv_edit_live.csv`,
+              storagePath,
               'text/csv'
             );
             if (stgUrl) {
-              csvValueToPersist = `[STORAGE_URL]: ${stgUrl}`;
+              csvValueToPersist = `[STORAGE_URL]: ${stgUrl}?v=${Date.now()}`;
             }
           }
+
           await supabase
             .from('ClientsSERVEX_General_Procces')
             .update({ csv_edit_raw: csvValueToPersist })
             .eq('company_name', resolvedTenant);
+
+          // Sincronización ligera hacia la fila del catálogo en la Biblioteca (ClientsSERVEX_Process_History)
+          if (activeHistId) {
+            syncCatalogDraftToHistory(csvValueToPersist, {
+              companyName: resolvedTenant,
+              historyId: activeHistId,
+              draftChangesCount: diffChangesCountRef.current
+            }).catch(() => {});
+          }
 
           setSyncStatus('synced');
           setLastSavedTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -453,12 +477,18 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       };
 
       if (immediate) {
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        if (saveTimerRef.current) {
+          clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
         await runCloudSave();
       } else {
         setSyncStatus('saving');
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(runCloudSave, 500);
+        saveTimerRef.current = setTimeout(() => {
+          saveTimerRef.current = null;
+          runCloudSave();
+        }, 900);
       }
 
       return csvString;
@@ -636,8 +666,17 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
   useEffect(() => {
     loadEditorData();
+    const handleCatalogSwitch = () => {
+      loadEditorData();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('activeCatalogChanged', handleCatalogSwitch);
+    }
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('activeCatalogChanged', handleCatalogSwitch);
+      }
     };
   }, [loadEditorData]);
 
@@ -2224,6 +2263,25 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               {diffMetrics.totalChanges > 0 && (
                 <button
                   type="button"
+                  onClick={() => persistCsvEditRaw(editRowsRef.current, deletedSkusRef.current, headersRef.current, true)}
+                  disabled={syncStatus === 'saving'}
+                  className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                    isDarkMode
+                      ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                      : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                  }`}
+                  title="Guardar borrador actual en la Biblioteca de Procesos & Catálogos"
+                >
+                  <Save size={11} />
+                  <span className="hidden sm:inline">
+                    {syncStatus === 'saving' ? 'Guardando...' : 'Guardar Borrador'}
+                  </span>
+                </button>
+              )}
+
+              {diffMetrics.totalChanges > 0 && (
+                <button
+                  type="button"
                   onClick={() => setShowResetConfirm(true)}
                   className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
                     isDarkMode
@@ -2240,13 +2298,18 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               {onBack && (
                 <button
                   type="button"
-                  onClick={onBack}
+                  onClick={async () => {
+                    if (saveTimerRef.current || syncStatus === 'saving') {
+                      await persistCsvEditRaw(editRowsRef.current, deletedSkusRef.current, headersRef.current, true);
+                    }
+                    onBack();
+                  }}
                   className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
                     isDarkMode
                       ? 'bg-white/5 hover:bg-white/15 text-zinc-300 border-white/15'
                       : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
-                  title="Volver al proceso principal"
+                  title="Guardar cambios pendientes y volver al proceso principal"
                 >
                   <ArrowLeft size={11} />
                   <span className="hidden sm:inline">Volver</span>
