@@ -1,7 +1,7 @@
 // app/lib/matrixCodeModeEngine.js
-import { BASE_HEADERS, isBasePriceColumn } from './xmlMatrixParser';
+import { BASE_HEADERS, isBasePriceColumn } from './xmlMatrixParser.js';
 
-const TYPOLOGY_RULES = [
+export const TYPOLOGY_RULES = [
   {
     key: 'Sillas',
     label: 'Sillas',
@@ -52,7 +52,7 @@ const TYPOLOGY_RULES = [
   }
 ];
 
-function inferRowTypology(modelName = '', sku = '') {
+export function inferRowTypology(modelName = '', sku = '') {
   const text = `${modelName} ${sku}`.toLowerCase();
   if (/(stool|stools|taburete|taburetes|barstool|barstools)/i.test(text)) return 'Taburetes';
   if (/(banca|bancas|banqueta|banquetas)/i.test(text) || (/\bbench\b/i.test(text) && !/\bdesk\b/i.test(text))) {
@@ -64,7 +64,7 @@ function inferRowTypology(modelName = '', sku = '') {
   return 'Otros';
 }
 
-function extractRowFamily(sku = '') {
+export function extractRowFamily(sku = '') {
   const cleanSku = String(sku || '').trim().toUpperCase();
   if (!cleanSku) return 'GENERAL';
   if (cleanSku.includes('-')) {
@@ -78,7 +78,7 @@ function extractRowFamily(sku = '') {
   return match ? match[1] : 'GENERAL';
 }
 
-function parseNumericPrice(val) {
+export function parseNumericPrice(val) {
   if (val === undefined || val === null || val === '') return 0;
   const num = parseFloat(String(val).replace(/[^0-9.-]/g, ''));
   return Number.isNaN(num) ? 0 : num;
@@ -89,7 +89,7 @@ function parseNumericPrice(val) {
  * Prioriza coincidencia exacta del nombre completo de la columna (ej. "-GR (Per grommet hole...)").
  * Si ya hubo coincidencia exacta del nombre completo, NO mezcla otras columnas con código parecido (ej. "GR (Garment Rod)").
  */
-function resolveMentionedOptionColumns(clauseText, headers = []) {
+export function resolveMentionedOptionColumns(clauseText, headers = []) {
   if (!clauseText || !Array.isArray(headers)) return [];
   const optionHeaders = headers.filter((h) => !BASE_HEADERS.includes(h) && !h.startsWith('_'));
   if (optionHeaders.length === 0) return [];
@@ -137,21 +137,24 @@ function resolveMentionedOptionColumns(clauseText, headers = []) {
 /**
  * Extrae una operación aritmética de precio (`mode`: 'percent' | 'add' | 'set', `value`: Number) de una cláusula.
  */
-function parsePriceMutationFromClause(clauseText) {
+export function parsePriceMutationFromClause(clauseText) {
   if (!clauseText || typeof clauseText !== 'string') return null;
 
   const isDecrease =
-    /\b(baja(?:r|le|les)?|reduce|reducir|descuenta|descontar|resta(?:r|le|les)?|decrease|lower|subtract|discount|menos)\b/i.test(
+    /\b(b[aá]ja(?:r|le|les)?|red[uú]ce(?:le|les)?|reducir|descuenta|descontar|r[eé]sta(?:r|le|les)?|decrease|lower|subtract|discount|menos)\b/i.test(
       clauseText
     ) && !/\b(menos\s+de|menos\s+que|al\s+menos)\b/i.test(clauseText);
 
   const isIncrease =
-    /\b(sube(?:le|les)?|subir|incrementa(?:r|le|les)?|aumenta(?:r|le|les)?|agrega(?:r|le|les)?|suma(?:r|le|les)?|increase|raise|add|upcharge)\b/i.test(
+    /\b(s[uú]be(?:le|les)?|subir|incrementa(?:r|le|les)?|aumenta(?:r|le|les)?|agrega(?:r|le|les)?|s[uú]ma(?:r|le|les)?|increase|raise|add|upcharge)\b/i.test(
       clauseText
     );
 
   const isSet =
-    /\b(fija(?:r|le|les)?|establece(?:r)?|pon(?:le|les|er)?|deja(?:r|le|les)?\s+en|set\s+(?:price\s+)?to|change\s+to|a\s+un\s+precio\s+de)\b/i.test(
+    /\b(f[ií]ja(?:r|le|les)?|establece(?:r)?|p[oó]n(?:le|les|er)?|d[eé]ja(?:r|le|les)?\s+en|set\s+(?:price\s+)?to|change\s+to|a\s+un\s+precio\s+de)\b/i.test(
+      clauseText
+    ) ||
+    /\b(?:c[aá]mbia(?:r|le|les)?|actualiza(?:r)?|aj[uú]sta(?:r)?|change|update|set)\b[^%]{0,60}\b(?:a|en|to)\s*\$\s*\d/i.test(
       clauseText
     );
 
@@ -203,7 +206,7 @@ function parsePriceMutationFromClause(clauseText) {
   // Fallback si dice "súbeles 5 en esa opción" sin signo $
   if (isIncrease || isDecrease || isSet) {
     const verbNumMatch = textWithoutThresholds.match(
-      /(?:sube(?:le|les)?|subir|incrementa(?:r|le|les)?|aumenta(?:r|le|les)?|baja(?:r|le|les)?|resta(?:r|le|les)?|pon(?:le|les)?|fija(?:r|le|les)?|set\s+to|increase\s+by|decrease\s+by)[^0-9$%]{0,25}?([+-]?\d+(?:[.,]\d+)?)/i
+      /(?:s[uú]be(?:le|les)?|subir|incrementa(?:r|le|les)?|aumenta(?:r|le|les)?|b[aá]ja(?:r|le|les)?|r[eé]sta(?:r|le|les)?|p[oó]n(?:le|les)?|f[ií]ja(?:r|le|les)?|set\s+to|increase\s+by|decrease\s+by)[^0-9$%]{0,25}?([+-]?\d+(?:[.,]\d+)?)/i
     );
     if (verbNumMatch) {
       const num = parseFloat(verbNumMatch[1].replace(/,/g, ''));
@@ -222,7 +225,7 @@ function parsePriceMutationFromClause(clauseText) {
  * Extrae las condiciones de filtrado (familia, tipología, categoría Classic/Premium, opción requerida, rango de precio)
  * desde una cláusula en lenguaje natural.
  */
-function parseFilterCriteriaFromClause(clauseText, headers = [], knownFamilies = []) {
+export function parseFilterCriteriaFromClause(clauseText, headers = [], knownFamilies = []) {
   const criteria = {
     families: [],
     typologies: [],
@@ -313,7 +316,7 @@ function parseFilterCriteriaFromClause(clauseText, headers = [], knownFamilies =
 /**
  * Evalúa si una fila de la matriz cumple un objeto `criteria`.
  */
-function rowMatchesCriteria(row, criteria, deletedSkusSet) {
+export function rowMatchesCriteria(row, criteria, deletedSkusSet) {
   const sku = String(row['Model #'] || '').trim();
   if (!sku || (deletedSkusSet && deletedSkusSet.has(sku))) return false;
 
@@ -363,7 +366,7 @@ function rowMatchesCriteria(row, criteria, deletedSkusSet) {
  * - Si dice explícitamente "List Price" o "precio base", o no menciona ninguna opción comercial, modifica 'List Price'.
  * - Si dice "en esa opción" o menciona una opción comercial (ej. `-FG`) como objetivo del cambio, modifica esa columna de opción.
  */
-function resolveTargetColumnsForMutation(clauseText, criteria, previousOptionCols = [], headers = []) {
+export function resolveTargetColumnsForMutation(clauseText, criteria, previousOptionCols = [], headers = []) {
   const mentionsListPrice = /\b(list\s*price|precio\s*base|precio\s*de\s*lista)\b/i.test(clauseText);
   const mentionsThatOption = /\b(en\s+esa\s+opci[oó]n|a\s+esa\s+opci[oó]n|in\s+that\s+option|to\s+that\s+option|en\s+ese\s+recargo)\b/i.test(
     clauseText

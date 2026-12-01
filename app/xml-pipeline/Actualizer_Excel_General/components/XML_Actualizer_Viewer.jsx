@@ -41,6 +41,7 @@ import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { getProductTypology, PRODUCT_TYPOLOGY_RULES } from './Catalog_Editor_General.jsx';
 import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
+import { runCertifiedViewerCodeModeQuery } from '@/app/lib/mainChatCodeModeEngine';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 const ROW_HEIGHT = 38;
@@ -599,7 +600,7 @@ export default function XMLActualizerViewer({
     }
   };
 
-  // Disparar mensaje y filtro interactivo con Alysa
+  // Disparar mensaje y filtro interactivo con Alysa (Code Mode Solo-Lectura sobre xml_actualizer_raw)
   const handleSendMatrixChat = useCallback(
     (promptText, skusList = null, filterLabel = null, targetCol = null) => {
       const userTxt = promptText || chatInput;
@@ -617,73 +618,60 @@ export default function XMLActualizerViewer({
       setIsChatLoading(true);
 
       setTimeout(() => {
-        const q = userTxt.toLowerCase().trim();
         let reply = '';
         let matched = skusList;
         let matchedCol = targetCol;
+        let resolvedFilterLabel = filterLabel;
+        let mcpTraces = [];
 
-        // Detección de intentos de edición (modo solo lectura estricto)
-        if (
-          q.includes('cambia') ||
-          q.includes('sube') ||
-          q.includes('baja') ||
-          q.includes('actualiza') ||
-          q.includes('edita') ||
-          q.includes('precio a ') ||
-          q.includes('borra') ||
-          q.includes('change') ||
-          q.includes('update') ||
-          q.includes('increase') ||
-          q.includes('decrease') ||
-          q.includes('delete')
-        ) {
-          reply =
-            'This viewer operates exclusively in **read-only and certification mode** for `xml_actualizer_raw`. To apply modifications or batch adjustments, use the **Catalog Matrix Live Editor** section.';
-        } else if (q.includes('quitar') || q.includes('limpiar') || q.includes('todos') || q.includes('reset') || q.includes('clear') || q.includes('all')) {
-          setMcpActiveSkuFilter(null);
-          setSelectedTypologyFilter('');
-          setSelectedFamilyFilter('');
-          setFilterMode('all');
-          setSearchTerm('');
-          reply = `Filters reset. Showing all **${rows.length} products** from the certified XML.`;
-        } else if (skusList && skusList.length > 0) {
+        if (skusList && skusList.length > 0) {
           matched = skusList;
-          reply = `I have isolated **${skusList.length} products** matching the filter "${filterLabel || promptText}".`;
+          reply = `I have isolated **${skusList.length} certified products** matching the filter "${filterLabel || promptText}".`;
           setMcpActiveSkuFilter({
             label: filterLabel || `${skusList.length} SKUs`,
             targetCol: targetCol || null,
             skuSet: new Set(skusList)
           });
-        } else if (q.includes('silla') || q.includes('chair')) {
-          const match = rows.filter((r) => (r._typology || getProductTypology(r['Model Name'], r['Model #'])) === 'Sillas');
-          matched = match.map((r) => r['Model #']);
-          reply = `I have isolated **${match.length} chairs** in the matrix.`;
-          setMcpActiveSkuFilter({
-            label: `Chairs (${match.length} SKUs)`,
-            targetCol: null,
-            skuSet: new Set(matched)
-          });
-        } else if (q.includes('mesa') || q.includes('table')) {
-          const match = rows.filter((r) => (r._typology || getProductTypology(r['Model Name'], r['Model #'])) === 'Mesas');
-          matched = match.map((r) => r['Model #']);
-          reply = `I have isolated **${match.length} tables** in the matrix.`;
-          setMcpActiveSkuFilter({
-            label: `Tables (${match.length} SKUs)`,
-            targetCol: null,
-            skuSet: new Set(matched)
-          });
-        } else if (q.includes('escritorio') || q.includes('desk')) {
-          const match = rows.filter((r) => (r._typology || getProductTypology(r['Model Name'], r['Model #'])) === 'Escritorios');
-          matched = match.map((r) => r['Model #']);
-          reply = `I have isolated **${match.length} desks** in the matrix.`;
-          setMcpActiveSkuFilter({
-            label: `Desks (${match.length} SKUs)`,
-            targetCol: null,
-            skuSet: new Set(matched)
-          });
+          setViewMode('matrix');
         } else {
-          setSearchTerm(userTxt);
-          reply = `Applying search filter for term: "${userTxt}". Check the matches in the matrix.`;
+          const cmResult = runCertifiedViewerCodeModeQuery({
+            promptText: userTxt,
+            rows,
+            headers,
+            catalogFacets
+          });
+
+          if (cmResult) {
+            reply = cmResult.reply;
+            mcpTraces = cmResult.mcpTraces || [];
+            if (cmResult.action === 'reset') {
+              setMcpActiveSkuFilter(null);
+              setSelectedTypologyFilter('');
+              setSelectedFamilyFilter('');
+              setFilterMode('all');
+              setSearchTerm('');
+            } else if (cmResult.action === 'filter') {
+              matched = cmResult.matchedSkus || null;
+              matchedCol = cmResult.targetCol || null;
+              resolvedFilterLabel = cmResult.filterLabel || null;
+              if (matched && matched.length > 0) {
+                setMcpActiveSkuFilter({
+                  label: resolvedFilterLabel || `${matched.length} SKUs`,
+                  targetCol: matchedCol,
+                  skuSet: new Set(matched)
+                });
+                setSelectedTypologyFilter('');
+                setSelectedFamilyFilter('');
+                setViewMode('matrix');
+              }
+            } else if (cmResult.action === 'search_term' && cmResult.searchTerm) {
+              setSearchTerm(cmResult.searchTerm);
+              setViewMode('matrix');
+            }
+          } else {
+            setSearchTerm(userTxt);
+            reply = `Applying search filter for term: "${userTxt}". Check the matches in the matrix.`;
+          }
         }
 
         setChatMessages((prev) => [
@@ -693,15 +681,16 @@ export default function XMLActualizerViewer({
             role: 'assistant',
             text: stripEmojis(reply),
             matchedSkus: matched || undefined,
-            filterLabel: filterLabel || undefined,
+            filterLabel: resolvedFilterLabel || undefined,
             targetCol: matchedCol || undefined,
+            mcpTraces: mcpTraces.length > 0 ? mcpTraces : undefined,
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           }
         ]);
         setIsChatLoading(false);
-      }, 350);
+      }, 60);
     },
-    [chatInput, isChatLoading, rows]
+    [chatInput, isChatLoading, rows, headers, catalogFacets]
   );
 
   // Herramientas dinámicas (Slash Commands) para el Visor Certificado: EXCLUSIVAMENTE opciones de precio editables del catálogo
@@ -1447,6 +1436,25 @@ export default function XMLActualizerViewer({
                           : 'bg-white border-slate-200 text-gray-700 shadow-xs'
                       }`}
                     >
+                      {Array.isArray(msg.mcpTraces) && msg.mcpTraces.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pb-1 border-b border-white/10">
+                          {msg.mcpTraces.map((tr, trIdx) => (
+                            <span
+                              key={`${tr.tool}-${trIdx}`}
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-mono border rounded ${
+                                isDarkMode
+                                  ? 'bg-white/5 border-white/10 text-zinc-300'
+                                  : 'bg-slate-100 border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <Zap size={9} className={isDarkMode ? 'text-emerald-400' : 'text-emerald-600'} />
+                              <span>{String(tr.tool || '').replace('code_mode::', '')}</span>
+                              <span>· {tr.total_matches} hits ({tr.latency_ms}ms)</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="prose prose-xs max-w-none text-[10.5px] leading-relaxed">
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm]}

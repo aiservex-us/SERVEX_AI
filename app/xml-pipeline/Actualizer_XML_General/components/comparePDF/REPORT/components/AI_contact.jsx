@@ -34,6 +34,7 @@ import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
 import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
+import { runMainChatCodeMode } from '@/app/lib/mainChatCodeModeEngine';
 import {
   applySharedFeatureIsolationOnDom,
   syncProductLifecycleOnDom,
@@ -1438,7 +1439,7 @@ const parseCatalogAnalytics = (text) => {
   }
 };
 
-const BotMessage = React.memo(({ text, inspectionReport, catalogData, onCommandSelect, isDarkMode = true }) => {
+const BotMessage = React.memo(({ text, inspectionReport, catalogData, analyticsData = null, onCommandSelect, isDarkMode = true }) => {
   const cleanText = useMemo(() => stripEmojis(text), [text]);
 
   // 1. Detectar si el texto corresponde a una ficha técnica / inspección de producto
@@ -1453,8 +1454,9 @@ const BotMessage = React.memo(({ text, inspectionReport, catalogData, onCommandS
 
   // 3. Detectar si el texto corresponde a analítica de catálogo / exploración de productos
   const catalogAnalytics = useMemo(() => {
+    if (analyticsData && typeof analyticsData === 'object') return analyticsData;
     return parseCatalogAnalytics(cleanText);
-  }, [cleanText]);
+  }, [cleanText, analyticsData]);
 
   const processedText = useMemo(() => {
     if (!cleanText) return "";
@@ -1636,6 +1638,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   };
 
   const userIdRef = useRef(null);
+  const lastCodeModeOffsetRef = useRef(0);
 
   useEffect(() => {
     let deferredTimer = null;
@@ -2773,6 +2776,123 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       return;
     }
 
+    // ── CODE MODE FAST-PATH INTERCEPTOR (Ejecución Determinista en RAM · 0 Tokens LLM · Fallback Transparente a /agent/chat) ──
+    try {
+      const tenantSync = getActiveTenantKeySync();
+      const liveCsvEdit =
+        typeof window !== 'undefined'
+          ? sessionStorage.getItem('csv_edit_raw') || localStorage.getItem(`csv_edit_raw_${tenantSync}`)
+          : null;
+      const liveCsvNew =
+        dbCsvNewRaw || (typeof window !== 'undefined' ? sessionStorage.getItem('csv_new_raw') : null) || null;
+      const liveCsvBase =
+        dbCsvRaw || (typeof window !== 'undefined' ? sessionStorage.getItem('csv_raw') : null) || null;
+      const liveXmlRaw =
+        dbXmlRaw ||
+        (typeof window !== 'undefined'
+          ? sessionStorage.getItem('xml_raw') || sessionStorage.getItem('XM_CET_import')
+          : null) ||
+        null;
+
+      const codeModeRes = runMainChatCodeMode({
+        promptText: queryToSend,
+        catalogName: activeCatalogRef.current || activeCatalogName || 'Active Catalog',
+        csvEditRaw: liveCsvEdit,
+        csvNewRaw: liveCsvNew,
+        csvRaw: liveCsvBase,
+        xmlRaw: liveXmlRaw,
+        comparisonReport: lastComparisonReportRef.current || pendingComparisonDataRef.current || null,
+        lastAnalyticsOffset: lastCodeModeOffsetRef.current
+      });
+
+      if (codeModeRes && codeModeRes.reply) {
+        if (typeof codeModeRes.nextAnalyticsOffset === 'number') {
+          lastCodeModeOffsetRef.current = codeModeRes.nextAnalyticsOffset;
+        }
+
+        // Si el plan Code Mode modificó la matriz (MUTATION_STAGING), sincronizar csv_edit_raw en RAM, Storage y Supabase en segundo plano
+        if (codeModeRes.nextCsvString) {
+          const updatedCsv = codeModeRes.nextCsvString;
+          setDbCsvNewRaw(updatedCsv);
+          if (unlockedPhase < 3) updatePhase(3);
+
+          if (typeof window !== 'undefined') {
+            try {
+              sessionStorage.setItem('csv_edit_raw', updatedCsv);
+              sessionStorage.setItem('has_active_live_edits', 'true');
+              localStorage.setItem(`csv_edit_raw_${tenantSync}`, updatedCsv);
+              window.dispatchEvent(
+                new CustomEvent('catalogMatrixUpdated', {
+                  detail: { csvEditRaw: updatedCsv, source: 'main_chat_code_mode' }
+                })
+              );
+            } catch (_) { }
+          }
+
+          // Persistencia no bloqueante en Supabase (100% consistente con Export Data Client)
+          (async () => {
+            try {
+              const resolvedTenant = await getActiveTenantKey();
+              let valueToPersist = updatedCsv;
+              if (updatedCsv.length > 200_000) {
+                const stgUrl = await uploadToCatalogsStorage(
+                  updatedCsv,
+                  `csv_matrices/${resolvedTenant}/csv_edit_live.csv`,
+                  'text/csv'
+                );
+                if (stgUrl) {
+                  valueToPersist = `[STORAGE_URL]: ${stgUrl}?v=${Date.now()}`;
+                }
+              }
+              await supabase
+                .from('ClientsSERVEX_General_Procces')
+                .update({ csv_edit_raw: valueToPersist })
+                .eq('company_name', resolvedTenant);
+            } catch (_) { }
+          })();
+
+          recordClientAction({
+            companyName: tenantSync,
+            eventType: 'MAIN_CHAT_CODE_MODE_MUTATION',
+            title: 'Ejecución Code Mode en Chat Principal',
+            description: `Code Mode actualizó ${codeModeRes.affectedSkus?.length || 0} SKUs en memoria (csv_edit_raw) sin consumo de tokens LLM.`
+          });
+        }
+
+        const botTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const botMsg = {
+          id: `msg-cm-${Date.now()}`,
+          from: "bot",
+          role: "assistant",
+          text: stripEmojis(codeModeRes.reply),
+          content: stripEmojis(codeModeRes.reply),
+          staged_result: codeModeRes.staged_result || null,
+          inspection_report: codeModeRes.inspection_report || null,
+          catalog_data: codeModeRes.catalog_data || null,
+          analytics_data: codeModeRes.analytics_data || null,
+          mcpTraces: codeModeRes.mcpTraces || [],
+          codeModeMeta: codeModeRes.codeModeMeta || null,
+          can_commit: false,
+          needs_upload: false,
+          committed: false,
+          time: botTime,
+          timestamp: new Date().toISOString(),
+          catalog: activeCatalogRef.current || 'General Process.xml'
+        };
+
+        setMessages(prev => {
+          const nextList = [...prev, botMsg];
+          saveGeneralProcessChat(nextList, activeCatalogRef.current || 'General Process.xml');
+          return nextList;
+        });
+        setIsLoading(false);
+        setTimeout(() => inputRef.current?.focus(), 80);
+        return;
+      }
+    } catch (cmErr) {
+      console.warn('[-] Code Mode fast-path fallback to /agent/chat:', cmErr);
+    }
+
     // Solicitud ordinaria al agente IA
     try {
       // Optimización de payload: enviar solo los últimos 8 mensajes para evitar latencia de red y sobrecarga de tokens
@@ -2809,6 +2929,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         staged_result: data?.staged_result || null,
         inspection_report: data?.inspection_report || null,
         catalog_data: data?.catalog_data || null,
+        mcpTraces: Array.isArray(data?.mcp_traces) ? data.mcp_traces : null,
         can_commit: Boolean(data?.can_commit),
         needs_upload: Boolean(data?.needs_upload),
         committed: false,
@@ -2853,6 +2974,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     }
 
     setIsUploadingXml(true);
+    lastCodeModeOffsetRef.current = 0;
     const userTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const uploadId = `xml-upload-${Date.now()}`;
     activeCatalogRef.current = file.name;
@@ -3237,6 +3359,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     }
 
     setIsUploadingXml(true);
+    lastCodeModeOffsetRef.current = 0;
     const userTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const uploadId = `csv-upload-${Date.now()}`;
 
@@ -3844,16 +3967,45 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               )}
 
               {/* Bubble column */}
-              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId || msg.comparisonReport || msg.staged_result || msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess || msg.needs_upload ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%]'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1'}`}>
+              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId || msg.comparisonReport || msg.staged_result || msg.inspection_report || msg.catalog_data || msg.analytics_data || msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess || msg.needs_upload ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%]'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1'}`}>
                 {/* Cabecera de mensaje (solo para la IA; el usuario no tiene ni 'You' ni la hora) */}
                 {!isUser && msg.time && (
                   <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ delay: 0.08, duration: 0.25 }}
-                    className="flex items-baseline gap-2 mb-0.5"
+                    className="flex items-center flex-wrap gap-1.5 mb-0.5"
                   >
                     <span className={`text-[10px] ${isDarkMode ? 'text-zinc-500' : 'text-gray-400'}`}>{msg.time}</span>
+                    {Array.isArray(msg.mcpTraces) && msg.mcpTraces.length > 0 && msg.mcpTraces.map((tr, trIdx) => {
+                      const cleanTool = String(tr.tool || '')
+                        .replace('code_mode::', '')
+                        .replace('mcp::csv_edit_matrix.', '');
+                      const isCodeMode = String(tr.tool || '').startsWith('code_mode::') || Boolean(tr.tokens_saved);
+                      return (
+                        <span
+                          key={`${cleanTool}-${trIdx}`}
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] font-mono border rounded ${
+                            isDarkMode
+                              ? 'bg-white/[0.04] border-white/10 text-zinc-400'
+                              : 'bg-slate-100/90 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <Zap size={9} className={isCodeMode ? (isDarkMode ? 'text-emerald-400' : 'text-emerald-600') : 'text-zinc-400'} />
+                          <span className={isDarkMode ? 'text-zinc-200 font-semibold' : 'text-slate-800 font-semibold'}>
+                            {isCodeMode ? 'Code Mode' : 'MCP'}
+                          </span>
+                          <span>· {cleanTool}</span>
+                          {tr.total_matches !== undefined && <span>· {tr.total_matches} hits</span>}
+                          {tr.latency_ms !== undefined && <span>· {tr.latency_ms}ms</span>}
+                          {tr.tokens_saved && (
+                            <span className={isDarkMode ? 'text-emerald-400 font-semibold' : 'text-emerald-700 font-semibold'}>
+                              · 0 tokens
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
                   </motion.div>
                 )}
 
@@ -3876,6 +4028,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                             text={msg.text}
                             inspectionReport={msg.inspection_report}
                             catalogData={msg.catalog_data}
+                            analyticsData={msg.analytics_data}
                             onCommandSelect={handleCommandSelect}
                             isDarkMode={isDarkMode}
                           />
