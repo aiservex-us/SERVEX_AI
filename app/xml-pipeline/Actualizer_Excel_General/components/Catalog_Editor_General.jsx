@@ -1204,7 +1204,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         const codeModeTrace = mcpTraces.find((t) => t.tool === 'mcp::csv_edit_matrix.code_mode_execute_plan');
         const batchTrace = mcpTraces.find((t) => t.tool === 'mcp::csv_edit_matrix.batch_update_matrix');
 
-        // Si el backend ejecutó un rollback (`undo`), corrección o mutación autoritativa con `full_csv_sync`, sincronizar tabla 1:1 desde el CSV del backend
+        // Si el backend ejecutó un rollback (`undo`), alta/baja de productos o mutación autoritativa con `full_csv_sync`,
+        // sincronizar la tabla 1:1 desde el CSV del backend preservando badges visuales (`_isNewRow` y `deletedSkus`)
         if (data?.full_csv_sync && data?.updated_csv_edit_raw) {
           const parsedUpdated = Papa.parse(String(data.updated_csv_edit_raw).trim(), {
             header: true,
@@ -1212,9 +1213,23 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           });
           if (parsedUpdated.data && parsedUpdated.data.length > 0) {
             const colsToUse = headersRef.current.length > 0 ? headersRef.current : (parsedUpdated.meta?.fields || []);
-            const syncedRows = sanitizeParsedRows(parsedUpdated.data, colsToUse);
-            editRowsRef.current = syncedRows;
-            setEditRows(syncedRows);
+            const syncedActiveRows = sanitizeParsedRows(parsedUpdated.data, colsToUse).map((r) => {
+              const sku = String(r['Model #'] || '').trim();
+              return baseRowMap.size > 0 && !baseRowMap.has(sku) ? { ...r, _isNewRow: true } : r;
+            });
+            const syncedSkuSet = new Set(syncedActiveRows.map((r) => String(r['Model #'] || '').trim()));
+            const nextDeleted = new Set();
+            const mergedRows = [...syncedActiveRows];
+            baseRowMap.forEach((bRow, bSku) => {
+              if (bSku && !syncedSkuSet.has(bSku)) {
+                nextDeleted.add(bSku);
+                mergedRows.push({ ...bRow });
+              }
+            });
+            deletedSkusRef.current = nextDeleted;
+            setDeletedSkus(nextDeleted);
+            editRowsRef.current = mergedRows;
+            setEditRows(mergedRows);
             markLiveEditActive();
             lastSyncedCsvRef.current = String(data.updated_csv_edit_raw);
             if (typeof window !== 'undefined') {
@@ -1222,6 +1237,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                 sessionStorage.setItem('csv_edit_raw', String(data.updated_csv_edit_raw));
                 localStorage.setItem(`csv_edit_raw_${getActiveTenantKeySync()}`, String(data.updated_csv_edit_raw));
               } catch (_) {}
+            }
+            if (Array.isArray(data?.added_skus) && data.added_skus.length > 0 && tableScrollRef.current) {
+              tableScrollRef.current.scrollTop = 0;
+              setScrollTop(0);
             }
           }
         } else if (codeModeTrace && Array.isArray(codeModeTrace.step_results) && codeModeTrace.step_results.length > 0) {
