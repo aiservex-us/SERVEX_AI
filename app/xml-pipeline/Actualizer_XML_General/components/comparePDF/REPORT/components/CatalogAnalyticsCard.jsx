@@ -3,24 +3,19 @@
 import React, { useState, useMemo } from 'react';
 import {
   BarChart3,
-  Layers,
-  Sliders,
-  TrendingUp,
-  Filter,
   Copy,
   Check,
   Search,
-  Sparkles,
   Tag,
   ArrowRight,
   Eye,
-  Lightbulb
+  Info
 } from 'lucide-react';
 
 /**
  * Componente CatalogAnalyticsCard
- * Renderiza de forma ejecutiva, moderna y con esquinas rectas (sin border-radius)
- * las consultas analíticas del catálogo XML maestro (CET Designer).
+ * Alineado 100% al sistema visual ejecutivo monocromático de AiCatalogIngestionReport:
+ * esquinas rectas (rounded-none), grid KPI compacto, paleta zinc/white/slate de alto contraste.
  */
 export default function CatalogAnalyticsCard({ data, onCommandSelect, isDarkMode = true }) {
   const [copiedSku, setCopiedSku] = useState(null);
@@ -61,314 +56,298 @@ export default function CatalogAnalyticsCard({ data, onCommandSelect, isDarkMode
     }
   };
 
-  // Filtrado reactivo en vivo dentro de la tarjeta
   const filteredProducts = useMemo(() => {
     if (!searchTerm) return products;
     const q = searchTerm.toLowerCase();
-    return products.filter(p =>
-      (p.sku && p.sku.toLowerCase().includes(q)) ||
-      (p.description && p.description.toLowerCase().includes(q)) ||
-      (p.price && p.price.toLowerCase().includes(q)) ||
-      (p.features && p.features.toLowerCase().includes(q))
+    return products.filter(
+      (p) =>
+        (p.sku && p.sku.toLowerCase().includes(q)) ||
+        (p.description && p.description.toLowerCase().includes(q)) ||
+        (p.price && p.price.toLowerCase().includes(q)) ||
+        (p.features && p.features.toLowerCase().includes(q))
     );
   }, [products, searchTerm]);
 
   if (!data) return null;
 
+  const panelClass = isDarkMode
+    ? 'bg-[#09090b]/75 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+    : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm';
+
+  const kpiCardClass = isDarkMode
+    ? 'p-2.5 rounded-none bg-white/[0.04] border-white/10 hover:bg-white/[0.07] hover:border-white/20 border transition-all'
+    : 'p-2.5 rounded-none bg-slate-50/80 border-slate-200 hover:bg-white hover:border-slate-400 border transition-all';
+
   return (
-    <div className="w-full flex flex-col gap-3.5 my-2.5 text-left font-sans">
-      {/* ── BARRA SUPERIOR DE CONTEXTO & METADATOS ── */}
-      <div className="flex items-center justify-between flex-wrap gap-2 px-1">
-        <div className="flex items-center gap-2">
-          <div className={`w-6 h-6 rounded-lg ${isDarkMode ? 'bg-white/10 text-white' : 'bg-zinc-900/10 text-zinc-900'} flex items-center justify-center`}>
-            <BarChart3 size={13} />
+    <div
+      className={`mt-2 w-full min-w-0 max-w-full box-border space-y-3 font-sans text-left text-[13px] leading-relaxed rounded-none ${
+        isDarkMode ? 'text-zinc-100' : 'text-gray-800'
+      }`}
+    >
+      {/* ── CONTENEDOR PRINCIPAL RECTO (ESTILO AiCatalogIngestionReport) ── */}
+      <div className={`w-full min-w-0 max-w-full box-border p-4 backdrop-blur-md rounded-none border space-y-3 transition-colors ${panelClass}`}>
+        {/* Cabecera */}
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="space-y-0.5">
+            <h4 className={`text-[13.5px] font-bold flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              <BarChart3 size={13} className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'} />
+              <span>{title}</span>
+            </h4>
+            <p className={`text-[11.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Real-time data extracted directly from the in-memory CET master XML.
+            </p>
           </div>
-          <span className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-zinc-200' : 'text-zinc-800'}`}>
-            Product Analytics • CET Designer Catalog
-          </span>
-        </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {company && (
-            <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-mono font-bold ${isDarkMode ? 'bg-white/10 text-zinc-100 border border-white/15' : 'bg-slate-200 text-slate-800'
-              }`}>
-              Catalog: {company}
-            </span>
-          )}
-          {filterBadge && (
-            <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1.5 ${isDarkMode ? 'bg-white/10 text-zinc-200 border border-white/15' : 'bg-slate-100 text-slate-800 border border-slate-200'
-              }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${isDarkMode ? 'bg-white' : 'bg-zinc-900'} animate-pulse`} />
-              {filterBadge}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* ── TARJETA PRINCIPAL GLASSMORPHIC RECTA ── */}
-      <div
-        className={`w-full rounded-xl border transition-all overflow-hidden ${isDarkMode
-          ? 'bg-[#09090b]/80 border-white/10 backdrop-blur-xl shadow-[0_12px_40px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.08)]'
-          : 'bg-white border-slate-200 shadow-sm'
-          }`}
-      >
-        {/* Cabecera de la consulta */}
-        <div className={`p-4 sm:p-5 border-b  ${isDarkMode ? 'border-white/10 bg-white/[0.02]' : 'border-slate-100 bg-slate-50/50'}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className={`text-base sm:text-lg font-black tracking-tight ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
-                  {title}
-                </h3>
-              </div>
-              <p className={`text-xs mt-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                Real data extracted in-memory directly from the CET master XML without Excel intermediation.
-              </p>
-            </div>
-
-            {/* Buscador reactivo dentro de la tarjeta */}
-            {products.length > 3 && (
-              <div className="relative min-w-[200px] sm:min-w-[240px]">
-                <Search size={13} className={`absolute left-3 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Filter by SKU or description..."
-                  className={`w-full pl-8 pr-3 py-1.5 rounded-md text-xs font-sans transition-all outline-none ${isDarkMode
-                    ? 'bg-white/5 border border-white/10 text-zinc-100 placeholder-zinc-500 focus:border-white/20 focus:bg-white/10'
-                    : 'bg-slate-100 border border-slate-200 text-slate-800 placeholder-slate-400 focus:border-slate-300 focus:bg-white'
-                    }`}
-                />
-              </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {company && (
+              <span
+                className={`px-2 py-0.5 rounded-none text-[9.5px] font-mono font-bold border ${
+                  isDarkMode ? 'bg-white/10 text-zinc-100 border-white/15' : 'bg-slate-100 text-slate-800 border-slate-200'
+                }`}
+              >
+                {company}
+              </span>
+            )}
+            {filterBadge && (
+              <span
+                className={`px-2 py-0.5 rounded-none text-[9.5px] font-mono font-bold border ${
+                  isDarkMode ? 'bg-white text-zinc-950 border-white' : 'bg-slate-900 text-white border-slate-900'
+                }`}
+              >
+                {filterBadge}
+              </span>
             )}
           </div>
+        </div>
 
-          {/* ── GRID DE 4 KPIS EJECUTIVOS RECTOS ── */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
-            {/* KPI 1: Total Modelos */}
-            <div className={`p-2.5 sm:p-3 rounded-lg border flex flex-col justify-between transition-all ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20 shadow-2xs' : 'bg-slate-100/70 border-slate-200'
-              }`}>
-              <div className="flex items-center justify-between">
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                  Total Models
-                </span>
-                <Layers size={13} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-              </div>
-              <span className={`text-sm sm:text-base font-extrabold mt-1 tracking-tight font-mono ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
-                {totalSkus || `${products.length} SKUs`}
-              </span>
-              <span className={`text-[10px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Active catalog
-              </span>
-            </div>
+        {/* Grid de 4 KPIs ejecutivos rectos (idéntico al Proceso 1 de AiCatalogIngestionReport) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-none">
+          <div className={kpiCardClass}>
+            <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Total Models
+            </span>
+            <span className={`text-sm font-extrabold font-mono block mt-0.5 truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              {totalSkus || `${products.length} SKUs`}
+            </span>
+            <span className={`text-[9px] block ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+              Active catalog
+            </span>
+          </div>
 
-            {/* KPI 2: Rango Precios Base */}
-            <div className={`p-2.5 sm:p-3 rounded-lg border flex flex-col justify-between transition-all ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20 shadow-2xs' : 'bg-slate-100/70 border-slate-200'
-              }`}>
-              <div className="flex items-center justify-between">
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                  Price Range
-                </span>
-                <Sliders size={13} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-              </div>
-              <span className={`text-xs sm:text-[13px] font-bold mt-1 tracking-tight truncate font-mono ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`} title={priceRange}>
-                {priceRange || (minPrice && maxPrice ? `${minPrice} — ${maxPrice}` : 'N/A')}
-              </span>
-              <span className={`text-[10px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Min $\longrightarrow$ Max
-              </span>
-            </div>
+          <div className={kpiCardClass}>
+            <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Price Range
+            </span>
+            <span
+              className={`text-xs font-extrabold font-mono block mt-1 truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}
+              title={priceRange}
+            >
+              {priceRange || (minPrice && maxPrice ? `${minPrice} — ${maxPrice}` : 'N/A')}
+            </span>
+            <span className={`text-[9px] block ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+              Min to Max (USD)
+            </span>
+          </div>
 
-            {/* KPI 3: Precio Promedio */}
-            <div className={`p-2.5 sm:p-3 rounded-lg border flex flex-col justify-between transition-all ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20 shadow-2xs' : 'bg-slate-100/70 border-slate-200'
-              }`}>
-              <div className="flex items-center justify-between">
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                  Average Price
-                </span>
-                <TrendingUp size={13} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-              </div>
-              <span className={`text-sm sm:text-base font-extrabold mt-1 tracking-tight font-mono ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
-                {avgPrice || 'N/A'}
-              </span>
-              <span className={`text-[10px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Average List Price
-              </span>
-            </div>
+          <div className={kpiCardClass}>
+            <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Average Price
+            </span>
+            <span className={`text-sm font-extrabold font-mono block mt-0.5 truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              {avgPrice || 'N/A'}
+            </span>
+            <span className={`text-[9px] block ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+              Mean List Price
+            </span>
+          </div>
 
-            {/* KPI 4: Segmento / Filtro */}
-            <div className={`p-2.5 sm:p-3 rounded-lg border flex flex-col justify-between transition-all ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20 shadow-2xs' : 'bg-slate-100/70 border-slate-200'
-              }`}>
-              <div className="flex items-center justify-between">
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                  Applied Filter
-                </span>
-                <Filter size={13} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-              </div>
-              <span className={`text-xs sm:text-[12.5px] font-bold mt-1 tracking-tight truncate ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`} title={filterBadge}>
-                {filterBadge || 'General'}
-              </span>
-              <span className={`text-[10px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Selected criteria
-              </span>
-            </div>
+          <div className={kpiCardClass}>
+            <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Applied Filter
+            </span>
+            <span
+              className={`text-xs font-bold block mt-1 truncate ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}
+              title={filterBadge}
+            >
+              {filterBadge || 'General'}
+            </span>
+            <span className={`text-[9px] block ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+              Selected criteria
+            </span>
           </div>
         </div>
 
-        {/* ── TABLA DE PRODUCTOS ANALIZADOS (RECTA) ── */}
-        <div className={`alysa-x-scroll custom-scrollbar overflow-x-auto w-full pb-1 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''}`}>
-          <table className="w-max min-w-full text-left border-collapse">
+        {/* Buscador compacto */}
+        {products.length > 3 && (
+          <div className="relative rounded-none">
+            <Search size={12} className={`absolute left-2.5 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Filter by SKU or description..."
+              className={`w-full pl-8 pr-3 py-1.5 rounded-none border text-[11px] focus:outline-none transition-colors ${
+                isDarkMode
+                  ? 'bg-white/5 border-white/15 text-zinc-100 placeholder-zinc-500 focus:border-white/40'
+                  : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400 focus:border-slate-800'
+              }`}
+            />
+          </div>
+        )}
+
+        {/* Tabla recta monocromática */}
+        <div
+          className={`alysa-x-scroll custom-scrollbar overflow-x-auto border rounded-none ${
+            isDarkMode ? 'border-white/10 bg-black/35' : 'border-slate-200 bg-white'
+          } ${!isDarkMode ? 'alysa-light-scroll' : ''}`}
+        >
+          <table className="w-max min-w-full text-left border-collapse text-[11.5px]">
             <thead>
-              <tr className={`border-b text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'border-white/10 bg-white/[0.04] text-zinc-400' : 'border-slate-200 bg-slate-50 text-slate-600'
-                }`}>
-                <th className="px-3 py-3 text-center w-12">#</th>
-                <th className="px-3.5 py-3">SKU / Model</th>
-                <th className="px-3.5 py-3">Commercial Description</th>
-                <th className="px-3.5 py-3 text-right">Base List Price</th>
-                <th className="px-3.5 py-3 text-center">Linked Features</th>
-                <th className="px-3.5 py-3 text-center w-28">Action</th>
+              <tr
+                className={`border-b text-[9.5px] font-bold uppercase tracking-wider ${
+                  isDarkMode
+                    ? 'border-white/10 bg-[#09090b] text-zinc-400'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+                }`}
+              >
+                <th className="px-3 py-2 text-center w-10">#</th>
+                <th className="px-3 py-2">SKU / Model</th>
+                <th className="px-3 py-2">Commercial Description</th>
+                <th className="px-3 py-2 text-right">Base List Price</th>
+                <th className="px-3 py-2 text-center">Linked Features</th>
+                <th className="px-3 py-2 text-center w-24">Action</th>
               </tr>
             </thead>
-            <tbody className={`divide-y text-xs ${isDarkMode ? 'divide-white/[0.06] text-zinc-200' : 'divide-slate-100 text-slate-700'}`}>
+            <tbody className={`divide-y ${isDarkMode ? 'divide-white/[0.06] text-zinc-200' : 'divide-slate-100 text-slate-700'}`}>
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-zinc-400 italic">
-                    No products found matching the search &ldquo;{searchTerm}&rdquo;.
+                  <td colSpan={6} className="px-4 py-6 text-center text-xs text-zinc-500">
+                    No products found matching &ldquo;{searchTerm}&rdquo;.
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map((p, idx) => {
-                  return (
-                    <tr
-                      key={p.sku || idx}
-                      className={`transition-colors group ${isDarkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-slate-50'
-                        }`}
-                    >
-                      {/* Posición # */}
-                      <td className="px-3 py-3 text-center">
-                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] font-mono font-bold ${isDarkMode ? 'bg-white/5 text-zinc-400' : 'bg-slate-100 text-slate-600'
-                          }`}>
-                          {p.index || idx + 1}
+                filteredProducts.map((p, idx) => (
+                  <tr
+                    key={p.sku || idx}
+                    className={`transition-colors ${isDarkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-slate-50'}`}
+                  >
+                    <td className="px-3 py-2 text-center font-mono text-[10.5px] text-zinc-500">
+                      {p.index || idx + 1}
+                    </td>
+
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="flex items-center gap-1">
+                        <span
+                          className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-none ${
+                            isDarkMode ? 'bg-white text-zinc-950' : 'bg-slate-900 text-white'
+                          }`}
+                        >
+                          {p.sku}
                         </span>
-                      </td>
-
-                      {/* SKU / Modelo en badge de alto contraste recto */}
-                      <td className="px-3.5 py-3 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`font-mono text-xs sm:text-[13px] font-black px-2.5 py-1 rounded-md tracking-wider ${isDarkMode
-                            ? 'bg-white text-zinc-950 shadow-sm'
-                            : 'bg-zinc-900 text-white'
-                            }`}>
-                            {p.sku}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(p.sku)}
-                            title="Copy SKU"
-                            className={`p-1.5 rounded-md text-xs transition-colors cursor-pointer ${isDarkMode
-                              ? 'hover:bg-white/10 text-zinc-400 hover:text-white'
-                              : 'hover:bg-slate-200 text-slate-500'
-                              }`}
-                          >
-                            {copiedSku === p.sku ? (
-                              <Check size={13} className="text-white" />
-                            ) : (
-                              <Copy size={13} />
-                            )}
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Descripción Comercial */}
-                      <td className="px-3.5 py-3 ">
-                        <span className={`line-clamp-2 leading-relaxed ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
-                          {p.description || '—'}
-                        </span>
-                      </td>
-
-                      {/* Precio de Lista Base en badge consistente recto */}
-                      <td className="px-3.5 py-3 text-right whitespace-nowrap">
-                        <span className={`inline-block font-mono font-black text-xs sm:text-[13px] px-3 py-1 rounded-md ${isDarkMode
-                          ? 'bg-white/[0.04] text-white border border-white/10 shadow-2xs'
-                          : 'bg-slate-100 text-slate-900 border border-slate-200'
-                          }`}>
-                          {p.price || '$0.00 USD'}
-                        </span>
-                      </td>
-
-                      {/* Features Vinculadas */}
-                      <td className="px-3.5 py-3 text-center whitespace-nowrap">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${isDarkMode
-                          ? 'bg-white/10 text-zinc-300 border border-white/15'
-                          : 'bg-slate-100 text-slate-700 border border-slate-200'
-                          }`}>
-                          <Tag size={10} />
-                          {p.features || 'Standard Base'}
-                        </span>
-                      </td>
-
-                      {/* Botón Acción Rápida: Inspeccionar */}
-                      <td className="px-3.5 py-3 text-center whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => handleInspect(p.sku)}
-                          title={`Inspect options for ${p.sku}`}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${isDarkMode
-                            ? 'bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white border border-white/10 hover:border-white/20'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-200'
-                            }`}
+                          onClick={() => handleCopy(p.sku)}
+                          title="Copy SKU"
+                          className={`p-1 rounded-none transition-colors cursor-pointer ${
+                            isDarkMode
+                              ? 'hover:bg-white/10 text-zinc-400 hover:text-white'
+                              : 'hover:bg-slate-200 text-slate-500'
+                          }`}
                         >
-                          <Eye size={11} />
-                          <span>Options</span>
+                          {copiedSku === p.sku ? <Check size={11} /> : <Copy size={11} />}
                         </button>
-                      </td>
-                    </tr>
-                  );
-                })
+                      </div>
+                    </td>
+
+                    <td className="px-3 py-2 max-w-[260px]">
+                      <span className={`line-clamp-2 ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                        {p.description || '—'}
+                      </span>
+                    </td>
+
+                    <td className="px-3 py-2 text-right whitespace-nowrap font-mono font-bold">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-none border ${
+                          isDarkMode
+                            ? 'bg-white/[0.04] text-white border-white/15'
+                            : 'bg-slate-50 text-slate-900 border-slate-200'
+                        }`}
+                      >
+                        {p.price || '$0.00 USD'}
+                      </span>
+                    </td>
+
+                    <td className="px-3 py-2 text-center whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-none text-[10px] font-mono border ${
+                          isDarkMode
+                            ? 'bg-white/5 text-zinc-300 border-white/10'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        <Tag size={9} />
+                        <span>{p.features || 'Standard Base'}</span>
+                      </span>
+                    </td>
+
+                    <td className="px-3 py-2 text-center whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleInspect(p.sku)}
+                        title={`Inspect options for ${p.sku}`}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-none text-[10px] font-mono font-bold uppercase tracking-wider transition-all cursor-pointer border ${
+                          isDarkMode
+                            ? 'bg-white/5 hover:bg-white text-zinc-200 hover:text-zinc-950 border-white/15'
+                            : 'bg-slate-50 hover:bg-slate-900 text-slate-800 hover:text-white border-slate-300'
+                        }`}
+                      >
+                        <Eye size={10} />
+                        <span>Options</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
 
-        {/* ── FOOTER: SUGERENCIAS INTERACTIVAS Y TIPS ── */}
-        <div className={`p-3.5 sm:p-4 border-t flex flex-col gap-3  ${isDarkMode ? 'border-white/10 bg-white/[0.015]' : 'border-slate-100 bg-slate-50/50'
-          }`}>
-          {/* Tip amigable si existe */}
-          {tipText && (
-            <div className="flex items-start gap-2">
-              <Lightbulb size={14} className={isDarkMode ? 'text-zinc-400 shrink-0 mt-0.5' : 'text-slate-500 shrink-0 mt-0.5'} />
-              <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                {tipText}
-              </p>
-            </div>
-          )}
+        {/* Footer compacto monocromático */}
+        {(tipText || (suggestions && suggestions.length > 0)) && (
+          <div className={`pt-2.5 border-t space-y-2 ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'}`}>
+            {tipText && (
+              <div className="flex items-start gap-2">
+                <Info size={13} className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`} />
+                <p className={`text-[11.5px] leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                  {tipText}
+                </p>
+              </div>
+            )}
 
-          {/* Chips de comandos sugeridos accionables con esquinas rectas */}
-          {suggestions && suggestions.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap pt-1 ">
-              <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'
-                }`}>
-                <Sparkles size={11} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-                Quick Actions:
-              </span>
-              {suggestions.map((sug, sIdx) => (
-                <button
-                  key={sIdx}
-                  type="button"
-                  onClick={() => handleSuggestion(sug.command)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${isDarkMode
-                    ? 'bg-white/5 hover:bg-white/15 text-zinc-200 hover:text-white border border-white/10 hover:border-white/20 hover:scale-[1.02] active:scale-[0.98]'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200'
+            {suggestions && suggestions.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className={`text-[9.5px] font-bold uppercase tracking-wider mr-1 ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+                  Quick Actions:
+                </span>
+                {suggestions.map((sug, sIdx) => (
+                  <button
+                    key={sIdx}
+                    type="button"
+                    onClick={() => handleSuggestion(sug.command)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-none text-[10.5px] font-mono font-semibold transition-all cursor-pointer border ${
+                      isDarkMode
+                        ? 'bg-white/5 hover:bg-white text-zinc-200 hover:text-zinc-950 border-white/15'
+                        : 'bg-slate-50 hover:bg-slate-900 text-slate-800 hover:text-white border-slate-300'
                     }`}
-                >
-                  <span>{sug.label}</span>
-                  <ArrowRight size={11} className="text-zinc-400" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+                  >
+                    <span>{sug.label}</span>
+                    <ArrowRight size={10} className="opacity-70" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
