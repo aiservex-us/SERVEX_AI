@@ -1204,7 +1204,27 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         const codeModeTrace = mcpTraces.find((t) => t.tool === 'mcp::csv_edit_matrix.code_mode_execute_plan');
         const batchTrace = mcpTraces.find((t) => t.tool === 'mcp::csv_edit_matrix.batch_update_matrix');
 
-        if (codeModeTrace && Array.isArray(codeModeTrace.step_results) && codeModeTrace.step_results.length > 0) {
+        // Si el backend ejecutó un rollback (`undo`), corrección o mutación autoritativa con `full_csv_sync`, sincronizar tabla 1:1 desde el CSV del backend
+        if (data?.full_csv_sync && data?.updated_csv_edit_raw) {
+          const parsedUpdated = Papa.parse(String(data.updated_csv_edit_raw).trim(), {
+            header: true,
+            skipEmptyLines: true
+          });
+          if (parsedUpdated.data && parsedUpdated.data.length > 0) {
+            const colsToUse = headersRef.current.length > 0 ? headersRef.current : (parsedUpdated.meta?.fields || []);
+            const syncedRows = sanitizeParsedRows(parsedUpdated.data, colsToUse);
+            editRowsRef.current = syncedRows;
+            setEditRows(syncedRows);
+            markLiveEditActive();
+            lastSyncedCsvRef.current = String(data.updated_csv_edit_raw);
+            if (typeof window !== 'undefined') {
+              try {
+                sessionStorage.setItem('csv_edit_raw', String(data.updated_csv_edit_raw));
+                localStorage.setItem(`csv_edit_raw_${getActiveTenantKeySync()}`, String(data.updated_csv_edit_raw));
+              } catch (_) {}
+            }
+          }
+        } else if (codeModeTrace && Array.isArray(codeModeTrace.step_results) && codeModeTrace.step_results.length > 0) {
           codeModeTrace.step_results.forEach((stepRes) => {
             const stepSkus = stepRes.affected_skus || [];
             const stepCols = stepRes.target_columns || ['List Price'];
@@ -1253,7 +1273,12 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             ].includes(primaryFilter.tool)
         );
 
-        if (
+        if (data?.clear_active_filter) {
+          setMcpActiveSkuFilter(null);
+          setSelectedTypologyFilter('');
+          setSelectedFamilyFilter('');
+          lastFilteredSkusRef.current = [];
+        } else if (
           matchedSkus.length > 0 &&
           (isNewGlobalQuery ||
             isFilterToolResult ||
