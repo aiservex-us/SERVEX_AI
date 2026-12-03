@@ -18,13 +18,16 @@ import {
   Loader2
 } from 'lucide-react';
 
-export default function UploadClientXML({ step = 'all' }: { step?: string }) {
+export default function UploadClientXML({ step = 'all', isDarkMode = true }: { step?: string; isDarkMode?: boolean }) {
   const [companyName, setCompanyName] = useState(() => getActiveTenantKeySync());
   const [xmlFileName, setXmlFileName] = useState('');
   const [xmlContent, setXmlContent] = useState('');
   const [csvContent, setCsvContent] = useState('');
   const [csvNewContent, setCsvNewContent] = useState('');
+  const [csvNewFileName, setCsvNewFileName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState('');
 
   const [readingXml, setReadingXml] = useState(false);
   const [readingCsv, setReadingCsv] = useState(false);
@@ -236,10 +239,16 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
       setMessage({ text: 'Only CSV or Excel (.xlsx) files are allowed', type: 'error' });
       return;
     }
+    setMessage({ text: '', type: null });
+    setCsvNewFileName(file.name);
     setReadingNewCsv(true);
+    setUploadProgress(18);
+    setUploadStage('Reading file...');
     const reader = new FileReader();
     reader.onload = (e) => {
       startTransition(() => {
+        setUploadProgress(36);
+        setUploadStage(isExcel ? 'Converting Excel sheet...' : 'Parsing CSV matrix...');
         let content = '';
         if (isExcel && e.target?.result) {
           const workbook = XLSX.read(e.target.result, { type: 'array' });
@@ -249,12 +258,21 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
           content = e.target?.result as string;
         }
         setCsvNewContent(content);
-        setMessage({ text: 'New price matrix loaded successfully', type: 'success' });
         setReadingNewCsv(false);
         if (step === 'csv_new' || step === 'all') {
           saveSingleStep('csv_new', content);
+        } else {
+          setUploadProgress(100);
+          setUploadStage('');
+          setMessage({ text: 'New price matrix loaded successfully', type: 'success' });
         }
       });
+    };
+    reader.onerror = () => {
+      setReadingNewCsv(false);
+      setUploadProgress(0);
+      setUploadStage('');
+      setMessage({ text: 'Error reading selected file', type: 'error' });
     };
     if (isExcel) {
       reader.readAsArrayBuffer(file);
@@ -575,6 +593,8 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
           }).catch(() => {});
         } catch (_) {}
       } else if (type === 'csv_new') {
+        setUploadProgress(50);
+        setUploadStage('Normalizing price matrix...');
         const cleanRawContent = typeof rawContent === 'string' ? rawContent.replace(/^\uFEFF/, '') : rawContent;
         const baseCsvCached = typeof window !== 'undefined' ? (sessionStorage.getItem('csv_raw') || '') : '';
         const { normalizedCsv } = normalizeExternalManufacturerCsv(cleanRawContent, baseCsvCached);
@@ -582,6 +602,8 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
 
         let storageCsvNewUrl: string | null = null;
         if (effectiveNewCsv && effectiveNewCsv.length > 200 * 1024) {
+          setUploadProgress(64);
+          setUploadStage('Uploading file to storage...');
           try {
             storageCsvNewUrl = await uploadToCatalogsStorage(
               effectiveNewCsv,
@@ -602,6 +624,8 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
             window.dispatchEvent(new CustomEvent('catalogCsvNewUpdated', { detail: { csvNewRaw: effectiveNewCsv } }));
           }
         } catch (_) {}
+        setUploadProgress(78);
+        setUploadStage('Validating catalog coherence...');
         try {
           const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
           const authHeaders = await getAuthHeaders();
@@ -620,10 +644,14 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
               text: `Dataset does not match base catalog (${cacheData.common_count || 0} common models). Please upload the correct CSV file.`,
               type: 'error'
             });
+            setUploadProgress(0);
+            setUploadStage('');
             setLoading(false);
             return;
           }
         } catch (_) {}
+        setUploadProgress(90);
+        setUploadStage('Saving to database...');
       }
 
       const { error } = await upsertGeneralProcessRecord(payload, tenantKey);
@@ -632,6 +660,8 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
         console.warn('Supabase persistence warning:', error);
       }
 
+      setUploadProgress(100);
+      setUploadStage('Completed');
       setMessage({ text: 'Saved successfully', type: 'success' });
       checkExistingFiles();
       if (type === 'xml') {
@@ -643,6 +673,8 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
       }
     } catch (err) {
       console.error(err);
+      setUploadProgress(0);
+      setUploadStage('');
       setMessage({ text: 'Unexpected error', type: 'error' });
     } finally {
       setLoading(false);
@@ -656,79 +688,69 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
   const showNewCsvExistingNotice = existingNewCsv && !csvNewContent && !readingNewCsv;
 
 
+  const isProcessingNewCsv = readingNewCsv || (loading && (step === 'csv_new' || step === 'all'));
+  const isProcessingXml = readingXml || (loading && step === 'xml');
+
   return (
-    <div className="w-full max-w-sm mx-auto flex font-sans text-zinc-100 relative bg-transparent p-0">
+    <div className={`w-full max-w-sm mx-auto flex font-sans relative bg-transparent p-0 ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
       <div className="flex-1 flex flex-col gap-3">
-
-        {/* --- POPUP PROCESANDO DATOS BASE --- */}
-        {loading && (
-          <div className="fixed inset-0 z-[1001] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-300 p-4 sm:p-6">
-            <div className="bg-[#09090b]/90 border border-white/15 backdrop-blur-2xl shadow-2xl rounded-2xl p-4 sm:p-6 max-w-sm w-full text-center space-y-3 sm:space-y-4 text-zinc-100 transform animate-in zoom-in-95 duration-200">
-              <div className="flex justify-center">
-                <div className="relative">
-                  <div className="absolute inset-0 bg-white/10 rounded-full animate-ping"></div>
-                  <div className="relative bg-white/5 border border-white/10 p-2 sm:p-3 rounded-full shadow-sm">
-                    <DatabaseZap className="text-white animate-pulse" size={20} />
-                  </div>
-                </div>
-              </div>
-              
-              <div className="space-y-1">
-                <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-tight">System Base Storage</h3>
-                <p className="text-[10px] sm:text-[11px] text-zinc-400 font-medium">Module ({companyName})</p>
-              </div>
-
-              <div className="bg-amber-500/10 border border-amber-500/20 p-2 sm:p-3 rounded-xl flex items-start gap-2 sm:gap-3 text-left">
-                <AlertCircle className="text-amber-400 shrink-0 mt-0.5" size={14} />
-                <p className="text-[9px] sm:text-[10px] text-amber-300 leading-tight">
-                  <strong>IMPORTANT:</strong> Uploading base {companyName} files to Cloud Database. <strong>Do not close</strong> this window.
-                </p>
-              </div>
-
-              <div className="flex items-center justify-center gap-2 text-[10px] font-bold text-zinc-300">
-                <Loader2 size={12} className="animate-spin text-white" />
-                <span className="uppercase tracking-widest">Saving to Cloud Database...</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Drop Zones Grid (3 Columns now) */}
+        {/* Drop Zones Grid */}
         <div className={`grid grid-cols-1 ${step === 'all' ? 'md:grid-cols-2' : 'md:grid-cols-1'} gap-3`}>
           {/* Drop Zone 1: XML */}
           {(step === 'all' || step === 'xml') && (
           <div
             onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); }}
-            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragActive(true); }}
+            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); if (!isProcessingXml) setDragActive(true); }}
             onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragActive(false); }}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className={`border border-dashed rounded-xl p-4 flex flex-col items-center justify-center text-center transition-all cursor-pointer
-              ${dragActive ? 'border-white bg-white/10' : showXmlExistingNotice ? 'border-white/20 bg-white/5 hover:bg-white/10' : 'border-white/15 bg-white/[0.03] backdrop-blur-md hover:bg-white/[0.08]'}`}
+            onDrop={(e) => { if (!isProcessingXml) handleDrop(e); }}
+            onClick={() => { if (!isProcessingXml) fileInputRef.current?.click(); }}
+            className={`border border-dashed rounded-none p-4 flex flex-col items-center justify-center text-center transition-all ${
+              isProcessingXml ? 'cursor-wait opacity-95' : 'cursor-pointer'
+            } ${
+              isDarkMode
+                ? dragActive ? 'border-white bg-white/10' : showXmlExistingNotice ? 'border-white/20 bg-white/5 hover:bg-white/10' : 'border-white/15 bg-white/[0.03] backdrop-blur-md hover:bg-white/[0.08]'
+                : dragActive ? 'border-slate-900 bg-slate-100' : 'border-slate-300 bg-white hover:bg-slate-50'
+            }`}
           >
-            {readingXml ? (
-              <RefreshCw className="mx-auto mb-1.5 text-white animate-spin" size={20} />
+            {isProcessingXml ? (
+              <Loader2 className={`mx-auto mb-1.5 animate-spin ${isDarkMode ? 'text-white' : 'text-slate-900'}`} size={20} />
             ) : checkingExisting ? (
               <RefreshCw className="mx-auto mb-1.5 text-zinc-500 animate-spin" size={20} />
             ) : showXmlExistingNotice ? (
-              <DatabaseZap className="mx-auto mb-1.5 text-emerald-400" size={20} />
+              <DatabaseZap className={`mx-auto mb-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`} size={20} />
             ) : (
-              <UploadCloud className={`mx-auto mb-1.5 ${dragActive ? 'text-white' : 'text-zinc-400'}`} size={20} />
+              <UploadCloud className={`mx-auto mb-1.5 ${dragActive ? (isDarkMode ? 'text-white' : 'text-slate-900') : 'text-zinc-400'}`} size={20} />
             )}
-            <p className={`text-xs sm:text-sm font-bold mt-1.5 ${showXmlExistingNotice ? 'text-white' : 'text-zinc-200'}`}>
-              {readingXml
-                ? 'Reading...'
+            <p className={`text-xs sm:text-sm font-bold mt-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              {isProcessingXml
+                ? 'Processing XML...'
                 : checkingExisting
                   ? 'Checking...'
                   : showXmlExistingNotice
                     ? 'File already exists in DB'
                     : 'Upload XML'}
             </p>
-            <p className="text-[9px] sm:text-[10px] text-zinc-300 font-bold mt-1 font-mono leading-tight px-2 max-w-full truncate bg-white/10 border border-white/10 py-0.5 rounded-lg">{xmlFileName || "Catalog Creator Catalog"}</p>
-            {showXmlExistingNotice && (
-              <p className="text-[10px] text-zinc-300 mt-2 font-semibold bg-white/10 border border-white/10 inline-block px-2 py-0.5 rounded-full">Click or drop to replace</p>
+            <p className={`text-[9px] sm:text-[10px] font-bold mt-1 font-mono leading-tight px-2 max-w-full truncate border py-0.5 rounded-none ${
+              isDarkMode ? 'text-zinc-300 bg-white/10 border-white/10' : 'text-slate-700 bg-slate-100 border-slate-200'
+            }`}>{xmlFileName || "Catalog Creator Catalog"}</p>
+
+            {isProcessingXml && (
+              <div className="w-full mt-3 space-y-1.5">
+                <div className={`w-full h-1.5 overflow-hidden ${isDarkMode ? 'bg-white/10' : 'bg-slate-200'}`}>
+                  <div className={`h-full w-2/3 animate-pulse ${isDarkMode ? 'bg-white' : 'bg-slate-900'}`} />
+                </div>
+                <p className={`text-[10px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  Saving catalog to cloud...
+                </p>
+              </div>
             )}
-            <input ref={fileInputRef} type="file" accept=".xml" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) readXMLFile(file); }} />
+
+            {!isProcessingXml && showXmlExistingNotice && (
+              <p className={`text-[10px] mt-2 font-semibold border inline-block px-2 py-0.5 rounded-none ${
+                isDarkMode ? 'text-zinc-300 bg-white/10 border-white/10' : 'text-slate-700 bg-slate-100 border-slate-200'
+              }`}>Click or drop to replace</p>
+            )}
+            <input ref={fileInputRef} type="file" accept=".xml" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) readXMLFile(file); }} />
           </div>
           )}
 
@@ -736,46 +758,103 @@ export default function UploadClientXML({ step = 'all' }: { step?: string }) {
           {(step === 'all' || step === 'csv_new') && (
           <div
             onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); }}
-            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragActiveNewCSV(true); }}
+            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); if (!isProcessingNewCsv) setDragActiveNewCSV(true); }}
             onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragActiveNewCSV(false); }}
-            onDrop={handleDropNewCSV}
-            onClick={() => csvNewInputRef.current?.click()}
-            className={`border border-dashed rounded-xl p-4 flex flex-col items-center justify-center text-center transition-all cursor-pointer
-              ${dragActiveNewCSV ? 'border-white bg-white/10' : showNewCsvExistingNotice ? 'border-white/20 bg-white/5 hover:bg-white/10' : 'border-white/15 bg-white/[0.03] backdrop-blur-md hover:bg-white/[0.08]'}`}
+            onDrop={(e) => { if (!isProcessingNewCsv) handleDropNewCSV(e); }}
+            onClick={() => { if (!isProcessingNewCsv) csvNewInputRef.current?.click(); }}
+            className={`border border-dashed rounded-none p-4 flex flex-col items-center justify-center text-center transition-all ${
+              isProcessingNewCsv ? 'cursor-wait' : 'cursor-pointer'
+            } ${
+              isDarkMode
+                ? dragActiveNewCSV || isProcessingNewCsv
+                  ? 'border-white/40 bg-white/[0.06]'
+                  : showNewCsvExistingNotice
+                  ? 'border-white/20 bg-white/5 hover:bg-white/10'
+                  : 'border-white/15 bg-white/[0.03] backdrop-blur-md hover:bg-white/[0.08]'
+                : dragActiveNewCSV || isProcessingNewCsv
+                ? 'border-slate-900 bg-slate-100'
+                : 'border-slate-300 bg-white hover:bg-slate-50'
+            }`}
           >
-            {readingNewCsv ? (
-              <RefreshCw className="mx-auto mb-1.5 text-white animate-spin" size={20} />
+            {isProcessingNewCsv ? (
+              <Loader2 className={`mx-auto mb-1.5 animate-spin ${isDarkMode ? 'text-white' : 'text-slate-900'}`} size={20} />
             ) : checkingExisting ? (
               <RefreshCw className="mx-auto mb-1.5 text-zinc-500 animate-spin" size={20} />
             ) : showNewCsvExistingNotice ? (
-              <DatabaseZap className="mx-auto mb-1.5 text-emerald-400" size={20} />
+              <DatabaseZap className={`mx-auto mb-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`} size={20} />
             ) : (
-              <FileSpreadsheet className={`mx-auto mb-1.5 ${dragActiveNewCSV ? 'text-white' : 'text-zinc-400'}`} size={20} />
+              <FileSpreadsheet className={`mx-auto mb-1.5 ${dragActiveNewCSV ? (isDarkMode ? 'text-white' : 'text-slate-900') : 'text-zinc-400'}`} size={20} />
             )}
-            <p className={`text-xs sm:text-sm font-bold mt-1.5 ${showNewCsvExistingNotice ? 'text-white' : 'text-zinc-200'}`}>
-              {readingNewCsv
-                ? 'Reading...'
+
+            <p className={`text-xs sm:text-sm font-bold mt-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              {isProcessingNewCsv
+                ? 'Processing matrix...'
                 : checkingExisting
                   ? 'Checking...'
                   : showNewCsvExistingNotice
                     ? 'File already exists in DB'
                     : 'Upload New CSV'}
             </p>
-            <p className="text-[9px] sm:text-[10px] text-zinc-400 mt-1 font-medium leading-tight">New catalog to compare</p>
-            {showNewCsvExistingNotice && (
-              <p className="text-[10px] text-zinc-300 mt-2 font-semibold bg-white/10 border border-white/10 inline-block px-2 py-0.5 rounded-full">Click or drop to replace</p>
+
+            {isProcessingNewCsv ? (
+              <div className="w-full mt-3 space-y-1.5">
+                {csvNewFileName && (
+                  <p className={`text-[10px] font-mono truncate px-1 ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                    {csvNewFileName}
+                  </p>
+                )}
+                <div className={`w-full h-1.5 overflow-hidden ${isDarkMode ? 'bg-white/10' : 'bg-slate-200'}`}>
+                  <div
+                    className={`h-full transition-all duration-300 ease-out ${isDarkMode ? 'bg-white' : 'bg-slate-900'}`}
+                    style={{ width: `${Math.max(12, Math.min(100, uploadProgress))}%` }}
+                  />
+                </div>
+                <div className={`flex items-center justify-between text-[9.5px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  <span className="truncate">{uploadStage || 'Processing...'}</span>
+                  <span className="shrink-0 font-bold">{Math.max(12, Math.min(100, uploadProgress))}%</span>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className={`text-[9px] sm:text-[10px] mt-1 font-medium leading-tight ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  {csvNewFileName && message.type === 'success' ? csvNewFileName : 'New catalog to compare'}
+                </p>
+                {showNewCsvExistingNotice && (
+                  <p className={`text-[10px] mt-2 font-semibold border inline-block px-2 py-0.5 rounded-none ${
+                    isDarkMode ? 'text-zinc-300 bg-white/10 border-white/10' : 'text-slate-700 bg-slate-100 border-slate-200'
+                  }`}>Click or drop to replace</p>
+                )}
+              </>
             )}
-            <input ref={csvNewInputRef} type="file" accept=".csv,.xlsx,.xls" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) readNewCSVFile(file); }} />
+
+            <input
+              ref={csvNewInputRef}
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) readNewCSVFile(file);
+              }}
+            />
           </div>
           )}
 
         </div>
 
-        {message.type && (
-          <div className={`p-3 rounded-xl flex items-center gap-3 text-xs font-semibold border-l-4
-            ${message.type === 'success' ? 'bg-emerald-500/10 border-l-emerald-400 text-emerald-300' : 'bg-rose-500/10 border-l-rose-500 text-rose-300'}`}>
-            {message.type === 'success' ? <CheckCircle2 size={16} className="text-emerald-400" /> : <AlertCircle size={16} />}
-            {message.text}
+        {message.type && !isProcessingNewCsv && (
+          <div className={`p-3 rounded-none flex items-center gap-2.5 text-xs font-semibold border ${
+            message.type === 'success'
+              ? isDarkMode
+                ? 'bg-white/[0.06] border-white/25 text-white'
+                : 'bg-slate-100 border-slate-300 text-slate-900'
+              : isDarkMode
+              ? 'bg-white/[0.04] border-white/30 text-zinc-200'
+              : 'bg-slate-100 border-slate-400 text-slate-900'
+          }`}>
+            {message.type === 'success' ? <CheckCircle2 size={15} className="shrink-0" /> : <AlertCircle size={15} className="shrink-0" />}
+            <span>{message.text}</span>
           </div>
         )}
       </div>

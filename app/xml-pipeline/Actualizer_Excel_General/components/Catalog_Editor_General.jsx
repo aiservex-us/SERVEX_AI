@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   supabase,
@@ -419,6 +420,121 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   useEffect(() => {
     diffChangesCountRef.current = diffMetrics.totalChanges;
   }, [diffMetrics.totalChanges]);
+
+  // Estado y resumen determinista (0ms) del modal de pre-revisión antes de lanzar /executeProcess
+  const [showComparisonConfirm, setShowComparisonConfirm] = useState(false);
+
+  useEffect(() => {
+    if (!showComparisonConfirm) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowComparisonConfirm(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showComparisonConfirm]);
+
+  const preComparisonSummary = useMemo(() => {
+    if (!showComparisonConfirm) return null;
+
+    const listPriceSkus = new Set();
+    let listPriceCells = 0;
+    const optionMap = new Map(); // colName -> { count, skus }
+    const optionProductsSet = new Set();
+    let optionCellsCount = 0;
+    const metadataMap = new Map(); // colName -> count
+    const addedSkus = [];
+    const deletedSkusList = Array.from(deletedSkus);
+    const modifiedProductsSet = new Set();
+
+    editRows.forEach((row) => {
+      const sku = String(row['Model #'] || '').trim();
+      if (!sku || deletedSkus.has(sku)) return;
+      if (row._isNewRow || !baseRowMap.has(sku)) {
+        addedSkus.push(sku);
+        return;
+      }
+
+      headers.forEach((h) => {
+        if (h === 'Model #') return;
+        if (!isCellModified(row, h)) return;
+
+        modifiedProductsSet.add(sku);
+        if (isBasePriceColumn(h)) {
+          listPriceCells++;
+          listPriceSkus.add(sku);
+        } else if (!BASE_HEADERS.includes(h)) {
+          optionCellsCount++;
+          optionProductsSet.add(sku);
+          const prev = optionMap.get(h) || { col: h, count: 0, skus: [] };
+          prev.count += 1;
+          if (prev.skus.length < 5) prev.skus.push(sku);
+          optionMap.set(h, prev);
+        } else {
+          metadataMap.set(h, (metadataMap.get(h) || 0) + 1);
+        }
+      });
+    });
+
+    const optionBreakdown = Array.from(optionMap.values()).sort((a, b) => b.count - a.count);
+    const metadataBreakdown = Array.from(metadataMap.entries()).map(([col, count]) => ({ col, count }));
+    const totalChanges = listPriceCells + optionCellsCount + metadataBreakdown.reduce((a, m) => a + m.count, 0) + addedSkus.length + deletedSkusList.length;
+
+    // Construcción de mensaje plantilla claro y humano en español
+    const parts = [];
+    if (listPriceSkus.size > 0) {
+      parts.push(
+        `actualizaste el List Price en ${listPriceSkus.size} ${listPriceSkus.size === 1 ? 'producto' : 'productos'}`
+      );
+    }
+    if (optionBreakdown.length > 0) {
+      const topOpts = optionBreakdown
+        .slice(0, 4)
+        .map((o) => `${o.col} (${o.count} ${o.count === 1 ? 'producto' : 'productos'})`)
+        .join(', ');
+      const extraOpts = optionBreakdown.length > 4 ? ` y ${optionBreakdown.length - 4} opciones más` : '';
+      parts.push(
+        `modificaste precios de opción en ${optionProductsSet.size} ${optionProductsSet.size === 1 ? 'producto' : 'productos'} [${topOpts}${extraOpts}]`
+      );
+    }
+    if (metadataBreakdown.length > 0) {
+      const metaText = metadataBreakdown.map((m) => `${m.col} (${m.count})`).join(', ');
+      parts.push(`editaste atributos de catálogo (${metaText})`);
+    }
+    if (addedSkus.length > 0) {
+      parts.push(
+        `agregaste ${addedSkus.length} ${addedSkus.length === 1 ? 'producto nuevo' : 'productos nuevos'}`
+      );
+    }
+    if (deletedSkusList.length > 0) {
+      parts.push(
+        `eliminaste ${deletedSkusList.length} ${deletedSkusList.length === 1 ? 'elemento' : 'elementos'}`
+      );
+    }
+
+    let narrative = '';
+    if (parts.length === 0) {
+      narrative = `No se detectaron modificaciones pendientes respecto a la matriz base de ${catalogName || 'este catálogo'}. Si continúas, la comparación verificará que ambas matrices se encuentren sincronizadas.`;
+    } else if (parts.length === 1) {
+      narrative = `Antes de ejecutar la comparación real sobre ${catalogName || 'este catálogo'}, confirma tu revisión: ${parts[0]}.`;
+    } else {
+      const lastPart = parts.pop();
+      narrative = `Antes de ejecutar la comparación real sobre ${catalogName || 'este catálogo'}, confirma tu revisión: ${parts.join(', ')} y ${lastPart}.`;
+    }
+
+    return {
+      listPriceCount: listPriceSkus.size,
+      listPriceCells,
+      optionProductsCount: optionProductsSet.size,
+      optionCellsCount,
+      optionBreakdown,
+      metadataBreakdown,
+      addedSkus,
+      deletedSkusList,
+      modifiedProductsCount: modifiedProductsSet.size,
+      totalChanges,
+      narrative
+    };
+  }, [showComparisonConfirm, editRows, deletedSkus, baseRowMap, headers, isCellModified, catalogName]);
 
   // Serializar editRows activos a formato CSV (; delimiter) para csv_edit_raw
   const serializeRowsToCsv = useCallback(
@@ -2302,11 +2418,17 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                 <span>Nuevo Producto</span>
               </button>
 
-              {/* Botón directo de Ejecutar Proceso / Comparación en Vivo */}
+              {/* Botón directo de Ejecutar Proceso / Comparación en Vivo (abre modal de pre-revisión) */}
               <button
                 type="button"
                 disabled={isRunningAudit}
-                onClick={handleExecuteComparison}
+                onClick={() => {
+                  if (activeCell) {
+                    commitCellEdit(activeCell, cellDraft);
+                    setActiveCell(null);
+                  }
+                  setShowComparisonConfirm(true);
+                }}
                 className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold border flex items-center gap-1.5 transition-all cursor-pointer ${
                   isRunningAudit ? 'opacity-60 cursor-not-allowed' : ''
                 } ${
@@ -2314,7 +2436,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                     ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
                     : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200'
                 }`}
-                title="Ejecutar /executeProcess directamente con los datos actuales de esta matriz en vivo"
+                title="Pre-revisar resumen de cambios y ejecutar /executeProcess"
               >
                 {isRunningAudit ? (
                   <RefreshCw size={11} className="animate-spin" />
@@ -3373,6 +3495,241 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           </footer>
         </aside>
       </div>
+
+      {/* ── MODAL DE PRE-REVISIÓN Y CONFIRMACIÓN ANTES DE EJECUTAR COMPARACIÓN ── */}
+      {showComparisonConfirm &&
+        preComparisonSummary &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 select-text"
+            onClick={() => setShowComparisonConfirm(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-xl border rounded-none shadow-2xl overflow-hidden font-sans ${
+                isDarkMode
+                  ? 'bg-[#09090b] border-white/20 text-zinc-100'
+                  : 'bg-white border-slate-300 text-slate-900'
+              }`}
+            >
+              {/* Barra superior monocromática */}
+              <div
+                className={`px-5 py-3 border-b flex items-center justify-between gap-3 ${
+                  isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-widest border rounded-none shrink-0 ${
+                      isDarkMode
+                        ? 'bg-white text-zinc-950 border-white'
+                        : 'bg-slate-900 text-white border-slate-900'
+                    }`}
+                  >
+                    Pre-Revisión
+                  </span>
+                  <span className="text-xs font-bold font-mono truncate">
+                    {catalogName || 'Catálogo Activo'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowComparisonConfirm(false)}
+                  className={`p-1 border rounded-none transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-white/5 border-white/15 text-zinc-400 hover:text-white hover:bg-white/15'
+                      : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                  title="Cerrar (Esc)"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+
+              {/* Cuerpo con mensaje plantilla y desglose exacto */}
+              <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto custom-scrollbar">
+                <div className="space-y-1.5">
+                  <h3 className={`text-sm font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Confirmación previa a la comparación
+                  </h3>
+                  <p
+                    className={`text-xs leading-relaxed p-3.5 border rounded-none ${
+                      isDarkMode
+                        ? 'bg-white/[0.03] border-white/10 text-zinc-200'
+                        : 'bg-slate-50 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {preComparisonSummary.narrative}
+                  </p>
+                </div>
+
+                {/* Resumen numérico en 4 bloques */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div
+                    className={`p-2.5 border rounded-none ${
+                      isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className={`text-[9px] font-mono uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      List Price
+                    </div>
+                    <div className="text-base font-extrabold font-mono mt-0.5">
+                      {preComparisonSummary.listPriceCount}
+                    </div>
+                    <div className={`text-[9.5px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                      {preComparisonSummary.listPriceCount === 1 ? 'producto' : 'productos'}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`p-2.5 border rounded-none ${
+                      isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className={`text-[9px] font-mono uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      Option Prices
+                    </div>
+                    <div className="text-base font-extrabold font-mono mt-0.5">
+                      {preComparisonSummary.optionCellsCount}
+                    </div>
+                    <div className={`text-[9.5px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                      en {preComparisonSummary.optionProductsCount} {preComparisonSummary.optionProductsCount === 1 ? 'prod.' : 'prods.'}
+                    </div>
+                  </div>
+
+                  <div
+                    className={`p-2.5 border rounded-none ${
+                      isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className={`text-[9px] font-mono uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      Agregados
+                    </div>
+                    <div className="text-base font-extrabold font-mono mt-0.5">
+                      +{preComparisonSummary.addedSkus.length}
+                    </div>
+                    <div className={`text-[9.5px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                      nuevos
+                    </div>
+                  </div>
+
+                  <div
+                    className={`p-2.5 border rounded-none ${
+                      isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className={`text-[9px] font-mono uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      Eliminados
+                    </div>
+                    <div className="text-base font-extrabold font-mono mt-0.5">
+                      -{preComparisonSummary.deletedSkusList.length}
+                    </div>
+                    <div className={`text-[9.5px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                      bajas
+                    </div>
+                  </div>
+                </div>
+
+                {/* Desglose detallado por cada Option Price modificado */}
+                {preComparisonSummary.optionBreakdown.length > 0 && (
+                  <div
+                    className={`border rounded-none ${
+                      isDarkMode ? 'border-white/10 bg-black/40' : 'border-slate-200 bg-slate-50/70'
+                    }`}
+                  >
+                    <div
+                      className={`px-3 py-1.5 border-b text-[9.5px] font-mono font-bold uppercase tracking-wider ${
+                        isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      Detalle de Option Prices actualizados ({preComparisonSummary.optionBreakdown.length})
+                    </div>
+                    <div className="max-h-32 overflow-y-auto divide-y divide-white/[0.06] custom-scrollbar">
+                      {preComparisonSummary.optionBreakdown.map((opt) => (
+                        <div
+                          key={opt.col}
+                          className="px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono"
+                        >
+                          <span className="truncate font-semibold">{opt.col}</span>
+                          <span className={`shrink-0 ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                            {opt.count} {opt.count === 1 ? 'producto' : 'productos'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Muestra de SKUs agregados o eliminados si existen */}
+                {(preComparisonSummary.addedSkus.length > 0 || preComparisonSummary.deletedSkusList.length > 0) && (
+                  <div className="space-y-1.5 text-[10.5px] font-mono">
+                    {preComparisonSummary.addedSkus.length > 0 && (
+                      <div className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>
+                        <span className="opacity-65">Nuevos: </span>
+                        <span className="font-bold">
+                          {preComparisonSummary.addedSkus.slice(0, 8).join(', ')}
+                          {preComparisonSummary.addedSkus.length > 8
+                            ? ` (+${preComparisonSummary.addedSkus.length - 8} más)`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+                    {preComparisonSummary.deletedSkusList.length > 0 && (
+                      <div className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>
+                        <span className="opacity-65">Eliminados: </span>
+                        <span className="font-bold">
+                          {preComparisonSummary.deletedSkusList.slice(0, 8).join(', ')}
+                          {preComparisonSummary.deletedSkusList.length > 8
+                            ? ` (+${preComparisonSummary.deletedSkusList.length - 8} más)`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Pie de acciones */}
+              <div
+                className={`px-5 py-3 border-t flex items-center justify-end gap-2 ${
+                  isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowComparisonConfirm(false)}
+                  className={`px-3.5 py-1.5 rounded-none text-xs font-semibold border transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-white/5 hover:bg-white/10 text-zinc-300 border-white/15'
+                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                  }`}
+                >
+                  Seguir editando
+                </button>
+                <button
+                  type="button"
+                  disabled={isRunningAudit}
+                  onClick={() => {
+                    setShowComparisonConfirm(false);
+                    handleExecuteComparison();
+                  }}
+                  className={`px-4 py-1.5 rounded-none text-xs font-bold border flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                    isDarkMode
+                      ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                      : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
+                  }`}
+                >
+                  <Play size={11} />
+                  <span>Confirmar y Ejecutar Comparación</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
