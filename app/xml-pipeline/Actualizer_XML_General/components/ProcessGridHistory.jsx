@@ -77,7 +77,7 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       title={`${proc.fileName} — ${proc.shortStatus}`}
-      className="group relative h-[175px] sm:h-[190px] w-full min-w-0 flex flex-col justify-between p-4 sm:p-5 bg-[#09090b] shadow-[0_14px_34px_rgba(0,0,0,0.2)] transition-all duration-500 overflow-hidden cursor-pointer text-left rounded-none"
+      className="group relative h-[220px] sm:h-[245px] lg:h-[260px] w-full min-w-0 flex flex-col justify-between p-5 sm:p-6 bg-[#09090b] shadow-[0_16px_38px_rgba(0,0,0,0.22)] transition-all duration-500 overflow-hidden cursor-pointer text-left rounded-none"
     >
       {/* Ángulos esquineros arquitectónicos (idénticos al Home) */}
       <span
@@ -181,7 +181,7 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
 
       {/* Placard Inferior: Nombre del Catálogo */}
       <div className="relative z-20 min-w-0 w-full">
-        <h3 className="text-sm sm:text-[15px] font-light font-mono text-white tracking-tight leading-snug truncate">
+        <h3 className="text-[15px] sm:text-base font-light font-mono text-white tracking-tight leading-snug truncate">
           {proc.fileName}
         </h3>
       </div>
@@ -844,9 +844,9 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       </div>
 
       {/* ── CUERPO PRINCIPAL: GALERÍA DE PROCESOS Y DETALLE ── */}
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar select-text flex flex-col">
+      <main className="flex-1 overflow-y-auto py-5 sm:py-7 px-3 sm:px-0 custom-scrollbar select-text flex flex-col">
         <div
-          className={`w-full max-w-[1080px] mx-auto min-w-0 ${
+          className={`w-[90%] mx-auto min-w-0 ${
             activeTab !== 'timeline' && filteredProcesses.length === 0
               ? 'flex-1 flex items-center justify-center'
               : 'space-y-4'
@@ -1007,8 +1007,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               </div>
             </div>
           ) : (
-            /* ── GRILLA COMPACTA DE CATÁLOGOS CON ESTILO Y ANIMACIÓN TOPOGRAPHY DEL HOME ── */
-            <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            /* ── GRILLA DE CATÁLOGOS AL 90% DEL ANCHO CON ESTILO Y ANIMACIÓN TOPOGRAPHY DEL HOME ── */
+            <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
               {filteredProcesses.map((proc, index) => (
                 <CatalogTopographyCard
                   key={proc.id}
