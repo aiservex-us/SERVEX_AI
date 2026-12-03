@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   supabase,
@@ -34,7 +35,8 @@ import {
   Zap,
   Paperclip,
   Mic,
-  HelpCircle
+  HelpCircle,
+  Loader2
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -45,6 +47,9 @@ import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixP
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 const ROW_HEIGHT = 38;
 const OVERSCAN = 12;
+const LARGE_XML_THRESHOLD_BYTES = 250 * 1024; // 250 KB (~4,000+ líneas)
+const XML_LINE_HEIGHT = 20;
+const XML_OVERSCAN = 20;
 
 // Sanitizador de texto: Elimina cualquier emoji del chat (política estricta Servex)
 const stripEmojis = (str) => {
@@ -85,8 +90,16 @@ export default function XMLActualizerViewer({
   const [mcpActiveSkuFilter, setMcpActiveSkuFilter] = useState(null);
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'configurable' | 'base'
 
-  // Copia de XML
+  // Copia de XML y visor modal bajo demanda para XML grandes (cero bloqueo de UI)
   const [copiedXml, setCopiedXml] = useState(false);
+  const [showXmlCodeModal, setShowXmlCodeModal] = useState(false);
+  const [isPreparingXmlModal, setIsPreparingXmlModal] = useState(false);
+  const [preparedXmlLines, setPreparedXmlLines] = useState([]);
+  const [xmlScrollTop, setXmlScrollTop] = useState(0);
+  const [xmlViewportHeight, setXmlViewportHeight] = useState(540);
+  const xmlCodeScrollRef = useRef(null);
+  const xmlScrollRafRef = useRef(null);
+  const xmlPrepTimerRef = useRef(null);
 
   // Redimensionamiento del panel de Alysa (idéntico al Editor hasta 50vw)
   const splitContainerRef = useRef(null);
@@ -836,20 +849,137 @@ export default function XMLActualizerViewer({
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages]);
 
-  // Líneas del XML crudo para el visor de código
-  const xmlLines = useMemo(() => {
-    if (!xmlContent) return [];
-    const lines = xmlContent.split('\n');
-    if (!xmlSearchTerm.trim()) {
-      return lines.map((l, i) => ({ num: i + 1, text: l, matched: false }));
+  const isLargeXml = (xmlContent?.length || 0) >= LARGE_XML_THRESHOLD_BYTES;
+
+  // Limpiar líneas preparadas si cambia el contenido XML
+  useEffect(() => {
+    setPreparedXmlLines([]);
+    setShowXmlCodeModal(false);
+    setIsPreparingXmlModal(false);
+    setXmlScrollTop(0);
+  }, [xmlContent]);
+
+  useEffect(() => {
+    return () => {
+      if (xmlPrepTimerRef.current) clearTimeout(xmlPrepTimerRef.current);
+      if (xmlScrollRafRef.current) cancelAnimationFrame(xmlScrollRafRef.current);
+    };
+  }, []);
+
+  // Cerrar popup de visualización XML con tecla Escape
+  useEffect(() => {
+    if (!showXmlCodeModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowXmlCodeModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showXmlCodeModal]);
+
+  // Abrir popup de visualización XML con estado de carga previo para no congelar la interfaz
+  const handleOpenXmlCodeModal = useCallback(() => {
+    setShowXmlCodeModal(true);
+    setXmlScrollTop(0);
+    if (preparedXmlLines.length > 0) {
+      setIsPreparingXmlModal(false);
+      return;
     }
-    const q = xmlSearchTerm.toLowerCase();
-    return lines.map((l, i) => ({
-      num: i + 1,
-      text: l,
-      matched: l.toLowerCase().includes(q)
-    }));
-  }, [xmlContent, xmlSearchTerm]);
+    setIsPreparingXmlModal(true);
+    if (xmlPrepTimerRef.current) clearTimeout(xmlPrepTimerRef.current);
+    requestAnimationFrame(() => {
+      xmlPrepTimerRef.current = setTimeout(() => {
+        const rawLines = xmlContent ? xmlContent.split('\n') : [];
+        setPreparedXmlLines(rawLines);
+        setIsPreparingXmlModal(false);
+      }, 45);
+    });
+  }, [xmlContent, preparedXmlLines.length]);
+
+  // Medir alto del contenedor virtualizado de código XML
+  useEffect(() => {
+    const el = xmlCodeScrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientHeight > 0) setXmlViewportHeight(el.clientHeight);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [showXmlCodeModal, isPreparingXmlModal, viewMode, isLargeXml]);
+
+  const handleXmlCodeScroll = useCallback((e) => {
+    const nextTop = e.currentTarget.scrollTop;
+    if (xmlScrollRafRef.current) cancelAnimationFrame(xmlScrollRafRef.current);
+    xmlScrollRafRef.current = requestAnimationFrame(() => {
+      setXmlScrollTop(nextTop);
+    });
+  }, []);
+
+  // Líneas del XML crudo (solo se calculan si es pequeño inline o cuando el usuario abre el popup)
+  const activeRawXmlLines = useMemo(() => {
+    if (!xmlContent) return [];
+    if (showXmlCodeModal) {
+      return isPreparingXmlModal ? [] : preparedXmlLines;
+    }
+    if (viewMode !== 'xml' || isLargeXml) return [];
+    return xmlContent.split('\n');
+  }, [xmlContent, viewMode, isLargeXml, showXmlCodeModal, isPreparingXmlModal, preparedXmlLines]);
+
+  const filteredXmlLines = useMemo(() => {
+    if (activeRawXmlLines.length === 0) return [];
+    const q = xmlSearchTerm.trim().toLowerCase();
+    if (!q) return null; // null = renderizar directamente desde activeRawXmlLines sin copiar el array
+    const matches = [];
+    for (let i = 0; i < activeRawXmlLines.length; i++) {
+      const lineText = activeRawXmlLines[i];
+      if (lineText.toLowerCase().includes(q)) {
+        matches.push({ num: i + 1, text: lineText, matched: true });
+      }
+    }
+    return matches;
+  }, [activeRawXmlLines, xmlSearchTerm]);
+
+  const totalXmlDisplayLines = filteredXmlLines ? filteredXmlLines.length : activeRawXmlLines.length;
+
+  const xmlVirtualWindow = useMemo(() => {
+    const total = totalXmlDisplayLines;
+    if (total === 0) {
+      return { startIdx: 0, endIdx: 0, topSpacer: 0, bottomSpacer: 0, items: [] };
+    }
+    const visibleCount = Math.ceil((xmlViewportHeight || 540) / XML_LINE_HEIGHT);
+    const startIdx = Math.max(0, Math.floor(xmlScrollTop / XML_LINE_HEIGHT) - XML_OVERSCAN);
+    const endIdx = Math.min(total, startIdx + visibleCount + XML_OVERSCAN * 2);
+    const items = [];
+    if (filteredXmlLines) {
+      for (let i = startIdx; i < endIdx; i++) {
+        items.push(filteredXmlLines[i]);
+      }
+    } else {
+      for (let i = startIdx; i < endIdx; i++) {
+        items.push({ num: i + 1, text: activeRawXmlLines[i], matched: false });
+      }
+    }
+    return {
+      startIdx,
+      endIdx,
+      topSpacer: startIdx * XML_LINE_HEIGHT,
+      bottomSpacer: Math.max(0, (total - endIdx) * XML_LINE_HEIGHT),
+      items
+    };
+  }, [totalXmlDisplayLines, filteredXmlLines, activeRawXmlLines, xmlScrollTop, xmlViewportHeight]);
+
+  const formattedXmlSize = useMemo(() => {
+    const bytes = xmlContent?.length || 0;
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }, [xmlContent]);
 
   if (loading) {
     return (
@@ -1213,8 +1343,121 @@ export default function XMLActualizerViewer({
                 </table>
               )}
             </div>
+          ) : isLargeXml ? (
+            /* PANEL LIGERO PARA XML GRANDES (EVITA BLOQUEAR EL NAVEGADOR AL RENDERIZAR) */
+            <div className="flex-1 min-h-0 w-full flex items-center justify-center p-6 overflow-auto">
+              <div
+                className={`w-full max-w-[460px] rounded-none border overflow-hidden font-sans ${
+                  isDarkMode
+                    ? 'bg-[#09090b] border-white/15 text-zinc-100 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.8)]'
+                    : 'bg-white border-zinc-300 text-zinc-900 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.12)]'
+                }`}
+              >
+                <div
+                  className={`px-5 py-2 border-b flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.14em] ${
+                    isDarkMode
+                      ? 'bg-white/[0.03] border-white/10 text-zinc-400'
+                      : 'bg-zinc-50 border-zinc-200 text-zinc-500'
+                  }`}
+                >
+                  <span>SERVEX COPILOT · CERTIFIED XML</span>
+                  <span
+                    className={`px-1.5 py-0.5 text-[9px] font-bold border ${
+                      isDarkMode
+                        ? 'bg-white text-zinc-950 border-white'
+                        : 'bg-zinc-950 text-white border-zinc-950'
+                    }`}
+                  >
+                    {formattedXmlSize}
+                  </span>
+                </div>
+
+                <div className="px-5 py-5 space-y-4">
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`w-9 h-9 rounded-none border flex items-center justify-center shrink-0 ${
+                        isDarkMode
+                          ? 'bg-white/[0.04] border-white/15 text-white'
+                          : 'bg-zinc-100 border-zinc-300 text-zinc-900'
+                      }`}
+                    >
+                      <FileCode2 size={17} />
+                    </div>
+                    <div className="min-w-0">
+                      <h3
+                        className={`text-[13.5px] font-semibold tracking-tight truncate ${
+                          isDarkMode ? 'text-white' : 'text-zinc-950'
+                        }`}
+                      >
+                        {catalogName}.xml
+                      </h3>
+                      <p
+                        className={`text-[11px] mt-0.5 leading-relaxed ${
+                          isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                        }`}
+                      >
+                        Archivo XML certificado de gran volumen ({rows.length.toLocaleString()} SKUs · {formattedXmlSize}). Para mantener la interfaz fluida sin bloqueos, el código se carga únicamente bajo demanda.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`grid grid-cols-2 border text-[10.5px] font-mono ${
+                      isDarkMode
+                        ? 'border-white/10 divide-x divide-white/10 bg-white/[0.02]'
+                        : 'border-zinc-200 divide-x divide-zinc-200 bg-zinc-50'
+                    }`}
+                  >
+                    <div className="px-3 py-2">
+                      <span className={`block text-[9px] uppercase tracking-wider ${isDarkMode ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                        Tamaño XML
+                      </span>
+                      <span className={`font-semibold ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}>
+                        {formattedXmlSize}
+                      </span>
+                    </div>
+                    <div className="px-3 py-2">
+                      <span className={`block text-[9px] uppercase tracking-wider ${isDarkMode ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                        Productos CET
+                      </span>
+                      <span className={`font-semibold ${isDarkMode ? 'text-zinc-100' : 'text-zinc-900'}`}>
+                        {rows.length.toLocaleString()} SKUs
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleDownloadXml}
+                      className={`flex-1 px-4 py-2.5 text-[11.5px] font-semibold rounded-none border flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        isDarkMode
+                          ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                          : 'bg-zinc-950 text-white hover:bg-zinc-800 border-zinc-950'
+                      }`}
+                    >
+                      <Download size={13} />
+                      <span>Descargar XML</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleOpenXmlCodeModal}
+                      className={`flex-1 px-4 py-2.5 text-[11.5px] font-semibold rounded-none border flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        isDarkMode
+                          ? 'bg-white/[0.04] hover:bg-white/[0.10] text-zinc-100 border-white/20'
+                          : 'bg-white hover:bg-zinc-100 text-zinc-900 border-zinc-300'
+                      }`}
+                    >
+                      <Eye size={13} />
+                      <span>Visualizar XML</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           ) : (
-            /* VISTA DE CÓDIGO XML CRUDO */
+            /* VISTA DE CÓDIGO XML CRUDO VIRTUALIZADA (ARCHIVOS LIGEROS) */
             <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
               <div className={`px-3 py-1.5 border-b flex items-center justify-between text-[10.5px] ${
                 isDarkMode ? 'bg-zinc-950/70 border-white/10 text-zinc-400' : 'bg-white/90 border-slate-200 text-slate-600'
@@ -1226,8 +1469,12 @@ export default function XMLActualizerViewer({
                       type="text"
                       placeholder="Buscar en XML..."
                       value={xmlSearchTerm}
-                      onChange={(e) => setXmlSearchTerm(e.target.value)}
-                      className={`rounded-md pl-7 pr-2.5 py-0.5 text-[10px] w-[180px] border transition-colors focus:outline-none ${
+                      onChange={(e) => {
+                        setXmlSearchTerm(e.target.value);
+                        setXmlScrollTop(0);
+                        if (xmlCodeScrollRef.current) xmlCodeScrollRef.current.scrollTop = 0;
+                      }}
+                      className={`rounded-none pl-7 pr-2.5 py-0.5 text-[10px] w-[180px] border transition-colors focus:outline-none ${
                         isDarkMode
                           ? 'bg-zinc-900 border-white/15 text-white placeholder:text-zinc-500 focus:border-white/30'
                           : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-slate-400'
@@ -1235,16 +1482,18 @@ export default function XMLActualizerViewer({
                     />
                   </div>
                   <span className="font-mono text-[9.5px]">
-                    {xmlLines.length} líneas · {(xmlContent.length / 1024).toFixed(1)} KB
+                    {totalXmlDisplayLines.toLocaleString()} líneas · {formattedXmlSize}
                   </span>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleCopyXml}
-                  className={`px-2.5 py-1 rounded text-[10px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-none text-[10px] font-semibold border flex items-center gap-1 transition-all cursor-pointer ${
                     copiedXml
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      ? isDarkMode
+                        ? 'bg-white text-zinc-950 border-white'
+                        : 'bg-zinc-950 text-white border-zinc-950'
                       : isDarkMode
                         ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
                         : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
@@ -1255,17 +1504,25 @@ export default function XMLActualizerViewer({
                 </button>
               </div>
 
-              <div className={`flex-1 overflow-auto font-mono text-[11px] leading-5 p-3 custom-scrollbar ${
-                isDarkMode ? 'bg-[#060608] text-zinc-300' : 'bg-slate-900 text-slate-200'
-              }`}>
-                {xmlLines.map((line) => (
+              <div
+                ref={xmlCodeScrollRef}
+                onScroll={handleXmlCodeScroll}
+                className={`flex-1 overflow-auto font-mono text-[11px] leading-[20px] p-3 custom-scrollbar ${
+                  isDarkMode ? 'bg-[#060608] text-zinc-300' : 'bg-zinc-950 text-zinc-200'
+                }`}
+              >
+                {xmlVirtualWindow.topSpacer > 0 && (
+                  <div style={{ height: `${xmlVirtualWindow.topSpacer}px` }} aria-hidden="true" />
+                )}
+                {xmlVirtualWindow.items.map((line) => (
                   <div
                     key={line.num}
-                    className={`flex items-start ${
-                      line.matched ? (isDarkMode ? 'bg-amber-500/20' : 'bg-amber-500/30') : ''
+                    style={{ height: `${XML_LINE_HEIGHT}px` }}
+                    className={`flex items-center ${
+                      line.matched ? 'bg-white/15 text-white' : ''
                     }`}
                   >
-                    <span className="w-12 text-right pr-4 text-zinc-600 select-none shrink-0 font-mono text-[10px]">
+                    <span className="w-14 text-right pr-4 text-zinc-500 select-none shrink-0 font-mono text-[10px]">
                       {line.num}
                     </span>
                     <pre className="whitespace-pre overflow-x-visible font-mono">
@@ -1273,6 +1530,9 @@ export default function XMLActualizerViewer({
                     </pre>
                   </div>
                 ))}
+                {xmlVirtualWindow.bottomSpacer > 0 && (
+                  <div style={{ height: `${xmlVirtualWindow.bottomSpacer}px` }} aria-hidden="true" />
+                )}
               </div>
             </div>
           )}
@@ -1728,6 +1988,177 @@ export default function XMLActualizerViewer({
           </div>
         </aside>
       </div>
+
+      {/* POPUP MODAL VIRTUALIZADO PARA VISUALIZAR XML GRANDE BAJO DEMANDA */}
+      {showXmlCodeModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 sm:p-6">
+            <div
+              className={`absolute inset-0 ${
+                isDarkMode ? 'bg-black/80 backdrop-blur-sm' : 'bg-zinc-950/40 backdrop-blur-sm'
+              }`}
+              onClick={() => setShowXmlCodeModal(false)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className={`relative z-10 w-full max-w-[1100px] h-[85vh] rounded-none border flex flex-col overflow-hidden font-sans ${
+                isDarkMode
+                  ? 'bg-[#09090b] border-white/15 text-zinc-100 shadow-[0_24px_70px_-15px_rgba(0,0,0,0.9)]'
+                  : 'bg-white border-zinc-300 text-zinc-900 shadow-[0_24px_70px_-15px_rgba(0,0,0,0.2)]'
+              }`}
+            >
+              {/* Barra superior del modal XML */}
+              <div
+                className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
+                  isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-zinc-50 border-zinc-200'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileCode2 size={15} className={isDarkMode ? 'text-white shrink-0' : 'text-zinc-900 shrink-0'} />
+                  <span className={`text-[12px] font-semibold truncate ${isDarkMode ? 'text-white' : 'text-zinc-950'}`}>
+                    {catalogName}.xml
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 text-[9.5px] font-mono border ${
+                      isDarkMode
+                        ? 'border-white/15 text-zinc-300 bg-white/[0.04]'
+                        : 'border-zinc-300 text-zinc-600 bg-white'
+                    }`}
+                  >
+                    {isPreparingXmlModal
+                      ? formattedXmlSize
+                      : `${totalXmlDisplayLines.toLocaleString()} líneas · ${formattedXmlSize}`}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!isPreparingXmlModal && (
+                    <div className="relative flex items-center">
+                      <Search size={11} className="absolute left-2.5 text-zinc-400 pointer-events-none" />
+                      <input
+                        type="text"
+                        placeholder="Buscar etiqueta o SKU..."
+                        value={xmlSearchTerm}
+                        onChange={(e) => {
+                          setXmlSearchTerm(e.target.value);
+                          setXmlScrollTop(0);
+                          if (xmlCodeScrollRef.current) xmlCodeScrollRef.current.scrollTop = 0;
+                        }}
+                        className={`rounded-none pl-7 pr-2.5 py-1 text-[10.5px] w-[190px] border transition-colors focus:outline-none ${
+                          isDarkMode
+                            ? 'bg-zinc-900 border-white/15 text-white placeholder:text-zinc-500 focus:border-white/35'
+                            : 'bg-white border-zinc-300 text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-500'
+                        }`}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleCopyXml}
+                    disabled={isPreparingXmlModal}
+                    className={`px-2.5 py-1 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 ${
+                      copiedXml
+                        ? isDarkMode
+                          ? 'bg-white text-zinc-950 border-white'
+                          : 'bg-zinc-950 text-white border-zinc-950'
+                        : isDarkMode
+                          ? 'bg-white/[0.04] hover:bg-white/[0.12] text-zinc-200 border-white/15'
+                          : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
+                    }`}
+                  >
+                    {copiedXml ? <Check size={11} /> : <Copy size={11} />}
+                    <span>{copiedXml ? 'Copiado' : 'Copiar'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadXml}
+                    className={`px-2.5 py-1 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                        : 'bg-zinc-950 text-white hover:bg-zinc-800 border-zinc-950'
+                    }`}
+                  >
+                    <Download size={11} />
+                    <span>Descargar XML</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowXmlCodeModal(false)}
+                    className={`p-1 rounded-none border border-transparent transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'text-zinc-400 hover:text-white hover:border-white/15 hover:bg-white/[0.05]'
+                        : 'text-zinc-500 hover:text-zinc-950 hover:border-zinc-300 hover:bg-zinc-100'
+                    }`}
+                    title="Cerrar visor XML"
+                    aria-label="Cerrar visor XML"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Contenido del modal: Spinner de carga -> Código XML virtualizado a 60fps */}
+              {isPreparingXmlModal ? (
+                <div
+                  className={`flex-1 flex flex-col items-center justify-center p-8 text-center ${
+                    isDarkMode ? 'bg-[#060608] text-zinc-300' : 'bg-zinc-950 text-zinc-200'
+                  }`}
+                >
+                  <Loader2 size={26} className="animate-spin text-white mb-3" />
+                  <p className="text-[12.5px] font-semibold text-white tracking-tight">
+                    Cargando código XML certificado...
+                  </p>
+                  <p className="text-[11px] text-zinc-400 mt-1 font-mono">
+                    Indexando {formattedXmlSize} en modo virtualizado
+                  </p>
+                </div>
+              ) : (
+                <div
+                  ref={xmlCodeScrollRef}
+                  onScroll={handleXmlCodeScroll}
+                  className="flex-1 overflow-auto font-mono text-[11px] leading-[20px] p-3 custom-scrollbar bg-[#060608] text-zinc-300"
+                >
+                  {totalXmlDisplayLines === 0 ? (
+                    <div className="h-full flex items-center justify-center text-zinc-500 text-xs">
+                      No se encontraron líneas que coincidan con &ldquo;{xmlSearchTerm}&rdquo;.
+                    </div>
+                  ) : (
+                    <>
+                      {xmlVirtualWindow.topSpacer > 0 && (
+                        <div style={{ height: `${xmlVirtualWindow.topSpacer}px` }} aria-hidden="true" />
+                      )}
+                      {xmlVirtualWindow.items.map((line) => (
+                        <div
+                          key={line.num}
+                          style={{ height: `${XML_LINE_HEIGHT}px` }}
+                          className={`flex items-center ${
+                            line.matched ? 'bg-white/15 text-white' : ''
+                          }`}
+                        >
+                          <span className="w-16 text-right pr-4 text-zinc-500 select-none shrink-0 font-mono text-[10px]">
+                            {line.num}
+                          </span>
+                          <pre className="whitespace-pre overflow-x-visible font-mono">
+                            {line.text}
+                          </pre>
+                        </div>
+                      ))}
+                      {xmlVirtualWindow.bottomSpacer > 0 && (
+                        <div style={{ height: `${xmlVirtualWindow.bottomSpacer}px` }} aria-hidden="true" />
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
