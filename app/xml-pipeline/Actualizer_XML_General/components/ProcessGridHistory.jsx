@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
+  ArrowUpRight,
   LayoutGrid,
   Database,
   History,
@@ -18,8 +20,7 @@ import {
   Download,
   RotateCcw,
   Trash2,
-  ChevronDown,
-  ChevronUp,
+  X,
   FileSpreadsheet,
   MessageSquare,
   ShieldCheck,
@@ -44,7 +45,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
   const [loading, setLoading] = useState(true);
   const [historyRecords, setHistoryRecords] = useState([]);
   const [liveSessionRecord, setLiveSessionRecord] = useState(null);
-  const [expandedProcessId, setExpandedProcessId] = useState(null);
+  const [selectedProcessId, setSelectedProcessId] = useState(null);
   const [detailTabByProcess, setDetailTabByProcess] = useState({}); // { [id]: 'schema' | 'audit' | 'chat' | 'events' }
   const [restoringId, setRestoringId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -119,15 +120,23 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       }
 
       setHistoryRecords(historyList);
-      if (historyList.length > 0 && expandedProcessId === null) {
-        setExpandedProcessId(historyList[0].id);
-      }
     } catch (err) {
       console.warn('Error loading ProcessGridHistory:', err);
     } finally {
       setLoading(false);
     }
-  }, [expandedProcessId]);
+  }, []);
+
+  useEffect(() => {
+    if (selectedProcessId === null) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedProcessId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedProcessId]);
 
   useEffect(() => {
     fetchGridData();
@@ -186,6 +195,13 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         : rec.current_phase || 1;
 
       const isCompleted = phase === 4 || rec.process_status === 'completed';
+      const shortStatus = isCompleted
+        ? 'Terminado'
+        : phase === 3
+        ? 'Auditado'
+        : phase === 2
+        ? 'En Edición'
+        : 'Ingresado';
       const phaseLabel =
         rec.phase_label ||
         (phase === 4
@@ -221,6 +237,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         createdAt: rec.created_at,
         updatedAt: rec.updated_at || rec.created_at,
         phase,
+        shortStatus,
         phaseLabel,
         isCompleted,
         isCurrentActive,
@@ -269,6 +286,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       if (activeTab === 'in_progress' && proc.isCompleted) return false;
       if (!q) return true;
       const matchName = proc.fileName.toLowerCase().includes(q);
+      const matchStatus = proc.shortStatus.toLowerCase().includes(q);
       const matchPhase = proc.phaseLabel.toLowerCase().includes(q);
       const matchCode = String(proc.catalogCode || '').toLowerCase().includes(q);
       const matchAudit = String(proc.auditMarkdown || '').toLowerCase().includes(q);
@@ -277,9 +295,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           String(ev.title || '').toLowerCase().includes(q) ||
           String(ev.description || '').toLowerCase().includes(q)
       );
-      return matchName || matchPhase || matchCode || matchAudit || matchEvents;
+      return matchName || matchStatus || matchPhase || matchCode || matchAudit || matchEvents;
     });
   }, [normalizedProcesses, activeTab, searchTerm]);
+
+  const selectedProcess = useMemo(
+    () => normalizedProcesses.find((p) => p.id === selectedProcessId) || null,
+    [normalizedProcesses, selectedProcessId]
+  );
 
   const completedCount = useMemo(
     () => normalizedProcesses.filter((p) => p.isCompleted).length,
@@ -362,7 +385,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         );
       }
 
-      // 5. Navegar directo a la herramienta solicitada
+      // 5. Cerrar modal y navegar directo a la herramienta solicitada
+      setSelectedProcessId(null);
       if (targetView === 'editor') {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('openCatalogEditor'));
@@ -448,6 +472,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         setActiveProcessHistoryIdSync(null);
       }
       setHistoryRecords((prev) => prev.filter((r) => r.id !== procId));
+      setSelectedProcessId((prev) => (prev === procId ? null : prev));
     } catch (err) {
       console.warn('Error eliminando registro histórico:', err);
     } finally {
@@ -990,27 +1015,105 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               </div>
             </div>
           ) : (
-            /* ── LISTA DE TARJETAS DE PROCESOS (GALERÍA MULTI-FILA ESTILO RECTO) ── */
-            <div className="w-full min-w-0 space-y-4">
-              {filteredProcesses.map((proc) => {
-                const isExpanded = expandedProcessId === proc.id;
-                const activeDetailTab = detailTabByProcess[proc.id] || 'schema';
+            /* ── GRILLA COMPACTA DE CATÁLOGOS (SOLO NOMBRE Y ESTADO; CLICK PARA ABRIR EXPEDIENTE) ── */
+            <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              {filteredProcesses.map((proc) => (
+                <button
+                  key={proc.id}
+                  type="button"
+                  onClick={() => setSelectedProcessId(proc.id)}
+                  title={`${proc.fileName} — ${proc.shortStatus}`}
+                  className={`group w-full min-w-0 text-left p-4 border rounded-none transition-all cursor-pointer flex flex-col justify-between gap-4 backdrop-blur-md ${
+                    isDarkMode
+                      ? proc.isCurrentActive
+                        ? 'bg-[#09090b]/90 border-white/30 hover:border-white/60 hover:bg-white/[0.04] shadow-[0_8px_24px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
+                        : 'bg-[#09090b]/70 border-white/10 hover:border-white/35 hover:bg-white/[0.03] shadow-[0_4px_18px_0_rgba(0,0,0,0.4),inset_0_1px_0_0_rgba(255,255,255,0.08)]'
+                      : proc.isCurrentActive
+                      ? 'bg-white border-slate-400 hover:border-slate-900 shadow-xs'
+                      : 'bg-white/90 border-slate-200/90 hover:border-slate-500 hover:bg-white shadow-2xs'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileCode2
+                        size={14}
+                        className={`shrink-0 ${
+                          isDarkMode ? 'text-zinc-400 group-hover:text-white' : 'text-slate-500 group-hover:text-slate-900'
+                        } transition-colors`}
+                      />
+                      <span
+                        className={`text-[12.5px] font-bold font-mono truncate ${
+                          isDarkMode ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {proc.fileName}
+                      </span>
+                    </div>
+                    <ArrowUpRight
+                      size={14}
+                      className={`shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
+                        isDarkMode
+                          ? 'text-zinc-600 group-hover:text-white'
+                          : 'text-slate-400 group-hover:text-slate-900'
+                      }`}
+                    />
+                  </div>
 
-                return (
-                  <div
-                    key={proc.id}
-                    className={`w-full min-w-0 max-w-full box-border border rounded-none overflow-hidden backdrop-blur-md transition-colors ${
-                      isDarkMode
-                        ? proc.isCurrentActive
-                          ? 'bg-[#09090b]/85 border-white/25 shadow-[0_8px_32px_0_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.16)]'
-                          : 'bg-[#09090b]/70 border-white/10 hover:border-white/20 shadow-[0_8px_32px_0_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.1)]'
-                        : proc.isCurrentActive
-                        ? 'bg-white/95 border-slate-400 shadow-sm'
-                        : 'bg-white/85 border-slate-200/90 hover:border-slate-300 shadow-xs'
-                    }`}
-                  >
-                    {/* Cabecera principal de la tarjeta del proceso */}
-                    <div className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-none border inline-flex items-center gap-1.5 ${
+                        proc.isCompleted
+                          ? isDarkMode
+                            ? 'bg-white text-zinc-950 border-white'
+                            : 'bg-slate-900 text-white border-slate-900'
+                          : isDarkMode
+                          ? 'bg-white/[0.05] text-zinc-200 border-white/15'
+                          : 'bg-slate-100 text-slate-800 border-slate-300'
+                      }`}
+                    >
+                      {proc.isCompleted ? <CheckCircle2 size={10} /> : <Clock size={10} />}
+                      <span>{proc.shortStatus}</span>
+                    </span>
+
+                    {proc.isCurrentActive && (
+                      <span
+                        className={`text-[9px] font-mono uppercase tracking-wider ${
+                          isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                        }`}
+                      >
+                        Activa
+                      </span>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* ── MODAL DE DETALLE COMPLETO DEL PROCESO SELECCIONADO ── */}
+      {selectedProcess &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const proc = selectedProcess;
+          const activeDetailTab = detailTabByProcess[proc.id] || 'schema';
+
+          return createPortal(
+            <div
+              className="fixed inset-0 z-[10000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 select-text"
+              onClick={() => setSelectedProcessId(null)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`w-full max-w-5xl max-h-[90vh] flex flex-col border rounded-none overflow-hidden shadow-2xl ${
+                  isDarkMode
+                    ? 'bg-[#09090b] border-white/20 text-zinc-100'
+                    : 'bg-white border-slate-300 text-slate-800'
+                }`}
+              >
+                {/* Cabecera fija del modal del proceso */}
+                <div className="p-4 space-y-3 shrink-0">
                       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3.5">
                         <div className="flex items-start gap-3 min-w-0 flex-1">
                           <div
@@ -1227,23 +1330,6 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             </button>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => setExpandedProcessId(isExpanded ? null : proc.id)}
-                            className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1 cursor-pointer transition-all ${
-                              isExpanded
-                                ? isDarkMode
-                                  ? 'bg-white text-zinc-950 border-white font-bold'
-                                  : 'bg-slate-900 text-white border-slate-900 font-bold'
-                                : isDarkMode
-                                ? 'bg-white/5 hover:bg-white/10 text-zinc-300 border-white/15'
-                                : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
-                            }`}
-                          >
-                            <span>{isExpanded ? 'Ocultar Expediente' : 'Ver Expediente'}</span>
-                            {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                          </button>
-
                           {!proc.raw.isLiveFallback && (
                             <button
                               type="button"
@@ -1251,14 +1337,27 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               disabled={deletingId === proc.id}
                               className={`p-1.5 rounded-none border cursor-pointer transition-colors ${
                                 isDarkMode
-                                  ? 'bg-white/5 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 border-white/15'
-                                  : 'bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border-slate-200'
+                                  ? 'bg-white/5 hover:bg-white/15 text-zinc-400 hover:text-white border-white/15'
+                                  : 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-900 border-slate-200'
                               }`}
                               title="Eliminar este proceso del historial"
                             >
                               <Trash2 size={13} />
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProcessId(null)}
+                            className={`p-1.5 rounded-none border cursor-pointer transition-colors ${
+                              isDarkMode
+                                ? 'bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white border-white/15'
+                                : 'bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border-slate-200'
+                            }`}
+                            title="Cerrar ventana (Esc)"
+                          >
+                            <X size={14} />
+                          </button>
                         </div>
                       </div>
 
@@ -1296,15 +1395,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                       </div>
                     </div>
 
-                    {/* ── EXPEDIENTE EXPANDIBLE DEL PROCESO (ESQUEMA XML, CAMBIOS, AUDITORÍA IA, CHAT Y EVENTOS) ── */}
-                    {isExpanded && (
-                      <div
-                        className={`border-t px-4 py-4 space-y-3.5 ${
-                          isDarkMode
-                            ? 'border-white/10 bg-black/50'
-                            : 'border-slate-200 bg-slate-50/80'
-                        }`}
-                      >
+                    {/* ── EXPEDIENTE COMPLETO DEL PROCESO (ESQUEMA XML, CAMBIOS, AUDITORÍA IA, CHAT Y EVENTOS) ── */}
+                    <div
+                      className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar border-t px-4 py-4 space-y-3.5 ${
+                        isDarkMode
+                          ? 'border-white/10 bg-black/50'
+                          : 'border-slate-200 bg-slate-50/80'
+                      }`}
+                    >
                         {/* Sub-tabs del expediente del proceso */}
                         <div
                           className={`flex items-center justify-between flex-wrap gap-2 border-b pb-2.5 ${
@@ -1814,14 +1912,11 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </main>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 }
