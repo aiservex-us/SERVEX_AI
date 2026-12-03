@@ -34,8 +34,10 @@ import {
   setActiveProcessHistoryIdSync,
   getActiveProcessHistoryIdSync,
   resolveStorageContent,
-  flushCurrentWorkspaceDraftToHistory
+  flushCurrentWorkspaceDraftToHistory,
+  invalidateBackendSessionCache
 } from '@/app/lib/supabaseClient';
+import { vaultDelete } from '@/app/lib/localVault';
 
 const CATALOG_TOPO_PRESETS = [
   { originX: -28.5, originZ: 14.2, morphOffset: 1.2, elevation: 0.65, tilt: 85, scale: 0.78, direction: 'left' },
@@ -101,7 +103,7 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
         }`}
       />
 
-      {/* Topography WebGL en negativo con animación en hover y congelado al salir */}
+      {/* Fondo topográfico liviano SVG en reposo + Topography WebGL SOLO bajo hover (máx. 1 contexto WebGL en toda la galería) */}
       <div
         className={`absolute inset-0 z-0 pointer-events-none transition-all duration-700 ease-out filter ${
           isHovered
@@ -109,7 +111,27 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
             : 'opacity-65 brightness-100 contrast-100'
         }`}
       >
-        {isVisible && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 320 220"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full opacity-35"
+        >
+          <g
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth="0.7"
+            transform={`translate(${(index % 4) * -12}, ${(index % 3) * -8})`}
+          >
+            <path d="M-20 40 Q 80 12, 170 46 T 360 36" opacity="0.22" />
+            <path d="M-20 68 Q 95 34, 185 72 T 360 62" opacity="0.30" />
+            <path d="M-20 98 Q 105 62, 195 102 T 360 92" opacity="0.38" />
+            <path d="M-20 128 Q 90 96, 188 134 T 360 122" opacity="0.46" />
+            <path d="M-20 158 Q 112 126, 204 162 T 360 152" opacity="0.34" />
+            <path d="M-20 186 Q 100 160, 196 190 T 360 180" opacity="0.24" />
+          </g>
+        </svg>
+        {isVisible && isHovered && (
           <Topography
             key={`catalog-topo-${proc.id}`}
             color="#ffffff"
@@ -118,12 +140,12 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
             elevation={preset.elevation}
             foreground={0.2}
             tilt={preset.tilt}
-            speed={isHovered ? 0.16 : 0}
+            speed={0.16}
             direction={preset.direction}
             originX={preset.originX + offsetSeed}
             originZ={preset.originZ - offsetSeed}
             morphOffset={preset.morphOffset + (index % 5) * 0.4}
-            glow={isHovered ? 0.7 : 0.5}
+            glow={0.7}
             depthOfField={0}
             fog={0.02}
             hoverEffect="lift"
@@ -131,10 +153,10 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
             majorLines={false}
             scale={preset.scale}
             detail={0.12}
-            morph={isHovered ? 0.18 : 0}
-            brightness={isHovered ? 1.25 : 1.0}
+            morph={0.18}
+            brightness={1.25}
             opacity={0.98}
-            mouseInteraction={isHovered}
+            mouseInteraction={true}
             markers="none"
             lightMode={false}
             className="w-full h-full"
@@ -514,14 +536,21 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         tenantKey
       );
 
-      // 4. Limpiar caché local del catálogo anterior y notificar al workspace en vivo
+      // 4. Invalidar caché en RAM del backend Python (sin borrar DB) y limpiar caché local del catálogo anterior
+      await invalidateBackendSessionCache(tenantKey);
+
       if (typeof window !== 'undefined') {
+        vaultDelete(`csv_edit_raw_${tenantKey}`).catch(() => {});
+        vaultDelete(`chat_history_${tenantKey}`).catch(() => {});
         try {
+          delete window.__LATEST_CERTIFIED_XML__;
           sessionStorage.removeItem('csv_raw');
           sessionStorage.removeItem('csv_new_raw');
           sessionStorage.removeItem('csv_edit_raw');
           sessionStorage.removeItem('xml_actualizer_raw');
+          sessionStorage.removeItem(`general_procces_chat_${tenantKey}`);
           localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
+          localStorage.removeItem(`chat_history_${tenantKey}`);
         } catch (_) {}
 
         window.dispatchEvent(
@@ -529,7 +558,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
             detail: {
               historyId: proc.id,
               fileName: proc.fileName,
-              targetView
+              targetView,
+              chatHistory: Array.isArray(rec.general_procces_chat) ? rec.general_procces_chat : null
             }
           })
         );

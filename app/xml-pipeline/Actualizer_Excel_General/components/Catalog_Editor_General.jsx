@@ -15,6 +15,7 @@ import {
   syncCatalogDraftToHistory
 } from '@/app/lib/supabaseClient';
 import { recordClientAction } from '@/app/lib/trackingClient';
+import { vaultSet, vaultGet } from '@/app/lib/localVault';
 import {
   RefreshCw,
   Search,
@@ -576,9 +577,16 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       const tenantKey = getActiveTenantKeySync();
 
       if (typeof window !== 'undefined') {
+        // Persistir siempre de forma asíncrona en IndexedDB (soporta cientos de MB sin QuotaExceededError)
+        vaultSet(`csv_edit_raw_${tenantKey}`, csvString).catch(() => {});
         try {
-          sessionStorage.setItem('csv_edit_raw', csvString);
-          localStorage.setItem(`csv_edit_raw_${tenantKey}`, csvString);
+          if (csvString.length < 250_000) {
+            sessionStorage.setItem('csv_edit_raw', csvString);
+            localStorage.setItem(`csv_edit_raw_${tenantKey}`, csvString);
+          } else {
+            sessionStorage.removeItem('csv_edit_raw');
+            localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
+          }
         } catch (_) {}
       }
 
@@ -731,7 +739,11 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       }
       if (!rawEditCsv && typeof window !== 'undefined') {
         const tKeySync = getActiveTenantKeySync();
-        rawEditCsv = sessionStorage.getItem('csv_edit_raw') || localStorage.getItem(`csv_edit_raw_${tKeySync}`) || '';
+        rawEditCsv =
+          sessionStorage.getItem('csv_edit_raw') ||
+          localStorage.getItem(`csv_edit_raw_${tKeySync}`) ||
+          (await vaultGet(`csv_edit_raw_${tKeySync}`)) ||
+          '';
       }
 
       if (!rawBaseCsv && rawEditCsv) {

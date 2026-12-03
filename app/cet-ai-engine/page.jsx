@@ -24,7 +24,7 @@ import {
   Tag,
   Palette
 } from 'lucide-react';
-import { supabase, getCurrentUser, upsertGeneralProcessRecord } from '../lib/supabaseClient';
+import { supabase, getCurrentUser, upsertGeneralProcessRecord, getActiveTenantKey, getAuthHeaders } from '../lib/supabaseClient';
 import MenuLateral from '../xml-pipeline/Actualizer_XML_General/components/menuLateral.jsx';
 import CatalogProcessConsole from './components/CatalogProcessConsole.jsx';
 import AiCatalogIngestionReport from './components/AiCatalogIngestionReport.jsx';
@@ -900,7 +900,13 @@ export default function CETDirectPipelinePage() {
                 onClick={async () => {
                   setUploadedXmlSummary(null);
                   try {
-                    await fetch(`${BACKEND_BASE_URL}/api/v1/cet-ai-engine/clear-session`, { method: 'POST' });
+                    const activeCo = (typeof selectedCompany === 'string' && selectedCompany.trim())
+                      ? selectedCompany.trim()
+                      : await getActiveTenantKey();
+                    await fetch(
+                      `${BACKEND_BASE_URL}/api/v1/cet-ai-engine/clear-session?company_name=${encodeURIComponent(activeCo)}&skip_db=1`,
+                      { method: 'POST', headers: getAuthHeaders() }
+                    );
                   } catch (e) {
                     console.error('Error limpiando sesión en backend:', e);
                   }

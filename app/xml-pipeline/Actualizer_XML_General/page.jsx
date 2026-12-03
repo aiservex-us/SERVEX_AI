@@ -1,36 +1,38 @@
 'use client';
-import XMLResultsGeneral from '../Actualizer_Excel_General/components/XML_Results_General.jsx';
-import CatalogEditorGeneral from '../Actualizer_Excel_General/components/Catalog_Editor_General.jsx';
-import XMLActualizerViewer from '../Actualizer_Excel_General/components/XML_Actualizer_Viewer.jsx';
-import ImportCETXml from '../Actualizer_Excel_General/components/IncertDataExcel/incertXML_excel';
-
-
+import dynamic from 'next/dynamic';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase, getCurrentUser, ensureGeneralProcessBaseRecord, getActiveTenantKey, getActiveTenantKeySync } from '../../lib/supabaseClient.js';
+import { supabase, getCurrentUser, ensureGeneralProcessBaseRecord, getActiveTenantKey, getActiveTenantKeySync, getAuthHeaders } from '../../lib/supabaseClient.js';
 import { X, AlertCircle, Sparkles, Settings, RotateCcw, LogOut } from 'lucide-react';
 import TeamsAgentChat from './components/comparePDF/REPORT/components/AI_contact.jsx';
 import AnimatedChatBackground from './components/AnimatedChatBackground.jsx';
-
 import MenuLateral from './components/menuLateral.jsx';
-import ViewportGraphics from './components/comparePDF/aiReporting/compnents/ViewportGraphics.jsx';
-import Dashboard from './components/perceo_XML_MASTER_post_prcess.jsx';
-import PriceProduct from './components/perceo_XML_MASTER_pre_prosses.jsx';
-import CatalogParser from './components/PDFsection.jsx';
-import Csvs from './components/comparePDF/csvs.jsx';
-import Csvs_updated from './components/comparePDF/csvs_updated.jsx';
-import PrecentMain from './components/PrecentMain.jsx';
-import UploadFileCmpare from './components/comparePDF/IncertData/components/EJECUTOR.jsx';
-import AIReporting from './components/comparePDF/presentation_General.jsx'
-import Compare from './components/comparePDF/UploadFileCmpare.jsx'
-import Responce_ai from './components/comparePDF/REPORT_SUPABASE_AI.jsx'
-import Report from './components/comparePDF/REPORT/dashboard.jsx';
-import IncertDelete from './components/comparePDF/IncertData/Incert_data.jsx'
-import DeleteData, { purgeTenantData, purgeTenantDataBeacon } from './components/comparePDF/IncertData/components/delete_data';
-import CETComparator from '../Actualizer_Excel_General/components/CET_Comparator.jsx';
-import ProcessGridHistory from './components/ProcessGridHistory.jsx';
+import AIReporting from './components/comparePDF/presentation_General.jsx';
 import ExitPipelineModal from './components/ExitPipelineModal.jsx';
 import GlobalOnboarding from '@/app/components/GlobalOnboarding.jsx';
+
+// Carga diferida (Code-Splitting) de módulos pesados para acelerar el arranque y reducir RAM en el navegador
+const XMLResultsGeneral = dynamic(() => import('../Actualizer_Excel_General/components/XML_Results_General.jsx'), { ssr: false });
+const CatalogEditorGeneral = dynamic(() => import('../Actualizer_Excel_General/components/Catalog_Editor_General.jsx'), { ssr: false });
+const XMLActualizerViewer = dynamic(() => import('../Actualizer_Excel_General/components/XML_Actualizer_Viewer.jsx'), { ssr: false });
+const ImportCETXml = dynamic(() => import('../Actualizer_Excel_General/components/IncertDataExcel/incertXML_excel'), { ssr: false });
+const ViewportGraphics = dynamic(() => import('./components/comparePDF/aiReporting/compnents/ViewportGraphics.jsx'), { ssr: false });
+const Dashboard = dynamic(() => import('./components/perceo_XML_MASTER_post_prcess.jsx'), { ssr: false });
+const PriceProduct = dynamic(() => import('./components/perceo_XML_MASTER_pre_prosses.jsx'), { ssr: false });
+const CatalogParser = dynamic(() => import('./components/PDFsection.jsx'), { ssr: false });
+const Csvs = dynamic(() => import('./components/comparePDF/csvs.jsx'), { ssr: false });
+const Csvs_updated = dynamic(() => import('./components/comparePDF/csvs_updated.jsx'), { ssr: false });
+const PrecentMain = dynamic(() => import('./components/PrecentMain.jsx'), { ssr: false });
+const UploadFileCmpare = dynamic(() => import('./components/comparePDF/IncertData/components/EJECUTOR.jsx'), { ssr: false });
+const Compare = dynamic(() => import('./components/comparePDF/UploadFileCmpare.jsx'), { ssr: false });
+const Responce_ai = dynamic(() => import('./components/comparePDF/REPORT_SUPABASE_AI.jsx'), { ssr: false });
+const Report = dynamic(() => import('./components/comparePDF/REPORT/dashboard.jsx'), { ssr: false });
+const IncertDelete = dynamic(() => import('./components/comparePDF/IncertData/Incert_data.jsx'), { ssr: false });
+const DeleteData = dynamic(() => import('./components/comparePDF/IncertData/components/delete_data'), { ssr: false });
+const CETComparator = dynamic(() => import('../Actualizer_Excel_General/components/CET_Comparator.jsx'), { ssr: false });
+const ProcessGridHistory = dynamic(() => import('./components/ProcessGridHistory.jsx'), { ssr: false });
+
+const ENFORCE_AUTH = String(process.env.NEXT_PUBLIC_ENFORCE_AUTH || 'false').toLowerCase() === 'true';
 
 export default function MenuInicial() {
   const [active, setActive] = useState('reporting');
@@ -57,7 +59,10 @@ export default function MenuInicial() {
       if (!cancelled) setActiveTenant(tKey);
       ensureGeneralProcessBaseRecord(tKey).catch(() => {});
       const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
-      fetch(`${backendUrl}/api/v1/${encodeURIComponent(tKey)}/agent/warmup`, { method: 'POST' }).catch(() => {});
+      fetch(`${backendUrl}/api/v1/${encodeURIComponent(tKey)}/agent/warmup`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+      }).catch(() => {});
     })();
     return () => { cancelled = true; };
   }, []);
@@ -72,22 +77,20 @@ export default function MenuInicial() {
     });
   };
 
-  /* 🔒 PROTECCIÓN DE RUTA DE XML PIPELINE (Temporalmente comentada para desarrollo local)
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(!ENFORCE_AUTH);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(ENFORCE_AUTH);
 
   useEffect(() => {
+    if (!ENFORCE_AUTH) return undefined;
     let isMounted = true;
     const checkAuth = async () => {
       try {
         const user = await getCurrentUser();
         if (!user) {
           router.replace('/login');
-        } else {
-          if (isMounted) {
-            setIsAuthenticated(true);
-            setIsLoadingAuth(false);
-          }
+        } else if (isMounted) {
+          setIsAuthenticated(true);
+          setIsLoadingAuth(false);
         }
       } catch (err) {
         console.error('Auth verification error:', err);
@@ -99,7 +102,6 @@ export default function MenuInicial() {
       isMounted = false;
     };
   }, [router]);
-  */
 
   useEffect(() => {
     const checkMobile = () => {
@@ -381,8 +383,7 @@ export default function MenuInicial() {
     return renderViewComponent(active);
   };
 
-  /* 🔒 PANTALLA DE CARGA DE SESIÓN (Temporalmente comentada para desarrollo local)
-  if (isLoadingAuth || !isAuthenticated) {
+  if (ENFORCE_AUTH && (isLoadingAuth || !isAuthenticated)) {
     return (
       <div className="w-full h-screen flex flex-col items-center justify-center bg-white text-slate-400 select-none">
         <div className="w-8 h-8 border-2 border-[#18181b]/20 border-t-[#18181b] rounded-full animate-spin mb-3" />
@@ -390,7 +391,6 @@ export default function MenuInicial() {
       </div>
     );
   }
-  */
 
   return (
     <GlobalOnboarding isDarkMode={isDarkMode}>

@@ -1780,7 +1780,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   useEffect(() => {
     const handleActiveCatalogChanged = async (e) => {
       try {
-        const { fileName } = e.detail || {};
+        const { fileName, chatHistory } = e.detail || {};
+        if (typeof window !== 'undefined') {
+          try {
+            delete window.__LATEST_CERTIFIED_XML__;
+          } catch (_) {}
+        }
         if (fileName) {
           setActiveCatalogName(fileName);
           activeCatalogRef.current = fileName;
@@ -1788,12 +1793,15 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         setDbCsvRaw(null);
         setDbCsvNewRaw(null);
         setDbXmlRaw(null);
+        if (Array.isArray(chatHistory)) {
+          setMessages(chatHistory);
+        }
 
         const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'xml-pipeline';
         const tenantKey = await getActiveTenantKey();
         const { data } = await supabase
           .from('ClientsSERVEX_General_Procces')
-          .select('file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, xml_actualizer_raw, audit_summary_markdown1')
+          .select('file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, xml_actualizer_raw, audit_summary_markdown1, general_procces_chat')
           .eq('company_name', tenantKey)
           .order('id', { ascending: false })
           .limit(1)
@@ -1804,6 +1812,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         if (resolvedName) {
           setActiveCatalogName(resolvedName);
           activeCatalogRef.current = resolvedName;
+        }
+        if (!Array.isArray(chatHistory) && Array.isArray(data.general_procces_chat)) {
+          setMessages(data.general_procces_chat);
         }
         if (data.csv_raw && String(data.csv_raw).trim()) setDbCsvRaw(data.csv_raw);
         const editOrNew = (data.csv_new_raw && String(data.csv_new_raw).trim()) || (data.csv_edit_raw && String(data.csv_edit_raw).trim());

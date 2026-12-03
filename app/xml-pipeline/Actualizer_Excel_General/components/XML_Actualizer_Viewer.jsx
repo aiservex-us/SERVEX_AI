@@ -274,8 +274,18 @@ export default function XMLActualizerViewer({
       }
     };
     if (typeof window !== 'undefined') {
+      const handleCatalogSwitch = () => {
+        try {
+          delete window.__LATEST_CERTIFIED_XML__;
+        } catch (_) {}
+        loadCertifiedXml();
+      };
       window.addEventListener('xmlActualizerUpdated', handleXmlActualizerUpdate);
-      return () => window.removeEventListener('xmlActualizerUpdated', handleXmlActualizerUpdate);
+      window.addEventListener('activeCatalogChanged', handleCatalogSwitch);
+      return () => {
+        window.removeEventListener('xmlActualizerUpdated', handleXmlActualizerUpdate);
+        window.removeEventListener('activeCatalogChanged', handleCatalogSwitch);
+      };
     }
   }, [loadCertifiedXml]);
 

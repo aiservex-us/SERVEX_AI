@@ -1,4 +1,5 @@
 import { supabase, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getActiveUserIdSync } from './supabaseClient';
+import { vaultSet, vaultGet } from './localVault';
 
 function stripChatEmojis(str) {
   if (!str || typeof str !== 'string') return str || '';
@@ -115,15 +116,21 @@ export async function saveGeneralProcessChat(messages, catalogName = 'General Pr
     const formattedChat = formatChatForStorage(messages, catalogName);
     const syncTenant = getActiveTenantKeySync();
 
-    // Respaldo sincrónico en sessionStorage/localStorage (0ms) ante cualquier refresh inmediato de página
+    // Respaldo rápido: IndexedDB para historiales grandes (>250 KB) y sessionStorage/localStorage solo para cargas ligeras
     if (typeof window !== 'undefined') {
       try {
         const cachePayload = JSON.stringify({
           history: formattedChat,
           catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
         });
-        sessionStorage.setItem(`general_procces_chat_${syncTenant}`, cachePayload);
-        localStorage.setItem(`chat_history_${syncTenant}`, cachePayload);
+        vaultSet(`chat_history_${syncTenant}`, cachePayload).catch(() => {});
+        if (cachePayload.length < 250_000) {
+          sessionStorage.setItem(`general_procces_chat_${syncTenant}`, cachePayload);
+          localStorage.setItem(`chat_history_${syncTenant}`, cachePayload);
+        } else {
+          sessionStorage.removeItem(`general_procces_chat_${syncTenant}`);
+          localStorage.removeItem(`chat_history_${syncTenant}`);
+        }
       } catch (_) {}
     }
 
@@ -134,8 +141,11 @@ export async function saveGeneralProcessChat(messages, catalogName = 'General Pr
           history: formattedChat,
           catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
         });
-        sessionStorage.setItem(`general_procces_chat_${tenantKey}`, cachePayload);
-        localStorage.setItem(`chat_history_${tenantKey}`, cachePayload);
+        vaultSet(`chat_history_${tenantKey}`, cachePayload).catch(() => {});
+        if (cachePayload.length < 250_000) {
+          sessionStorage.setItem(`general_procces_chat_${tenantKey}`, cachePayload);
+          localStorage.setItem(`chat_history_${tenantKey}`, cachePayload);
+        }
       } catch (_) {}
     }
 
@@ -187,7 +197,8 @@ export async function loadGeneralProcessChat() {
     try {
       const rawLocal =
         sessionStorage.getItem(`general_procces_chat_${syncTenant}`) ||
-        localStorage.getItem(`chat_history_${syncTenant}`);
+        localStorage.getItem(`chat_history_${syncTenant}`) ||
+        (await vaultGet(`chat_history_${syncTenant}`));
       if (rawLocal) {
         const parsed = JSON.parse(rawLocal);
         if (Array.isArray(parsed?.history)) {
@@ -204,7 +215,8 @@ export async function loadGeneralProcessChat() {
       try {
         const rawLocal =
           sessionStorage.getItem(`general_procces_chat_${tenantKey}`) ||
-          localStorage.getItem(`chat_history_${tenantKey}`);
+          localStorage.getItem(`chat_history_${tenantKey}`) ||
+          (await vaultGet(`chat_history_${tenantKey}`));
         if (rawLocal) {
           const parsed = JSON.parse(rawLocal);
           if (Array.isArray(parsed?.history)) {

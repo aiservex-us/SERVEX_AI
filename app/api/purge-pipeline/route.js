@@ -11,7 +11,8 @@ function isCrossTenantViolation(authenticatedUid, targetTenant) {
   const clean = String(targetTenant).trim();
   if (clean.startsWith('General_Procces_')) {
     const suffix = clean.slice('General_Procces_'.length);
-    if (suffix && !suffix.startsWith('guest_') && suffix !== authenticatedUid) {
+    const ownerPart = suffix.split('__cat_')[0];
+    if (ownerPart && !ownerPart.startsWith('guest_') && ownerPart !== authenticatedUid) {
       return true;
     }
   }
@@ -125,7 +126,7 @@ async function handlePurge(req) {
       if (userId) {
         cleanRow.user_id = userId;
       } else if (tenant.startsWith('General_Procces_') && !tenant.startsWith('General_Procces_guest_')) {
-        cleanRow.user_id = tenant.replace('General_Procces_', '');
+        cleanRow.user_id = tenant.replace('General_Procces_', '').split('__cat_')[0];
       }
       await supabase.from('ClientsSERVEX_General_Procces').upsert(cleanRow, { onConflict: 'company_name' });
     } catch (recreateErr) {

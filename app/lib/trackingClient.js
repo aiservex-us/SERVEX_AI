@@ -1,4 +1,4 @@
-import { supabase, upsertGeneralProcessRecord, resolveTenantKey, getActiveUserIdSync } from './supabaseClient';
+import { supabase, upsertGeneralProcessRecord, resolveTenantKey, getActiveUserIdSync, getAuthHeaders } from './supabaseClient';
 
 /**
  * Registra una acción del usuario en el seguimiento cronológico (seguimiento_client).
@@ -29,7 +29,7 @@ export async function recordClientAction({
   try {
     const res = await fetch(`${backendUrl}/api/v1/${encodeURIComponent(cleanCo)}/agent/tracking/record-event`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         company_name: cleanCo,
         event_type: eventType,
@@ -145,6 +145,7 @@ export async function resetClientTracking(companyName = 'General_Procces') {
   try {
     fetch(`${backendUrl}/api/v1/${encodeURIComponent(cleanCo)}/clear-session?skip_db=1`, {
       method: 'POST',
+      headers: getAuthHeaders(),
       keepalive: true
     }).catch(() => {});
   } catch (_) {}

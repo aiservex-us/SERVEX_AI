@@ -7,8 +7,10 @@ import { createClient } from '@supabase/supabase-js';
 // =======================
 //
 
-const supabaseUrl = 'https://zotgxyupuiifnbuwwjkl.supabase.co';
-const supabaseAnonKey = 'sb_publishable_usgTKwhsIpmNIiGa_F4tiw_ah3THCTJ';
+const supabaseUrl =
+  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://zotgxyupuiifnbuwwjkl.supabase.co';
+const supabaseAnonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_usgTKwhsIpmNIiGa_F4tiw_ah3THCTJ';
 
 /**
  * 💡 SOLUCIÓN PARA SEPARAR SESIONES:
@@ -91,7 +93,20 @@ function _getOrCreateGuestTenantId() {
   }
 }
 
-export function getActiveTenantKeySync() {
+function _getUrlCatalogScopeId() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('catalogId') || params.get('catalog_id');
+    if (raw) {
+      const num = Number(raw);
+      if (!Number.isNaN(num) && num > 0) return String(Math.floor(num));
+    }
+  } catch (_) {}
+  return null;
+}
+
+export function getBaseTenantKeySync() {
   const uid = getActiveUserIdSync();
   if (uid) return `General_Procces_${uid}`;
   if (typeof window === 'undefined') return 'General_Procces';
@@ -99,7 +114,7 @@ export function getActiveTenantKeySync() {
   return gid ? `General_Procces_guest_${gid}` : 'General_Procces';
 }
 
-export async function getActiveTenantKey() {
+export async function getBaseTenantKey() {
   const syncUid = getActiveUserIdSync();
   if (syncUid) return `General_Procces_${syncUid}`;
   try {
@@ -113,6 +128,18 @@ export async function getActiveTenantKey() {
   if (typeof window === 'undefined') return 'General_Procces';
   const gid = _getOrCreateGuestTenantId();
   return gid ? `General_Procces_guest_${gid}` : 'General_Procces';
+}
+
+export function getActiveTenantKeySync() {
+  const baseKey = getBaseTenantKeySync();
+  const urlCatId = _getUrlCatalogScopeId();
+  return urlCatId ? `${baseKey}__cat_${urlCatId}` : baseKey;
+}
+
+export async function getActiveTenantKey() {
+  const baseKey = await getBaseTenantKey();
+  const urlCatId = _getUrlCatalogScopeId();
+  return urlCatId ? `${baseKey}__cat_${urlCatId}` : baseKey;
 }
 
 export function resolveTenantKeySync(companyName) {
@@ -489,15 +516,38 @@ export async function ensureGeneralProcessBaseRecord(companyName = 'General_Proc
 let _activeProcessHistoryId = null;
 
 export function getActiveProcessHistoryIdSync() {
+  if (typeof window !== 'undefined') {
+    const urlCatId = _getUrlCatalogScopeId();
+    if (urlCatId) {
+      const parsedUrl = Number(urlCatId);
+      if (!Number.isNaN(parsedUrl) && parsedUrl > 0) {
+        _activeProcessHistoryId = parsedUrl;
+        return parsedUrl;
+      }
+    }
+  }
   if (_activeProcessHistoryId) return _activeProcessHistoryId;
   if (typeof window === 'undefined') return null;
   try {
     const tenantKey = getActiveTenantKeySync();
+    // Prioridad 1: sessionStorage (aislado por pestaña para trabajar en varios catálogos en paralelo)
+    const tabRaw = sessionStorage.getItem(`servex_tab_history_id_${tenantKey}`);
+    if (tabRaw) {
+      const parsedTab = Number(tabRaw);
+      if (!Number.isNaN(parsedTab) && parsedTab > 0) {
+        _activeProcessHistoryId = parsedTab;
+        return parsedTab;
+      }
+    }
+    // Prioridad 2: localStorage (herencia inicial al abrir pestaña nueva sin catalogId en URL)
     const raw = localStorage.getItem(`servex_active_history_id_${tenantKey}`);
     if (raw) {
       const parsed = Number(raw);
-      if (!isNaN(parsed) && parsed > 0) {
+      if (!Number.isNaN(parsed) && parsed > 0) {
         _activeProcessHistoryId = parsed;
+        try {
+          sessionStorage.setItem(`servex_tab_history_id_${tenantKey}`, String(parsed));
+        } catch (_) {}
         return parsed;
       }
     }
@@ -511,10 +561,48 @@ export function setActiveProcessHistoryIdSync(historyId) {
   try {
     const tenantKey = getActiveTenantKeySync();
     if (_activeProcessHistoryId) {
-      localStorage.setItem(`servex_active_history_id_${tenantKey}`, String(_activeProcessHistoryId));
+      sessionStorage.setItem(`servex_tab_history_id_${tenantKey}`, String(_activeProcessHistoryId));
+      // Solo actualizar el puntero global de localStorage si no estamos en una pestaña fijada a un catalogId en URL
+      if (!_getUrlCatalogScopeId()) {
+        localStorage.setItem(`servex_active_history_id_${tenantKey}`, String(_activeProcessHistoryId));
+      }
     } else {
-      localStorage.removeItem(`servex_active_history_id_${tenantKey}`);
+      sessionStorage.removeItem(`servex_tab_history_id_${tenantKey}`);
+      if (!_getUrlCatalogScopeId()) {
+        localStorage.removeItem(`servex_active_history_id_${tenantKey}`);
+      }
     }
+  } catch (_) {}
+}
+
+/**
+ * Invalida de forma segura y aislada las cachés en RAM del backend Python para un tenant/catálogo
+ * (sin borrar la base de datos: skip_db=1). Evita respuestas obsoletas al alternar entre los 10 catálogos.
+ */
+export async function invalidateBackendSessionCache(tenantKey) {
+  const cleanKey = (tenantKey || '').trim();
+  if (!cleanKey) return;
+  const backendUrl =
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    'https://servex-ai-back.onrender.com';
+  const headers = getAuthHeaders();
+  try {
+    await Promise.allSettled([
+      fetch(`${backendUrl}/api/v1/${encodeURIComponent(cleanKey)}/clear-session?skip_db=1`, {
+        method: 'POST',
+        headers,
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined
+      }),
+      fetch(
+        `${backendUrl}/api/v1/cet-ai-engine/clear-session?company_name=${encodeURIComponent(cleanKey)}&skip_db=1`,
+        {
+          method: 'POST',
+          headers,
+          signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined
+        }
+      )
+    ]);
   } catch (_) {}
 }
 
