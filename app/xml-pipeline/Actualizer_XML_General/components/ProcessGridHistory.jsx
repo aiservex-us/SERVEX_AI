@@ -716,23 +716,6 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                   {normalizedProcesses.length} {normalizedProcesses.length === 1 ? 'Proceso' : 'Procesos'}
                 </span>
               </div>
-              <p
-                className={`text-[10.5px] hidden sm:block truncate ${
-                  isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                }`}
-              >
-                Bóveda multi-catálogo en Supabase (
-                <code
-                  className={`px-1 py-0.2 rounded-none font-mono text-[10px] border ${
-                    isDarkMode
-                      ? 'bg-white/10 text-zinc-200 border-white/15'
-                      : 'bg-slate-100 text-slate-800 border-slate-200'
-                  }`}
-                >
-                  ClientsSERVEX_Process_History
-                </code>
-                ) con esquema XML, matriz de cambios, auditorías IA y fases certificadas
-              </p>
             </div>
           </div>
         </div>
@@ -861,8 +844,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       </div>
 
       {/* ── CUERPO PRINCIPAL: GALERÍA DE PROCESOS Y DETALLE ── */}
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar select-text">
-        <div className="w-full max-w-[1080px] mx-auto min-w-0 space-y-4">
+      <main className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar select-text flex flex-col">
+        <div
+          className={`w-full max-w-[1080px] mx-auto min-w-0 ${
+            activeTab !== 'timeline' && filteredProcesses.length === 0
+              ? 'flex-1 flex items-center justify-center'
+              : 'space-y-4'
+          }`}
+        >
           {/* Vista de Bitácora Global si el tab es 'timeline' */}
           {activeTab === 'timeline' ? (
             <div
@@ -979,29 +968,27 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               )}
             </div>
           ) : filteredProcesses.length === 0 ? (
-            /* Estado Vacío */
-            <div
-              className={`w-full min-w-0 max-w-full box-border border rounded-none py-14 px-6 flex flex-col items-center justify-center text-center backdrop-blur-md ${
-                isDarkMode
-                  ? 'bg-[#09090b]/70 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-                  : 'bg-white/85 border-slate-200/90 shadow-sm'
-              }`}
-            >
+            /* Estado Vacío: centrado en todo el fondo, sin caja contenedora */
+            <div className="w-full py-12 px-4 flex flex-col items-center justify-center text-center">
               <div
-                className={`w-12 h-12 rounded-none border flex items-center justify-center mb-4 ${
+                className={`w-11 h-11 rounded-none border flex items-center justify-center mb-5 ${
                   isDarkMode
-                    ? 'bg-white/[0.04] border-white/15 text-zinc-200'
-                    : 'bg-slate-100 border-slate-300 text-slate-800'
+                    ? 'bg-white/[0.03] border-white/15 text-white'
+                    : 'bg-white border-slate-300 text-slate-900'
                 }`}
               >
-                <LayoutGrid size={22} />
+                <LayoutGrid size={19} strokeWidth={1.75} />
               </div>
 
-              <h3 className={`text-sm font-bold tracking-tight mb-1 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              <h3
+                className={`text-base sm:text-lg font-semibold tracking-tight mb-2 ${
+                  isDarkMode ? 'text-white' : 'text-slate-900'
+                }`}
+              >
                 Galería de Procesos Preparada
               </h3>
               <p
-                className={`text-xs max-w-md leading-relaxed mb-5 ${
+                className={`text-xs sm:text-[13px] max-w-md leading-relaxed mb-6 ${
                   isDarkMode ? 'text-zinc-400' : 'text-slate-600'
                 }`}
               >
@@ -1009,13 +996,13 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               </p>
 
               <div
-                className={`inline-flex items-center gap-2 px-3 py-1.5 border text-[11px] font-mono rounded-none ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 border text-[10.5px] font-mono tracking-wide rounded-none ${
                   isDarkMode
-                    ? 'bg-white/[0.04] border-white/15 text-zinc-300'
-                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                    ? 'bg-white/[0.03] border-white/15 text-zinc-300'
+                    : 'bg-white border-slate-200 text-slate-700'
                 }`}
               >
-                <Sparkles size={12} />
+                <Sparkles size={11} />
                 <span>Conectado a ClientsSERVEX_Process_History</span>
               </div>
             </div>
