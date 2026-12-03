@@ -54,11 +54,11 @@ export const stripEmojis = (str) => {
 const CONTEXTS = ['Servex US', 'Servex LATAM', 'General HQ'];
 
 const SLASH_COMMANDS = [
-  { id: 'exportCETcsv', icon: Table, label: '/exportCETcsv', desc: 'Open Export Data Client (Live Matrix Editor & Complementary Excel Export)', phase: 2, category: 'Step 2: Export Data Client (Live Editor & Excel)' },
-  { id: 'import', icon: Database, label: '/importBase', desc: 'Complementary flow: Upload edited price Excel/CSV matrix', phase: 1, category: 'Step 1: Data Ingestion' },
-  { id: 'deleteData', icon: Trash2, label: '/deleteData', desc: 'Delete Tenant Data', phase: 2, category: 'Step 1: Data Ingestion' },
-  { id: 'execute', icon: Cpu, label: '/executeProcess', desc: 'Compare matrices and audit catalog discrepancies (Step 1)', phase: 3, category: 'Step 3: XML Audit & Injection Engine' },
-  { id: 'injectXML', icon: FileCode2, label: '/injectXML', desc: 'Inject audited modifications into master XML tree (Step 2)', phase: 3, category: 'Step 3: XML Audit & Injection Engine' }
+  { id: 'exportCETcsv', icon: Table, label: '/exportCETcsv', desc: 'Matrix Preview, Edit & Update and Complementary Excel Export', phase: 2, category: 'Catalog Matrix & Excel Preview' },
+  { id: 'import', icon: Database, label: '/importBase', desc: 'Complementary flow: Upload edited price Excel/CSV matrix', phase: 1, category: 'Data Ingestion' },
+  { id: 'deleteData', icon: Trash2, label: '/deleteData', desc: 'Delete Tenant Data', phase: 2, category: 'Data Ingestion' },
+  { id: 'execute', icon: Cpu, label: '/executeProcess', desc: 'Compare matrices and audit catalog discrepancies', phase: 3, category: 'XML Audit & Injection Engine' },
+  { id: 'injectXML', icon: FileCode2, label: '/injectXML', desc: 'Inject audited modifications into master XML tree', phase: 3, category: 'XML Audit & Injection Engine' }
 ];
 
 // Helper determinista compartido con caché LRU para resolver las columnas de la matriz generadas a partir del XML
@@ -536,14 +536,14 @@ const getCatalogExcelColumns = (summary, fallbackCsvRaw = null, fallbackXmlRaw =
       }));
       const dynamicBaseCols = Array.isArray(parsed.baseHeaders) && parsed.baseHeaders.length > 5
         ? parsed.baseHeaders.map((bh) => {
-            const found = DEFAULT_BASE_COLUMNS.find((d) => d.code === bh);
-            return found || {
-              code: bh,
-              label: bh,
-              type: "Base Price (USD)",
-              desc: "Additional base list price detected in XML"
-            };
-          })
+          const found = DEFAULT_BASE_COLUMNS.find((d) => d.code === bh);
+          return found || {
+            code: bh,
+            label: bh,
+            type: "Base Price (USD)",
+            desc: "Additional base list price detected in XML"
+          };
+        })
         : DEFAULT_BASE_COLUMNS;
       return {
         baseColumns: dynamicBaseCols,
@@ -638,8 +638,8 @@ const AI_GUIDE_QUESTIONS = [
   {
     category: "XML Conversion",
     tag: "Export Data Client",
-    q: "How do I use Export Data Client (STEP 2) to filter and edit my catalog matrix live?",
-    desc: "Primary workspace with an interactive virtualized matrix and Alysa assistant where you filter by typologies (/sillas, /mesas) or surcharges and apply batch or cell edits live."
+    q: "How do I open Export Data Client from a catalog card to filter and edit my matrix live?",
+    desc: "Select any catalog card in Historial de Procesos & Catálogos (or use Edit & Update inside /exportCETcsv) to open the interactive virtualized matrix with Alysa."
   },
   {
     category: "XML Conversion",
@@ -650,14 +650,14 @@ const AI_GUIDE_QUESTIONS = [
   {
     category: "XML Conversion",
     tag: "Complementary Excel",
-    q: "When should I use the Excel export in Export Data Client as a complementary flow?",
+    q: "When should I use the Excel export in /exportCETcsv as a complementary flow?",
     desc: "Download the styled .xlsx matrix to share a clean price sheet with clients, or to edit prices offline and re-upload via /importBase."
   },
   {
     category: "XML Conversion",
     tag: "Download",
     q: "How do I inspect and download the updated, certified XML result file?",
-    desc: "After running the comparison and clicking Inject into XML (/injectXML), download it directly from the chat or inspect it in STEP 3: Certified XML & Matrix Viewer."
+    desc: "After running the comparison and clicking Inject into XML (/injectXML), download it directly from the chat or inspect it in Certified XML & Matrix Viewer."
   },
   {
     category: "XML Conversion",
@@ -705,7 +705,7 @@ const AI_GUIDE_QUESTIONS = [
     category: "Autonomous Pipeline",
     tag: "Audit History",
     q: "Is there a persistent historical record of versions and AI-applied transformations?",
-    desc: "Full chronological traceability available in STEP 4 (Process & Catalog Grid) with audit logs stored in the database."
+    desc: "Full chronological traceability available in Historial de Procesos & Catálogos, where each catalog card opens its complete audit log and Export Data Client."
   },
   {
     category: "Autonomous Pipeline",
@@ -2335,8 +2335,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         dbCsvNewRaw ||
         (typeof window !== 'undefined'
           ? sessionStorage.getItem('csv_edit_raw') ||
-            sessionStorage.getItem('csv_new_raw') ||
-            localStorage.getItem(`csv_edit_raw_${tenantKey}`)
+          sessionStorage.getItem('csv_new_raw') ||
+          localStorage.getItem(`csv_edit_raw_${tenantKey}`)
           : '') ||
         '';
 
@@ -2378,7 +2378,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           xml_actualizer_raw: xmlRefToPersist
         },
         tenantKey
-      ).catch(() => {});
+      ).catch(() => { });
 
       // 4. Persistencia local segura en memoria viva y sessionStorage (garantiza que el visor muestre siempre el último proceso hecho)
       if (typeof window !== 'undefined') {
@@ -2575,7 +2575,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           ...prev, 
           { 
             from: 'bot', 
-            text: 'Here is the **Export Data Client** matrix preview:\n• **Primary Flow (Live Matrix Editor):** Click **Edit & Update** in the top bar (or the **STEP 2** sidebar icon) to open the interactive full-screen editor with Alysa, where you can filter by typologies/surcharges, apply batch or cell-by-cell price updates live, and run the comparative audit.\n• **Complementary Flow (Excel Export):** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.', 
+            text: 'Here is the catalog matrix preview:\n• **Live Matrix Editor:** Click **Edit & Update** in the table toolbar below (or select the catalog card inside **Historial de Procesos & Catálogos**) to open Export Data Client with Alysa.\n• **Complementary Excel Export:** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.', 
             toolId: 'xml_results',
             isNew: true
           }
@@ -2608,11 +2608,11 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     if (qLower === '/executeprocess') {
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setMessages(prev => [
-        ...prev, 
-        { 
-          from: "bot", 
-          text: "**Starting matrix comparative audit** (`csv_raw` vs `csv_new_raw`)...\nAnalyzing differences in catalog, base prices, options, new additions, and discontinued products.", 
-          time: nowTime 
+        ...prev,
+        {
+          from: "bot",
+          text: "**Starting matrix comparative audit** (`csv_raw` vs `csv_new_raw`)...\nAnalyzing differences in catalog, base prices, options, new additions, and discontinued products.",
+          time: nowTime
         }
       ]);
 
@@ -2724,7 +2724,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                 audit_report_json: resData
               },
               tenantKey
-            ).catch(() => {});
+            ).catch(() => { });
             console.log('[+] Auditoría comparativa matricial sincronizada con éxito en ClientsSERVEX_General_Procces');
           } catch (syncErr) {
             console.warn('[-] Advertencia persistiendo auditoría en Supabase:', syncErr);
@@ -2765,8 +2765,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             role: "assistant",
             text: isMismatch
               ? `**Dataset Incompatible with Base Catalog**\n\n${err.message}\n\nPlease use **/importBase** to upload the CSV matrix with the correct products corresponding to this catalog.`
-              : `Error during matrix comparison: ${err.message}`, 
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+              : `Error during matrix comparison: ${err.message}`,
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           }
         ]);
       }
@@ -3009,7 +3009,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               sessionStorage.setItem('csv_raw', precomputedCsv);
               sessionStorage.setItem('csv_edit_raw', precomputedCsv);
               localStorage.setItem(`csv_edit_raw_${tenantKey}`, precomputedCsv);
-            } catch (_) {}
+            } catch (_) { }
           }
           // Pre-calentar caché del backend en segundo plano sin bloquear
           try {
@@ -3019,8 +3019,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-base`, {
               method: 'POST',
               body: fdBase
-            }).catch(() => {});
-          } catch (_) {}
+            }).catch(() => { });
+          } catch (_) { }
         }
       }
 
@@ -3069,7 +3069,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             xml_structure_context: structureToStore
           },
           tenantKey
-        ).catch(() => {});
+        ).catch(() => { });
       } catch (saveContextErr) {
         console.warn('[-] Advertencia persistiendo contexto y matriz base en Supabase:', saveContextErr);
       }

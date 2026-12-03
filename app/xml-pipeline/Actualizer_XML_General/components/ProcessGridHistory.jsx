@@ -1443,7 +1443,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               }`}
                             >
                               <Table size={11} />
-                              <span>Export Data Client (STEP 2)</span>
+                              <span>Export Data Client</span>
                             </button>
                             <button
                               type="button"
@@ -1456,7 +1456,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               }`}
                             >
                               <FileCode2 size={11} />
-                              <span>Visor XML (STEP 3)</span>
+                              <span>Visor XML</span>
                             </button>
                           </div>
                         </div>

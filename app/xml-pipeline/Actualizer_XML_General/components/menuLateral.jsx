@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import {
   LogOut,
   Sparkles,
-  FileSpreadsheet,
   FileCode2,
   LayoutGrid,
   Sun,
@@ -207,25 +206,12 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
               isDarkMode={isDarkMode}
             />
 
-            {/* STEP 2: Export Data Client */}
-            <SidebarIcon
-              icon={<FileSpreadsheet size={17} />}
-              active={active === 'xml_results' || active === 'catalog_editor'}
-              title="Export Data Client (Live Matrix Editor)"
-              stepNumber="STEP 2"
-              tagline="Live Editor & Export"
-              description="Centro interactivo para filtrar con Alysa, editar precios/recargos en vivo o en lote, ejecutar la comparación o descargar el Excel complementario para clientes."
-              tip="Abrir Editor de Matriz en Vivo"
-              onClick={() => setActive('xml_results')}
-              isDarkMode={isDarkMode}
-            />
-
-            {/* STEP 3: Certified XML & Matrix Viewer */}
+            {/* STEP 2: Certified XML & Matrix Viewer */}
             <SidebarIcon
               icon={<FileCode2 size={17} />}
               active={active === 'xml_viewer' || active === 'xml_actualizer_viewer'}
               title="Certified XML & Matrix Viewer"
-              stepNumber="STEP 3"
+              stepNumber="STEP 2"
               tagline="Certified XML"
               description="Visualizador de solo lectura del archivo xml_actualizer_raw certificado para CET Designer. Inspección en matriz de productos y código XML con filtros inteligentes."
               tip="Abrir Visualizador XML"
@@ -233,14 +219,14 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
               isDarkMode={isDarkMode}
             />
 
-            {/* STEP 4: Process & Catalog Grid */}
+            {/* STEP 3: Process & Catalog Grid */}
             <SidebarIcon
               icon={<LayoutGrid size={17} />}
-              active={active === 'process_grid'}
+              active={active === 'process_grid' || active === 'xml_results' || active === 'catalog_editor'}
               title="Historial de Procesos & Catálogos"
-              stepNumber="STEP 4"
-              tagline="Grid"
-              description="Registro y grilla central de catálogos subidos y procesos ejecutados por el usuario."
+              stepNumber="STEP 3"
+              tagline="Catálogos"
+              description="Grilla central de catálogos subidos y procesos ejecutados. Selecciona cualquier catálogo para inspeccionar su expediente o abrir su matriz en Export Data Client."
               tip="Abrir Grilla de Procesos"
               onClick={() => setActive('process_grid')}
               isDarkMode={isDarkMode}
@@ -258,13 +244,6 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
             isDarkMode={isDarkMode}
           />
           <SidebarIcon
-            icon={<FileSpreadsheet size={18} />}
-            active={active === 'xml_results'}
-            title="Export"
-            onClick={() => setActive('xml_results')}
-            isDarkMode={isDarkMode}
-          />
-          <SidebarIcon
             icon={<FileCode2 size={18} />}
             active={active === 'xml_viewer' || active === 'xml_actualizer_viewer'}
             title="XML Final"
@@ -273,7 +252,7 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
           />
           <SidebarIcon
             icon={<LayoutGrid size={18} />}
-            active={active === 'process_grid'}
+            active={active === 'process_grid' || active === 'xml_results' || active === 'catalog_editor'}
             title="Procesos"
             onClick={() => setActive('process_grid')}
             isDarkMode={isDarkMode}
