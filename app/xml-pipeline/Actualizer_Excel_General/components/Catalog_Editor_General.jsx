@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
   Layers,
   Check,
+  Copy,
   X,
   ChevronDown,
   ChevronLeft,
@@ -176,6 +177,39 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   const [activeCell, setActiveCell] = useState(null);
   const [cellDraft, setCellDraft] = useState('');
   const cellInputRef = useRef(null);
+  const [copiedSkuKey, setCopiedSkuKey] = useState(null);
+  const copySkuTimerRef = useRef(null);
+
+  const handleCopySku = useCallback((skuValue, rowKey, e) => {
+    if (e) e.stopPropagation();
+    const text = String(skuValue || '').trim();
+    if (!text) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text);
+      } else if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedSkuKey(rowKey);
+      if (copySkuTimerRef.current) clearTimeout(copySkuTimerRef.current);
+      copySkuTimerRef.current = setTimeout(() => {
+        setCopiedSkuKey(null);
+      }, 1400);
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copySkuTimerRef.current) clearTimeout(copySkuTimerRef.current);
+    };
+  }, []);
 
   // Herramienta de edición masiva (Bulk Edit)
   const [showBulkBar, setShowBulkBar] = useState(false);
@@ -2688,7 +2722,15 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                                         NEW
                                       </span>
                                     )}
-                                    <span className={colKey === 'Model Name' ? 'max-w-[420px] 2xl:max-w-none truncate block' : ''}>
+                                    <span
+                                      className={
+                                        colKey === 'Model Name'
+                                          ? 'max-w-[420px] 2xl:max-w-none truncate block'
+                                          : isSkuCol
+                                            ? 'select-text'
+                                            : ''
+                                      }
+                                    >
                                       {currentVal !== '' && currentVal !== undefined && currentVal !== null ? (
                                         isPriceCol && !Number.isNaN(Number(currentVal)) && Number(currentVal) > 0 ? (
                                           `$${Number(currentVal).toLocaleString()}`
@@ -2700,6 +2742,31 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                                       )}
                                     </span>
                                   </div>
+
+                                  {/* Botón discreto para copiar el SKU al portapapeles sin alterar la edición ni la tabla */}
+                                  {isSkuCol && sku && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleCopySku(sku, `${sku}-${originalIdx}`, e)}
+                                      className={`p-0.5 rounded-none transition-all cursor-pointer shrink-0 ${
+                                        copiedSkuKey === `${sku}-${originalIdx}`
+                                          ? isDarkMode
+                                            ? 'opacity-100 text-white'
+                                            : 'opacity-100 text-zinc-900'
+                                          : isDarkMode
+                                            ? 'opacity-35 group-hover:opacity-100 text-zinc-400 hover:text-white'
+                                            : 'opacity-35 group-hover:opacity-100 text-slate-400 hover:text-slate-900'
+                                      }`}
+                                      title={copiedSkuKey === `${sku}-${originalIdx}` ? `Copiado: ${sku}` : `Copiar SKU ${sku}`}
+                                      aria-label={`Copiar SKU ${sku}`}
+                                    >
+                                      {copiedSkuKey === `${sku}-${originalIdx}` ? (
+                                        <Check size={11} />
+                                      ) : (
+                                        <Copy size={11} />
+                                      )}
+                                    </button>
+                                  )}
 
                                   {/* Si la celda fue modificada respecto a csv_raw, mostrar valor previo y botón revertir */}
                                   {cellChanged && !isNewRow && (
