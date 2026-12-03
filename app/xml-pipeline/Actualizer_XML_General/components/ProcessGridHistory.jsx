@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -9,10 +9,8 @@ import {
   Database,
   History,
   FileCode2,
-  Layers,
   Search,
   RefreshCw,
-  FolderOpen,
   Sparkles,
   Clock,
   CheckCircle2,
@@ -23,11 +21,11 @@ import {
   X,
   FileSpreadsheet,
   MessageSquare,
-  ShieldCheck,
-  Activity
+  ShieldCheck
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import Topography from '@/app/components/Topography';
 import {
   supabase,
   getActiveTenantKey,
@@ -38,6 +36,158 @@ import {
   resolveStorageContent,
   flushCurrentWorkspaceDraftToHistory
 } from '@/app/lib/supabaseClient';
+
+const CATALOG_TOPO_PRESETS = [
+  { originX: -28.5, originZ: 14.2, morphOffset: 1.2, elevation: 0.65, tilt: 85, scale: 0.78, direction: 'left' },
+  { originX: 42.8, originZ: -19.6, morphOffset: 4.8, elevation: 0.42, tilt: 72, scale: 1.05, direction: 'right' },
+  { originX: 8.4, originZ: 65.1, morphOffset: 8.5, elevation: 0.54, tilt: 90, scale: 0.9, direction: 'forward' },
+  { originX: -14.2, originZ: -36.4, morphOffset: 3.1, elevation: 0.58, tilt: 78, scale: 0.86, direction: 'backward' },
+  { originX: 31.6, originZ: 28.9, morphOffset: 6.4, elevation: 0.48, tilt: 82, scale: 0.96, direction: 'left' },
+  { originX: -41.0, originZ: 52.3, morphOffset: 2.3, elevation: 0.61, tilt: 75, scale: 0.84, direction: 'right' }
+];
+
+function CatalogTopographyCard({ proc, index, onSelect }) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
+  const cardRef = useRef(null);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]) {
+          setIsVisible(entries[0].isIntersecting);
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const preset = CATALOG_TOPO_PRESETS[index % CATALOG_TOPO_PRESETS.length];
+  const offsetSeed = Math.floor(index / CATALOG_TOPO_PRESETS.length) * 11.7;
+
+  return (
+    <button
+      ref={cardRef}
+      type="button"
+      onClick={() => onSelect(proc.id)}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      title={`${proc.fileName} — ${proc.shortStatus}`}
+      className="group relative h-[175px] sm:h-[190px] w-full min-w-0 flex flex-col justify-between p-4 sm:p-5 bg-[#09090b] shadow-[0_14px_34px_rgba(0,0,0,0.2)] transition-all duration-500 overflow-hidden cursor-pointer text-left rounded-none"
+    >
+      {/* Ángulos esquineros arquitectónicos (idénticos al Home) */}
+      <span
+        className={`absolute top-0 left-0 w-3 h-3 border-t border-l transition-colors duration-300 pointer-events-none z-30 ${
+          isHovered ? 'border-white' : 'border-white/50'
+        }`}
+      />
+      <span
+        className={`absolute top-0 right-0 w-3 h-3 border-t border-r transition-colors duration-300 pointer-events-none z-30 ${
+          isHovered ? 'border-white' : 'border-white/50'
+        }`}
+      />
+      <span
+        className={`absolute bottom-0 left-0 w-3 h-3 border-b border-l transition-colors duration-300 pointer-events-none z-30 ${
+          isHovered ? 'border-white' : 'border-white/50'
+        }`}
+      />
+      <span
+        className={`absolute bottom-0 right-0 w-3 h-3 border-b border-r transition-colors duration-300 pointer-events-none z-30 ${
+          isHovered ? 'border-white' : 'border-white/50'
+        }`}
+      />
+
+      {/* Topography WebGL en negativo con animación en hover y congelado al salir */}
+      <div
+        className={`absolute inset-0 z-0 pointer-events-none transition-all duration-700 ease-out filter ${
+          isHovered
+            ? 'opacity-100 brightness-135 contrast-115'
+            : 'opacity-65 brightness-100 contrast-100'
+        }`}
+      >
+        {isVisible && (
+          <Topography
+            key={`catalog-topo-${proc.id}`}
+            color="#ffffff"
+            lineCount={9}
+            lineWidth={0.9}
+            elevation={preset.elevation}
+            foreground={0.2}
+            tilt={preset.tilt}
+            speed={isHovered ? 0.16 : 0}
+            direction={preset.direction}
+            originX={preset.originX + offsetSeed}
+            originZ={preset.originZ - offsetSeed}
+            morphOffset={preset.morphOffset + (index % 5) * 0.4}
+            glow={isHovered ? 0.7 : 0.5}
+            depthOfField={0}
+            fog={0.02}
+            hoverEffect="lift"
+            clickEffect="peak"
+            majorLines={false}
+            scale={preset.scale}
+            detail={0.12}
+            morph={isHovered ? 0.18 : 0}
+            brightness={isHovered ? 1.25 : 1.0}
+            opacity={0.98}
+            mouseInteraction={isHovered}
+            markers="none"
+            lightMode={false}
+            className="w-full h-full"
+          />
+        )}
+      </div>
+
+      {/* Velo degradado inferior para perfecta legibilidad */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#09090b] via-[#09090b]/45 to-transparent pointer-events-none z-10" />
+
+      {/* Placard Superior: Estado y affordance de apertura */}
+      <div className="relative z-20 flex items-center justify-between gap-2 w-full">
+        <span
+          className={`text-[9.5px] font-mono font-bold uppercase tracking-widest px-2 py-0.5 rounded-none border inline-flex items-center gap-1.5 transition-colors duration-300 ${
+            proc.isCompleted
+              ? 'bg-white text-zinc-950 border-white'
+              : isHovered
+              ? 'bg-black/70 text-white border-white/50'
+              : 'bg-black/55 text-white/85 border-white/25'
+          }`}
+        >
+          {proc.isCompleted ? <CheckCircle2 size={10} /> : <Clock size={10} />}
+          <span>{proc.shortStatus}</span>
+        </span>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {proc.isCurrentActive && (
+            <span
+              className={`text-[9px] font-mono tracking-widest uppercase transition-colors duration-300 ${
+                isHovered ? 'text-white/95' : 'text-white/60'
+              }`}
+            >
+              Activa
+            </span>
+          )}
+          <ArrowUpRight
+            size={14}
+            className={`transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
+              isHovered ? 'text-white' : 'text-white/55'
+            }`}
+          />
+        </div>
+      </div>
+
+      {/* Placard Inferior: Nombre del Catálogo */}
+      <div className="relative z-20 min-w-0 w-full">
+        <h3 className="text-sm sm:text-[15px] font-light font-mono text-white tracking-tight leading-snug truncate">
+          {proc.fileName}
+        </h3>
+      </div>
+    </button>
+  );
+}
 
 export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -713,151 +863,6 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       {/* ── CUERPO PRINCIPAL: GALERÍA DE PROCESOS Y DETALLE ── */}
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar select-text">
         <div className="w-full max-w-[1080px] mx-auto min-w-0 space-y-4">
-          {/* ── BLOQUE 1: MÉTRICAS GLOBALES (IDÉNTICO A AiCatalogIngestionReport / AiComparisonReportCard) ── */}
-          <div
-            className={`w-full min-w-0 max-w-full box-border p-4 rounded-none border backdrop-blur-md transition-colors ${
-              isDarkMode
-                ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-                : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'
-            }`}
-          >
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-none">
-              <div
-                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
-                  isDarkMode
-                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
-                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`text-[9px] font-bold uppercase tracking-wider block ${
-                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                    }`}
-                  >
-                    Catálogos en Galería
-                  </span>
-                  <FolderOpen size={11} className={isDarkMode ? 'text-zinc-500' : 'text-slate-400'} />
-                </div>
-                <span
-                  className={`text-base font-extrabold font-mono block mt-0.5 ${
-                    isDarkMode ? 'text-white' : 'text-slate-900'
-                  }`}
-                >
-                  {normalizedProcesses.length.toLocaleString()}
-                </span>
-                <span
-                  className={`text-[9px] font-medium block ${
-                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                  }`}
-                >
-                  Filas almacenadas por usuario
-                </span>
-              </div>
-
-              <div
-                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
-                  isDarkMode
-                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
-                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`text-[9px] font-bold uppercase tracking-wider block ${
-                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                    }`}
-                  >
-                    Procesos Terminados
-                  </span>
-                  <CheckCircle2 size={11} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-                </div>
-                <span
-                  className={`text-base font-extrabold font-mono block mt-0.5 ${
-                    isDarkMode ? 'text-white' : 'text-slate-900'
-                  }`}
-                >
-                  {completedCount.toLocaleString()}
-                </span>
-                <span
-                  className={`text-[9px] font-medium block ${
-                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                  }`}
-                >
-                  Con XML Certificado (Fase 4)
-                </span>
-              </div>
-
-              <div
-                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
-                  isDarkMode
-                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
-                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`text-[9px] font-bold uppercase tracking-wider block ${
-                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                    }`}
-                  >
-                    En Edición / Auditoría
-                  </span>
-                  <Layers size={11} className={isDarkMode ? 'text-zinc-500' : 'text-slate-400'} />
-                </div>
-                <span
-                  className={`text-base font-extrabold font-mono block mt-0.5 ${
-                    isDarkMode ? 'text-white' : 'text-slate-900'
-                  }`}
-                >
-                  {inProgressCount.toLocaleString()}
-                </span>
-                <span
-                  className={`text-[9px] font-medium block ${
-                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                  }`}
-                >
-                  Listos para retomar (Fases 1-3)
-                </span>
-              </div>
-
-              <div
-                className={`p-2.5 rounded-none border transition-all shadow-2xs ${
-                  isDarkMode
-                    ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20'
-                    : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`text-[9px] font-bold uppercase tracking-wider block ${
-                      isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                    }`}
-                  >
-                    Cambios Auditados
-                  </span>
-                  <Activity size={11} className={isDarkMode ? 'text-zinc-500' : 'text-slate-400'} />
-                </div>
-                <span
-                  className={`text-base font-extrabold font-mono block mt-0.5 ${
-                    isDarkMode ? 'text-white' : 'text-slate-900'
-                  }`}
-                >
-                  {normalizedProcesses
-                    .reduce((acc, p) => acc + (Number(p.changesCount) || 0), 0)
-                    .toLocaleString()}
-                </span>
-                <span
-                  className={`text-[9px] font-medium block ${
-                    isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                  }`}
-                >
-                  Modificaciones de precios y celdas
-                </span>
-              </div>
-            </div>
-          </div>
-
           {/* Vista de Bitácora Global si el tab es 'timeline' */}
           {activeTab === 'timeline' ? (
             <div
@@ -1015,77 +1020,15 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               </div>
             </div>
           ) : (
-            /* ── GRILLA COMPACTA DE CATÁLOGOS (SOLO NOMBRE Y ESTADO; CLICK PARA ABRIR EXPEDIENTE) ── */
-            <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {filteredProcesses.map((proc) => (
-                <button
+            /* ── GRILLA COMPACTA DE CATÁLOGOS CON ESTILO Y ANIMACIÓN TOPOGRAPHY DEL HOME ── */
+            <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredProcesses.map((proc, index) => (
+                <CatalogTopographyCard
                   key={proc.id}
-                  type="button"
-                  onClick={() => setSelectedProcessId(proc.id)}
-                  title={`${proc.fileName} — ${proc.shortStatus}`}
-                  className={`group w-full min-w-0 text-left p-4 border rounded-none transition-all cursor-pointer flex flex-col justify-between gap-4 backdrop-blur-md ${
-                    isDarkMode
-                      ? proc.isCurrentActive
-                        ? 'bg-[#09090b]/90 border-white/30 hover:border-white/60 hover:bg-white/[0.04] shadow-[0_8px_24px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
-                        : 'bg-[#09090b]/70 border-white/10 hover:border-white/35 hover:bg-white/[0.03] shadow-[0_4px_18px_0_rgba(0,0,0,0.4),inset_0_1px_0_0_rgba(255,255,255,0.08)]'
-                      : proc.isCurrentActive
-                      ? 'bg-white border-slate-400 hover:border-slate-900 shadow-xs'
-                      : 'bg-white/90 border-slate-200/90 hover:border-slate-500 hover:bg-white shadow-2xs'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2.5 min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileCode2
-                        size={14}
-                        className={`shrink-0 ${
-                          isDarkMode ? 'text-zinc-400 group-hover:text-white' : 'text-slate-500 group-hover:text-slate-900'
-                        } transition-colors`}
-                      />
-                      <span
-                        className={`text-[12.5px] font-bold font-mono truncate ${
-                          isDarkMode ? 'text-white' : 'text-slate-900'
-                        }`}
-                      >
-                        {proc.fileName}
-                      </span>
-                    </div>
-                    <ArrowUpRight
-                      size={14}
-                      className={`shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
-                        isDarkMode
-                          ? 'text-zinc-600 group-hover:text-white'
-                          : 'text-slate-400 group-hover:text-slate-900'
-                      }`}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-none border inline-flex items-center gap-1.5 ${
-                        proc.isCompleted
-                          ? isDarkMode
-                            ? 'bg-white text-zinc-950 border-white'
-                            : 'bg-slate-900 text-white border-slate-900'
-                          : isDarkMode
-                          ? 'bg-white/[0.05] text-zinc-200 border-white/15'
-                          : 'bg-slate-100 text-slate-800 border-slate-300'
-                      }`}
-                    >
-                      {proc.isCompleted ? <CheckCircle2 size={10} /> : <Clock size={10} />}
-                      <span>{proc.shortStatus}</span>
-                    </span>
-
-                    {proc.isCurrentActive && (
-                      <span
-                        className={`text-[9px] font-mono uppercase tracking-wider ${
-                          isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-                        }`}
-                      >
-                        Activa
-                      </span>
-                    )}
-                  </div>
-                </button>
+                  proc={proc}
+                  index={index}
+                  onSelect={setSelectedProcessId}
+                />
               ))}
             </div>
           )}
