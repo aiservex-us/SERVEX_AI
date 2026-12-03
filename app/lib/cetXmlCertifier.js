@@ -1010,15 +1010,24 @@ export function normalizeExternalManufacturerCsv(incomingCsvText, baseCsvText = 
   }
 
   try {
-    const firstLine = incomingCsvText.trim().split(/\r?\n/)[0] || '';
-    const inDelimiter = firstLine.includes(';') ? ';' : ',';
+    const cleanIncoming = incomingCsvText.replace(/^\uFEFF/, '');
+    const firstLine = cleanIncoming.trim().split(/\r?\n/)[0] || '';
+    const semiCount = (firstLine.match(/;/g) || []).length;
+    const commaCount = (firstLine.match(/,/g) || []).length;
+    const tabCount = (firstLine.match(/\t/g) || []).length;
+    const inDelimiter =
+      tabCount > semiCount && tabCount > commaCount
+        ? '\t'
+        : semiCount >= commaCount && semiCount > 0
+        ? ';'
+        : ',';
 
     // Si ya contiene exactamente "Model #" y "List Price", pasar directo sin tocar nada (0ms)
     if (/model\s*#/i.test(firstLine) && /list\s*price/i.test(firstLine)) {
-      return { normalizedCsv: incomingCsvText, wasRemapped: false, mappedColumns: [] };
+      return { normalizedCsv: cleanIncoming, wasRemapped: false, mappedColumns: [] };
     }
 
-    const parsedIn = Papa.parse(incomingCsvText.trim(), {
+    const parsedIn = Papa.parse(cleanIncoming.trim(), {
       header: true,
       delimiter: inDelimiter,
       skipEmptyLines: true

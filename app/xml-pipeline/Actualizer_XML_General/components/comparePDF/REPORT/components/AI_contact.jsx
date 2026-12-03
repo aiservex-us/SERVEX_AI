@@ -2330,12 +2330,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         }
       }
 
-      // 2. Obtener csv_edit_raw o csv_new_raw para hidratar atributos completos de nuevos SKUs si existen
+      // 2. Obtener csv_new_raw (prioritario) o csv_edit_raw para hidratar atributos completos de nuevos SKUs si existen
       let activeEditedCsvStr =
         dbCsvNewRaw ||
         (typeof window !== 'undefined'
-          ? sessionStorage.getItem('csv_edit_raw') ||
-          sessionStorage.getItem('csv_new_raw') ||
+          ? sessionStorage.getItem('csv_new_raw') ||
+          sessionStorage.getItem('csv_edit_raw') ||
           localStorage.getItem(`csv_edit_raw_${tenantKey}`)
           : '') ||
         '';
@@ -2572,10 +2572,10 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       });
       setTimeout(() => {
         setMessages(prev => [
-          ...prev, 
-          { 
-            from: 'bot', 
-            text: 'Here is the catalog matrix preview:\n• **Live Matrix Editor:** Click **Edit & Update** in the table toolbar below (or select the catalog card inside **Historial de Procesos & Catálogos**) to open Export Data Client with Alysa.\n• **Complementary Excel Export:** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.', 
+          ...prev,
+          {
+            from: 'bot',
+            text: 'Here is the catalog matrix preview:\n• **Live Matrix Editor:** Click **Edit & Update** in the table toolbar below (or select the catalog card inside **Historial de Procesos & Catálogos**) to open Export Data Client with Alysa.\n• **Complementary Excel Export:** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.',
             toolId: 'xml_results',
             isNew: true
           }
@@ -2617,13 +2617,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       ]);
 
       try {
-        // 1. Recopilar de múltiples fuentes locales/estado para garantizar 0 fallas ante RLS
+        // 1. Recopilar de múltiples fuentes locales/estado priorizando csv_new_raw (subido por /importBase o sincronizado desde Export Data Client)
         let csvRawToSend = dbCsvRaw || (typeof window !== 'undefined' ? sessionStorage.getItem('csv_raw') : null) || null;
         let csvNewRawToSend =
           (typeof window !== 'undefined'
-            ? sessionStorage.getItem('csv_edit_raw') || sessionStorage.getItem('csv_new_raw')
+            ? sessionStorage.getItem('csv_new_raw')
             : null) ||
           dbCsvNewRaw ||
+          (typeof window !== 'undefined'
+            ? sessionStorage.getItem('csv_edit_raw')
+            : null) ||
           null;
         let xmlRawToSend = dbXmlRaw || (typeof window !== 'undefined' ? (sessionStorage.getItem('xml_raw') || sessionStorage.getItem('XM_CET_import')) : null) || null;
 
@@ -2642,7 +2645,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           const catData = rowMatch || null;
 
           if (catData) {
-            if (!csvNewRawToSend) csvNewRawToSend = catData.csv_edit_raw || catData.csv_new_raw;
+            if (!csvNewRawToSend) csvNewRawToSend = catData.csv_new_raw || catData.csv_edit_raw;
             if (!csvRawToSend) csvRawToSend = catData.csv_raw;
             if (!xmlRawToSend) {
               xmlRawToSend = catData.xml_raw || catData.XM_CET_import;
@@ -3281,6 +3284,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       }
 
       // ── PASO 0: Auto-Mapper Determinista de Encabezados del Fabricante y Validación de Coherencia ──
+      fileText = typeof fileText === 'string' ? fileText.replace(/^\uFEFF/, '') : fileText;
       const baseCsvContent = dbCsvRaw || (typeof window !== 'undefined' ? sessionStorage.getItem('csv_raw') : null);
       const { normalizedCsv } = normalizeExternalManufacturerCsv(fileText, baseCsvContent);
       if (normalizedCsv && normalizedCsv.trim()) {
@@ -3292,11 +3296,13 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       const tenantKey = await getActiveTenantKey();
       let backendCoh = null;
       try {
+        const authHeaders = await getAuthHeaders();
         const fd = new FormData();
         fd.append('company_name', tenantKey);
         fd.append('csv_new_raw', fileText);
         const cacheRes = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-new`, {
           method: 'POST',
+          headers: authHeaders,
           body: fd
         });
         backendCoh = await cacheRes.json().catch(() => ({}));
@@ -3337,9 +3343,13 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
       setDbCsvNewRaw(fileText);
 
-      // Persistir en sessionStorage y dispatch evento
+      // Persistir en sessionStorage/localStorage (sincronizando csv_new_raw y csv_edit_raw) y dispatch evento
       if (typeof window !== 'undefined') {
         sessionStorage.setItem('csv_new_raw', fileText);
+        sessionStorage.setItem('csv_edit_raw', fileText);
+        try {
+          localStorage.setItem(`csv_edit_raw_${tenantKey}`, fileText);
+        } catch (_) { }
         window.dispatchEvent(new CustomEvent('catalogCsvNewUpdated', { detail: { csvNewRaw: fileText } }));
       }
 
@@ -3372,10 +3382,11 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         }
       }
 
-      // Guardar en tabla ClientsSERVEX_General_Procces
+      // Guardar en tabla ClientsSERVEX_General_Procces (manteniendo sincronizado csv_edit_raw)
       const payload = {
         company_name: tenantKey,
         csv_new_raw: valToStore,
+        csv_edit_raw: valToStore,
         CSV_final: valToStore
       };
       if (currentUser?.id) payload.user_id = currentUser.id;
