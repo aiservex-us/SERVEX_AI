@@ -2,18 +2,17 @@
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useRouter } from 'next/navigation';
-import { 
-  AlertTriangle, 
-  ShieldAlert, 
-  Database, 
-  FileSpreadsheet, 
-  Sparkles, 
-  Trash2, 
-  RotateCcw, 
-  LogOut, 
-  Loader2, 
-  X 
+import {
+  AlertTriangle,
+  ShieldAlert,
+  Database,
+  FileSpreadsheet,
+  Sparkles,
+  Trash2,
+  RotateCcw,
+  LogOut,
+  Loader2,
+  X
 } from 'lucide-react';
 import { supabase, resolveTenantKey } from '@/app/lib/supabaseClient';
 import { purgeTenantData, purgeTenantDataBeacon } from './comparePDF/IncertData/components/delete_data';
@@ -28,7 +27,6 @@ export default function ExitPipelineModal({
 }) {
   const [mounted, setMounted] = useState(false);
   const [isPurging, setIsPurging] = useState(false);
-  const router = useRouter();
 
   useEffect(() => {
     setMounted(true);
@@ -72,7 +70,9 @@ export default function ExitPipelineModal({
       } else if (targetAction === 'signout') {
         try {
           await supabase.auth.signOut();
-        } catch (_) {}
+        } catch {
+          // noop
+        }
         window.location.href = '/';
       } else {
         window.location.href = '/panel';
@@ -93,151 +93,225 @@ export default function ExitPipelineModal({
 
   const isReload = exitType === 'reload';
 
+  const purgeItems = [
+    {
+      icon: Database,
+      label: 'Sesión activa de catálogo',
+      detail: 'Matriz temporal de trabajo y cambios no descargados',
+      tag: 'SESSION'
+    },
+    {
+      icon: FileSpreadsheet,
+      label: 'Buffers XML / CSV activos',
+      detail: 'Estado de comparación y vista previa temporal en curso',
+      tag: 'MATRIX'
+    },
+    {
+      icon: Sparkles,
+      label: 'Contexto del AI Harness',
+      detail: 'Memoria conversacional e historial de deshacer de esta sesión',
+      tag: 'HARNESS'
+    }
+  ];
+
   return createPortal(
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-      {/* Fondo con desenfoque cinematográfico adaptativo */}
-      <div 
-        className={`absolute inset-0 transition-opacity duration-300 animate-in fade-in ${
-          isDarkMode ? 'bg-black/80 backdrop-blur-md' : 'bg-slate-900/40 backdrop-blur-md'
+      {/* Backdrop arquitectónico limpio */}
+      <div
+        className={`absolute inset-0 transition-opacity duration-200 ${
+          isDarkMode ? 'bg-black/75 backdrop-blur-sm' : 'bg-zinc-950/35 backdrop-blur-sm'
         }`}
         onClick={() => !isPurging && onClose()}
       />
 
-      {/* Caja del Modal estilo Servex Copilot */}
-      <div 
+      {/* Contenedor del Modal — Estilo monocromático rounded-none coherente con Reportes y Auditoría */}
+      <div
         role="dialog"
         aria-modal="true"
-        className={`relative w-full max-w-md rounded-xl border backdrop-blur-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 font-sans z-10 transition-colors ${
+        className={`relative w-full max-w-[460px] rounded-none border overflow-hidden font-sans z-10 transition-colors ${
           isDarkMode
-            ? 'bg-[#09090b]/95 border-white/15 text-zinc-100 shadow-[0_25px_70px_-15px_rgba(0,0,0,0.9),inset_0_1px_0_0_rgba(255,255,255,0.08)]'
-            : 'bg-white/98 border-slate-200 text-slate-900 shadow-[0_25px_70px_-15px_rgba(15,23,42,0.18)]'
+            ? 'bg-[#09090b] border-white/15 text-zinc-100 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]'
+            : 'bg-white border-zinc-300 text-zinc-900 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.16)]'
         }`}
       >
-        {/* Resplandor superior sutil */}
-        <div className={`absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-36 rounded-full blur-3xl pointer-events-none ${
-          isDarkMode ? 'bg-rose-500/15' : 'bg-rose-500/10'
-        }`} />
+        {/* Top Meta Bar */}
+        <div
+          className={`px-5 py-2 border-b flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.14em] ${
+            isDarkMode
+              ? 'bg-white/[0.03] border-white/10 text-zinc-400'
+              : 'bg-zinc-50 border-zinc-200 text-zinc-500'
+          }`}
+        >
+          <span>SERVEX COPILOT · SESSION CONTROL</span>
+          <span
+            className={`px-1.5 py-0.5 text-[9px] font-bold tracking-widest border ${
+              isDarkMode
+                ? 'bg-white text-zinc-950 border-white'
+                : 'bg-zinc-950 text-white border-zinc-950'
+            }`}
+          >
+            IRREVERSIBLE
+          </span>
+        </div>
 
         {/* Header del modal */}
-        <div className={`px-6 py-4 border-b flex items-center justify-between relative z-10 ${
-          isDarkMode ? 'border-white/10' : 'border-slate-100'
-        }`}>
-          <div className="flex items-center gap-3">
-            <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shadow-sm shrink-0 ${
-              isDarkMode 
-                ? 'bg-rose-500/15 border-rose-500/30 text-rose-400' 
-                : 'bg-rose-50 border-rose-200 text-rose-600'
-            }`}>
-              {isReload ? <RotateCcw size={18} /> : <AlertTriangle size={18} />}
+        <div
+          className={`px-5 py-4 border-b flex items-start justify-between gap-3 ${
+            isDarkMode ? 'border-white/10 bg-[#09090b]' : 'border-zinc-200 bg-white'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`w-8 h-8 rounded-none border flex items-center justify-center shrink-0 mt-0.5 ${
+                isDarkMode
+                  ? 'bg-white/[0.04] border-white/15 text-white'
+                  : 'bg-zinc-100 border-zinc-300 text-zinc-900'
+              }`}
+            >
+              {isReload ? <RotateCcw size={15} /> : <AlertTriangle size={15} />}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className={`text-[14px] font-bold tracking-tight ${
-                  isDarkMode ? 'text-white' : 'text-[#18181b]'
-                }`}>
-                  {isReload ? 'Reiniciar Proceso y Purgar Datos' : 'Eliminar Proceso y Salir'}
-                </h2>
-                <span className={`text-[9.5px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${
-                  isDarkMode 
-                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' 
-                    : 'bg-rose-100/80 text-rose-700 border-rose-200'
-                }`}>
-                  Irreversible
-                </span>
-              </div>
-              <p className={`text-[11px] mt-0.5 ${
-                isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-              }`}>
-                {isReload 
-                  ? 'Confirmación de recarga y descarte total de sesión'
-                  : 'Confirmación de salida y descarte de sesión'}
+              <h2
+                className={`text-[13.5px] font-semibold tracking-tight leading-snug ${
+                  isDarkMode ? 'text-white' : 'text-zinc-950'
+                }`}
+              >
+                {isReload ? 'Reiniciar Proceso y Purgar Sesión' : 'Descartar Proceso y Salir'}
+              </h2>
+              <p
+                className={`text-[11px] mt-0.5 leading-snug ${
+                  isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                }`}
+              >
+                {isReload
+                  ? 'Confirmación de reinicio y limpieza de sesión activa'
+                  : 'Confirmación de salida y descarte de sesión activa'}
               </p>
             </div>
           </div>
 
-          <button 
+          <button
             type="button"
             disabled={isPurging}
-            onClick={onClose} 
-            className={`p-1.5 rounded-md transition-colors disabled:opacity-40 cursor-pointer ${
-              isDarkMode 
-                ? 'text-zinc-400 hover:text-white hover:bg-white/10' 
-                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+            onClick={onClose}
+            className={`p-1.5 rounded-none border border-transparent transition-colors disabled:opacity-40 cursor-pointer ${
+              isDarkMode
+                ? 'text-zinc-400 hover:text-white hover:border-white/15 hover:bg-white/[0.04]'
+                : 'text-zinc-400 hover:text-zinc-900 hover:border-zinc-200 hover:bg-zinc-50'
             }`}
             title="Cerrar modal"
+            aria-label="Cerrar modal"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
-        
+
         {/* Cuerpo del modal */}
-        <div className="p-6 space-y-4 relative z-10">
-          <p className={`text-[13px] leading-relaxed ${
-            isDarkMode ? 'text-zinc-200' : 'text-slate-700'
-          }`}>
-            {isReload 
-              ? '¿Estás completamente seguro de que deseas recargar la página y descartar el proceso?'
-              : '¿Estás completamente seguro de que deseas salir del XML Pipeline y descartar el proceso?'}
+        <div className="px-5 py-4 space-y-4">
+          <p
+            className={`text-[12.5px] leading-relaxed ${
+              isDarkMode ? 'text-zinc-200' : 'text-zinc-800'
+            }`}
+          >
+            {isReload
+              ? '¿Confirmas que deseas recargar la página y descartar el proceso actual?'
+              : '¿Confirmas que deseas salir del XML Pipeline y descartar el proceso actual?'}
           </p>
 
-          <p className={`text-[12px] leading-relaxed ${
-            isDarkMode ? 'text-zinc-300' : 'text-slate-600'
-          }`}>
-            Por optimización del sistema, todo lo realizado hasta el momento en este catálogo será <strong className={isDarkMode ? 'text-white font-semibold' : 'text-[#18181b] font-semibold'}>eliminado automáticamente</strong> de Supabase. La tabla <code className={`px-1.5 py-0.5 rounded text-[11px] font-mono border ${
-              isDarkMode ? 'text-rose-300 bg-white/5 border-white/10' : 'text-rose-700 bg-rose-50/80 border-rose-200/80'
-            }`}>ClientsSERVEX_General_Procces</code> quedará <strong className={isDarkMode ? 'text-white font-semibold' : 'text-[#18181b] font-semibold'}>completamente vacía</strong>, tal como al accionar el botón de eliminar proceso.
-          </p>
-
-          {/* Banner de advertencia */}
-          <div className={`border rounded-lg p-3.5 flex items-start gap-3 text-left ${
-            isDarkMode 
-              ? 'bg-rose-950/30 border-rose-500/25 text-rose-200/90' 
-              : 'bg-rose-50/80 border-rose-200 text-rose-900'
-          }`}>
-            <ShieldAlert className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`} size={16} />
+          {/* Nota ejecutiva con borde arquitectónico lateral */}
+          <div
+            className={`border border-l-2 p-3 flex items-start gap-2.5 text-left rounded-none ${
+              isDarkMode
+                ? 'bg-white/[0.025] border-white/10 border-l-white text-zinc-300'
+                : 'bg-zinc-50 border-zinc-200 border-l-zinc-950 text-zinc-700'
+            }`}
+          >
+            <ShieldAlert
+              className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}
+              size={14}
+            />
             <p className="text-[11.5px] leading-relaxed">
-              En la base de datos de Supabase <strong>no quedará guardado nada</strong> de lo que hayas hecho si recargas o sales ahora. Para actualizar o auditar de nuevo, <strong>deberás volver a subir el catálogo XML maestro</strong>.
+              Los cambios temporales de esta sesión se limpiarán automáticamente. Si deseas trabajar de nuevo sobre este catálogo más adelante,{' '}
+              <strong className={isDarkMode ? 'text-white font-semibold' : 'text-zinc-950 font-semibold'}>
+                deberás volver a cargar tu archivo XML maestro
+              </strong>
+              .
             </p>
           </div>
 
-          {/* Lista visual de componentes a purgar */}
-          <div className={`rounded-lg border p-3.5 space-y-2.5 ${
-            isDarkMode 
-              ? 'bg-white/[0.02] border-white/10 text-zinc-300' 
-              : 'bg-slate-50/80 border-slate-200 text-slate-700'
-          }`}>
-            <span className={`text-[10px] font-bold uppercase tracking-wider block ${
-              isDarkMode ? 'text-zinc-400' : 'text-slate-500'
-            }`}>
-              Elementos incluidos en la purga:
-            </span>
-            <div className="flex items-center gap-2.5 text-[11.5px]">
-              <Database size={14} className={isDarkMode ? 'text-rose-400/80 shrink-0' : 'text-rose-600/80 shrink-0'} />
-              <span>Tabla <strong className={isDarkMode ? 'text-zinc-200 font-medium' : 'text-[#18181b] font-medium'}>ClientsSERVEX_General_Procces</strong> (100% vacía)</span>
+          {/* Tabla/Lista estructurada de elementos incluidos en la limpieza */}
+          <div
+            className={`rounded-none border ${
+              isDarkMode ? 'border-white/10 bg-white/[0.015]' : 'border-zinc-200 bg-white'
+            }`}
+          >
+            <div
+              className={`px-3 py-1.5 border-b flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.12em] ${
+                isDarkMode
+                  ? 'border-white/10 bg-white/[0.03] text-zinc-400'
+                  : 'border-zinc-200 bg-zinc-50 text-zinc-500'
+              }`}
+            >
+              <span>Alcance de limpieza</span>
+              <span>3 módulos</span>
             </div>
-            <div className="flex items-center gap-2.5 text-[11.5px]">
-              <FileSpreadsheet size={14} className={isDarkMode ? 'text-rose-400/80 shrink-0' : 'text-rose-600/80 shrink-0'} />
-              <span>Archivos XML/CSV en Bucket <strong className={isDarkMode ? 'text-zinc-200 font-medium' : 'text-[#18181b] font-medium'}>catalogs-storage</strong></span>
-            </div>
-            <div className="flex items-center gap-2.5 text-[11.5px]">
-              <Sparkles size={14} className={isDarkMode ? 'text-rose-400/80 shrink-0' : 'text-rose-600/80 shrink-0'} />
-              <span>Memoria de sesión y contexto del Agente IA</span>
+            <div className={isDarkMode ? 'divide-y divide-white/10' : 'divide-y divide-zinc-200'}>
+              {purgeItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <div key={item.tag} className="px-3 py-2.5 flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Icon
+                        size={13}
+                        className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}
+                      />
+                      <div className="min-w-0">
+                        <div
+                          className={`text-[11.5px] font-medium leading-tight ${
+                            isDarkMode ? 'text-zinc-100' : 'text-zinc-900'
+                          }`}
+                        >
+                          {item.label}
+                        </div>
+                        <div
+                          className={`text-[10.5px] mt-0.5 leading-snug ${
+                            isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                          }`}
+                        >
+                          {item.detail}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border shrink-0 ${
+                        isDarkMode
+                          ? 'border-white/10 text-zinc-400 bg-white/[0.02]'
+                          : 'border-zinc-200 text-zinc-500 bg-zinc-50'
+                      }`}
+                    >
+                      {item.tag}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
 
         {/* Footer de acciones */}
-        <div className={`px-6 py-4 border-t flex items-center justify-between gap-2.5 relative z-10 ${
-          isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-slate-50/50 border-slate-100'
-        }`}>
-          <button 
+        <div
+          className={`px-5 py-3.5 border-t flex items-center justify-between gap-2 ${
+            isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-zinc-50 border-zinc-200'
+          }`}
+        >
+          <button
             type="button"
             disabled={isPurging}
             onClick={onClose}
-            className={`px-4 py-2 text-xs font-semibold rounded-md border transition-all cursor-pointer disabled:opacity-40 ${
-              isDarkMode 
-                ? 'bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border-white/10' 
-                : 'bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 border-slate-200 shadow-xs'
+            className={`px-3.5 py-2 text-[11.5px] font-medium rounded-none border transition-colors cursor-pointer disabled:opacity-40 ${
+              isDarkMode
+                ? 'bg-transparent hover:bg-white/[0.06] text-zinc-300 hover:text-white border-white/15'
+                : 'bg-white hover:bg-zinc-100 text-zinc-700 hover:text-zinc-950 border-zinc-300'
             }`}
           >
             Cancelar
@@ -250,33 +324,33 @@ export default function ExitPipelineModal({
                   type="button"
                   disabled={isPurging}
                   onClick={() => handleConfirmAction('exit')}
-                  className={`px-3.5 py-2 text-xs font-semibold rounded-md border transition-all cursor-pointer disabled:opacity-40 flex items-center gap-1.5 ${
-                    isDarkMode 
-                      ? 'bg-white/10 hover:bg-white/15 text-zinc-300 hover:text-white border-white/10' 
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200 shadow-xs'
+                  className={`px-3 py-2 text-[11.5px] font-medium rounded-none border transition-colors cursor-pointer disabled:opacity-40 flex items-center gap-1.5 ${
+                    isDarkMode
+                      ? 'bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200 hover:text-white border-white/15'
+                      : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
                   }`}
                 >
-                  <LogOut size={13} />
+                  <LogOut size={12} />
                   <span>Salir al Panel</span>
                 </button>
-                <button 
+                <button
                   type="button"
                   onClick={() => handleConfirmAction('reload')}
                   disabled={isPurging}
-                  className={`px-4 py-2 text-xs font-semibold rounded-md transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer active:scale-[0.98] ${
+                  className={`px-4 py-2 text-[11.5px] font-semibold rounded-none border transition-colors disabled:opacity-50 flex items-center gap-2 cursor-pointer ${
                     isDarkMode
-                      ? 'text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 shadow-[0_0_20px_rgba(225,29,72,0.35)] border border-rose-500/40'
-                      : 'text-white bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-600/25 border border-rose-600'
+                      ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                      : 'bg-zinc-950 text-white hover:bg-zinc-800 border-zinc-950'
                   }`}
                 >
                   {isPurging ? (
                     <>
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>Purgando base de datos...</span>
+                      <Loader2 size={13} className="animate-spin" />
+                      <span>Purgando sesión...</span>
                     </>
                   ) : (
                     <>
-                      <RotateCcw size={14} />
+                      <RotateCcw size={13} />
                       <span>Descartar y Recargar</span>
                     </>
                   )}
@@ -288,32 +362,32 @@ export default function ExitPipelineModal({
                   type="button"
                   disabled={isPurging}
                   onClick={() => handleConfirmAction('signout')}
-                  className={`px-3.5 py-2 text-xs font-semibold rounded-md border transition-all cursor-pointer disabled:opacity-40 ${
+                  className={`px-3 py-2 text-[11.5px] font-medium rounded-none border transition-colors cursor-pointer disabled:opacity-40 ${
                     isDarkMode
-                      ? 'bg-white/5 hover:bg-rose-500/10 text-zinc-300 hover:text-rose-200 border-white/10 hover:border-rose-500/20'
-                      : 'bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border-slate-200 hover:border-rose-200'
+                      ? 'bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200 hover:text-white border-white/15'
+                      : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
                   }`}
                 >
                   Cerrar Sesión
                 </button>
-                <button 
+                <button
                   type="button"
                   onClick={() => handleConfirmAction('exit')}
                   disabled={isPurging}
-                  className={`px-4 py-2 text-xs font-semibold rounded-md transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer active:scale-[0.98] ${
+                  className={`px-4 py-2 text-[11.5px] font-semibold rounded-none border transition-colors disabled:opacity-50 flex items-center gap-2 cursor-pointer ${
                     isDarkMode
-                      ? 'text-white bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 shadow-[0_0_20px_rgba(225,29,72,0.35)] border border-rose-500/40'
-                      : 'text-white bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-600/25 border border-rose-600'
+                      ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                      : 'bg-zinc-950 text-white hover:bg-zinc-800 border-zinc-950'
                   }`}
                 >
                   {isPurging ? (
                     <>
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>Purgando base de datos...</span>
+                      <Loader2 size={13} className="animate-spin" />
+                      <span>Purgando sesión...</span>
                     </>
                   ) : (
                     <>
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                       <span>Descartar y Salir</span>
                     </>
                   )}
@@ -327,4 +401,3 @@ export default function ExitPipelineModal({
     document.body
   );
 }
-
