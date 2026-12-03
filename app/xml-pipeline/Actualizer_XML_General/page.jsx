@@ -121,26 +121,69 @@ export default function MenuInicial() {
   // Nota: El refresco de página (F5, Ctrl+R, Cmd+R o botón ↻ del navegador) NO borra ni reinicia el proceso.
   // La purga del proceso ocurre ÚNICAMENTE cuando el usuario confirma "Descartar y Salir" en ExitPipelineModal o en DeleteData.
 
-  // Bloqueo estricto del botón ATRÁS (←) del navegador e intercepción con Modal Personalizado
+  // Bloqueo del botón ATRÁS (←) del navegador SOLO después de estabilizar el login OAuth y la hidratación inicial
   useEffect(() => {
-    // Insertamos estado centinela en el historial para interceptar retrocesos
-    window.history.pushState({ isPipelineGuard: true }, '', window.location.href);
+    const mountedAt = Date.now();
+    let isGuardArmed = false;
+    let armTimer = null;
+
+    const hasOAuthParams = () => {
+      try {
+        const hash = window.location.hash || '';
+        const search = window.location.search || '';
+        return /(?:access_token|refresh_token|provider_token|token_type)=|[?&]code=/.test(`${hash}${search}`);
+      } catch (_) {
+        return false;
+      }
+    };
+
+    const armSentinel = () => {
+      if (hasOAuthParams()) {
+        // Esperar a que Supabase Auth termine de consumir y limpiar el hash/código OAuth antes de armar el centinela
+        armTimer = setTimeout(armSentinel, 400);
+        return;
+      }
+      try {
+        const cleanUrl = `${window.location.pathname}${window.location.search}`;
+        if (!window.history.state?.isPipelineGuard) {
+          window.history.pushState(
+            { ...(window.history.state || {}), isPipelineGuard: true },
+            '',
+            cleanUrl
+          );
+        }
+        isGuardArmed = true;
+      } catch (_) {}
+    };
+
+    // Dar ventana de gracia tras login/navegación inicial para que el usuario entre directo al chat
+    armTimer = setTimeout(armSentinel, 1200);
 
     const handlePopState = () => {
       if (typeof window !== 'undefined' && window.__BYPASS_BEFOREUNLOAD__) {
         return;
       }
+      if (!isGuardArmed || Date.now() - mountedAt < 1800 || hasOAuthParams()) {
+        return;
+      }
 
-      // Bloquear retroceso inmediato re-insertando la URL
-      window.history.pushState({ isPipelineGuard: true }, '', window.location.href);
+      // Bloquear retroceso re-insertando la URL limpia y mostrar el modal de confirmación
+      try {
+        const cleanUrl = `${window.location.pathname}${window.location.search}`;
+        window.history.pushState(
+          { ...(window.history.state || {}), isPipelineGuard: true },
+          '',
+          cleanUrl
+        );
+      } catch (_) {}
 
-      // Desplegar nuestro modal idéntico a deleteData
       setExitActionType('exit');
       setShowExitModal(true);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => {
+      if (armTimer) clearTimeout(armTimer);
       window.removeEventListener('popstate', handlePopState);
     };
   }, []);
