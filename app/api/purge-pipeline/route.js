@@ -6,54 +6,100 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PU
 
 const supabase = createClient(supabaseUrl, supabaseKey);
 
+function isCrossTenantViolation(authenticatedUid, targetTenant) {
+  if (!authenticatedUid || !targetTenant) return false;
+  const clean = String(targetTenant).trim();
+  if (clean.startsWith('General_Procces_')) {
+    const suffix = clean.slice('General_Procces_'.length);
+    if (suffix && !suffix.startsWith('guest_') && suffix !== authenticatedUid) {
+      return true;
+    }
+  }
+  return false;
+}
+
 async function handlePurge(req) {
   let tenant = 'General_Procces';
   let userId = null;
+  let bodyToken = null;
 
   try {
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'DELETE') {
       const text = await req.text();
       if (text) {
         try {
           const body = JSON.parse(text);
-          if (body?.tenant) tenant = body.tenant;
-          if (body?.user_id) userId = body.user_id;
+          if (body?.tenant) tenant = String(body.tenant).trim();
+          if (body?.user_id) userId = String(body.user_id).trim();
+          if (body?.access_token) bodyToken = String(body.access_token).trim();
         } catch (_) {
-          // Si el body es un string plano
           tenant = text.trim() || 'General_Procces';
         }
       }
-    } else {
-      const { searchParams } = new URL(req.url);
-      tenant = searchParams.get('tenant') || 'General_Procces';
-      userId = searchParams.get('user_id') || null;
     }
   } catch (_) {}
 
+  // Validación JWT + Anti-IDOR (acepta header Authorization o access_token en body para sendBeacon)
+  const authHeader = (req.headers.get('authorization') || '').trim();
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : bodyToken;
+
+  const requireStrictAuth = String(process.env.REQUIRE_AUTH_JWT || 'false').toLowerCase() === 'true';
+
+  if (bearerToken && !bearerToken.startsWith('sb_publishable_')) {
+    try {
+      const { data: authData, error: authErr } = await supabase.auth.getUser(bearerToken);
+      const verifiedUid = authData?.user?.id || null;
+      if (authErr || !verifiedUid) {
+        return NextResponse.json(
+          { status: 'error', message: 'Invalid or expired authentication token.' },
+          { status: 401 }
+        );
+      }
+      if (isCrossTenantViolation(verifiedUid, tenant)) {
+        return NextResponse.json(
+          { status: 'error', message: 'Access denied: tenant mismatch.' },
+          { status: 403 }
+        );
+      }
+      userId = verifiedUid;
+    } catch (_) {
+      return NextResponse.json(
+        { status: 'error', message: 'Authentication verification failed.' },
+        { status: 401 }
+      );
+    }
+  } else if (requireStrictAuth) {
+    return NextResponse.json(
+      { status: 'error', message: 'Authentication required.' },
+      { status: 401 }
+    );
+  }
+
   try {
-    // 1. Prioridad #1: Eliminar EXCLUSIVAMENTE el registro de sesión temporal del tenant/usuario solicitante
-    //    (Los registros históricos en ClientsSERVEX_Process_History y sus archivos en Storage se preservan)
+    // 1. Eliminar EXCLUSIVAMENTE el registro de sesión temporal del tenant/usuario solicitante
     const dbDeletePromises = [
       supabase.from('ClientsSERVEX_General_Procces').delete().eq('company_name', tenant)
     ];
 
-    // 2. En paralelo con timeout rápido: Notificar al backend de Python (solo cachés RAM de este tenant) y activar warmup
+    // 2. En paralelo con timeout rápido: Notificar al backend de Python (reenviando Authorization si existe)
     const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
+    const backendHeaders = bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {};
     const backendNotifyPromise = (async () => {
       try {
         await Promise.allSettled([
-          fetch(`${backendUrl}/api/v1/cet-ai-engine/clear-session?company_name=${encodeURIComponent(tenant)}&skip_db=1`, { method: 'POST', signal: AbortSignal.timeout(1200) }),
-          fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenant)}/clear-session?skip_db=1`, { method: 'POST', signal: AbortSignal.timeout(1200) }),
-          fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenant)}/agent/history`, { method: 'DELETE', signal: AbortSignal.timeout(1200) }),
-          fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenant)}/agent/warmup`, { method: 'POST', signal: AbortSignal.timeout(1200) }),
+          fetch(`${backendUrl}/api/v1/cet-ai-engine/clear-session?company_name=${encodeURIComponent(tenant)}&skip_db=1`, { method: 'POST', headers: backendHeaders, signal: AbortSignal.timeout(1200) }),
+          fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenant)}/clear-session?skip_db=1`, { method: 'POST', headers: backendHeaders, signal: AbortSignal.timeout(1200) }),
+          fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenant)}/agent/history`, { method: 'DELETE', headers: backendHeaders, signal: AbortSignal.timeout(1200) }),
+          fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenant)}/agent/warmup`, { method: 'POST', headers: backendHeaders, signal: AbortSignal.timeout(1200) }),
         ]);
       } catch (_) {}
     })();
 
-    // Ejecutar borrado de sesión activa y notificación en paralelo asegurando completitud
     await Promise.allSettled([...dbDeletePromises, backendNotifyPromise]);
 
-    // 4. Montar inmediatamente la fila base del tenant/usuario para que su DB NUNCA quede vacía
+    // 3. Re-montar la fila base limpia del tenant/usuario
     try {
       const cleanRow = {
         company_name: tenant,
@@ -88,23 +134,19 @@ async function handlePurge(req) {
 
     return NextResponse.json({
       status: 'success',
-      message: `ClientsSERVEX_General_Procces y datos de ${tenant} purgados exitosamente`,
+      message: `Sesión de ${tenant} reiniciada exitosamente`,
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
     console.error('Purge error:', err);
     return NextResponse.json(
-      { status: 'error', message: err?.message || 'Error durante la purga' },
+      { status: 'error', message: 'Error durante la purga de sesión' },
       { status: 500 }
     );
   }
 }
 
 export async function POST(req) {
-  return handlePurge(req);
-}
-
-export async function GET(req) {
   return handlePurge(req);
 }
 

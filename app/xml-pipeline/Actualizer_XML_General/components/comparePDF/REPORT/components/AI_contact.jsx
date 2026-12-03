@@ -12,7 +12,8 @@ import {
   saveProcessHistoryCheckpoint,
   ensureGeneralProcessBaseRecord,
   getActiveTenantKey,
-  getActiveTenantKeySync
+  getActiveTenantKeySync,
+  getAuthHeaders
 } from '@/app/lib/supabaseClient';
 import {
   Plus, Mic, MicOff, ChevronDown, Database, Sparkles,
@@ -2788,7 +2789,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
       const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/agent/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           messages: historyPayload,
           raw_messages: [...messages.filter(msg => msg.text).slice(-15), { from: "user", text: queryToSend, time: now }],

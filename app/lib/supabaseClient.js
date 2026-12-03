@@ -67,6 +67,14 @@ export function getActiveAccessTokenSync() {
   return null;
 }
 
+export function getAuthHeaders(extraHeaders = {}) {
+  const token = getActiveAccessTokenSync();
+  if (token) {
+    return { ...extraHeaders, Authorization: `Bearer ${token}` };
+  }
+  return { ...extraHeaders };
+}
+
 function _getOrCreateGuestTenantId() {
   if (typeof window === 'undefined') return null;
   try {

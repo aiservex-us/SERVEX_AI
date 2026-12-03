@@ -19,6 +19,7 @@ import {
   resolveTenantKey,
   getActiveUserIdSync,
   getActiveAccessTokenSync,
+  getAuthHeaders,
   setActiveProcessHistoryIdSync
 } from '@/app/lib/supabaseClient';
 import { resetClientTracking } from '@/app/lib/trackingClient';
@@ -29,7 +30,11 @@ export const purgeTenantDataBeacon = (currentTenant = 'General_Procces') => {
   const effectiveTenant = resolveTenantKeySync(currentTenant);
   const uid = getActiveUserIdSync();
   const token = getActiveAccessTokenSync();
-  const payload = JSON.stringify({ tenant: effectiveTenant, user_id: uid || undefined });
+  const payload = JSON.stringify({
+    tenant: effectiveTenant,
+    user_id: uid || undefined,
+    access_token: token || undefined
+  });
 
   // 1. Next.js internal API via sendBeacon
   try {
@@ -44,7 +49,7 @@ export const purgeTenantDataBeacon = (currentTenant = 'General_Procces') => {
     fetch('/api/purge-pipeline', {
       method: 'POST',
       body: payload,
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       keepalive: true
     }).catch(() => {});
   } catch (_) {}
@@ -66,10 +71,11 @@ export const purgeTenantDataBeacon = (currentTenant = 'General_Procces') => {
 
   // 4. Backend clear session con keepalive (aislado por tenant, sin borrar filas de otros usuarios)
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
+  const authHeaders = getAuthHeaders();
   try {
-    fetch(`${backendUrl}/api/v1/cet-ai-engine/clear-session?company_name=${encodeURIComponent(effectiveTenant)}&skip_db=1`, { method: 'POST', keepalive: true }).catch(() => {});
-    fetch(`${backendUrl}/api/v1/${encodeURIComponent(effectiveTenant)}/clear-session?skip_db=1`, { method: 'POST', keepalive: true }).catch(() => {});
-    fetch(`${backendUrl}/api/v1/${encodeURIComponent(effectiveTenant)}/agent/history`, { method: 'DELETE', keepalive: true }).catch(() => {});
+    fetch(`${backendUrl}/api/v1/cet-ai-engine/clear-session?company_name=${encodeURIComponent(effectiveTenant)}&skip_db=1`, { method: 'POST', headers: authHeaders, keepalive: true }).catch(() => {});
+    fetch(`${backendUrl}/api/v1/${encodeURIComponent(effectiveTenant)}/clear-session?skip_db=1`, { method: 'POST', headers: authHeaders, keepalive: true }).catch(() => {});
+    fetch(`${backendUrl}/api/v1/${encodeURIComponent(effectiveTenant)}/agent/history`, { method: 'DELETE', headers: authHeaders, keepalive: true }).catch(() => {});
   } catch (_) {}
 };
 
@@ -108,17 +114,18 @@ export const purgeTenantData = async (currentTenant = 'General_Procces') => {
     fetch('/api/purge-pipeline', {
       method: 'POST',
       body: JSON.stringify({ tenant: effectiveTenant, user_id: uid || undefined, preserve_storage: true }),
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       signal: AbortSignal.timeout(1800)
     }).catch(() => {})
   ]);
 
   // 2. Notificación al backend en paralelo (aislada al tenant)
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
+  const authHeaders = getAuthHeaders();
   const backendPromise = Promise.allSettled([
-    fetch(backendUrl + '/api/v1/cet-ai-engine/clear-session?company_name=' + encodeURIComponent(effectiveTenant) + '&skip_db=1', { method: 'POST', keepalive: true, signal: AbortSignal.timeout(1200) }).catch(() => {}),
-    fetch(backendUrl + '/api/v1/' + encodeURIComponent(effectiveTenant) + '/clear-session?skip_db=1', { method: 'POST', keepalive: true, signal: AbortSignal.timeout(1200) }).catch(() => {}),
-    fetch(backendUrl + '/api/v1/' + encodeURIComponent(effectiveTenant) + '/agent/history', { method: 'DELETE', keepalive: true, signal: AbortSignal.timeout(1200) }).catch(() => {})
+    fetch(backendUrl + '/api/v1/cet-ai-engine/clear-session?company_name=' + encodeURIComponent(effectiveTenant) + '&skip_db=1', { method: 'POST', headers: authHeaders, keepalive: true, signal: AbortSignal.timeout(1200) }).catch(() => {}),
+    fetch(backendUrl + '/api/v1/' + encodeURIComponent(effectiveTenant) + '/clear-session?skip_db=1', { method: 'POST', headers: authHeaders, keepalive: true, signal: AbortSignal.timeout(1200) }).catch(() => {}),
+    fetch(backendUrl + '/api/v1/' + encodeURIComponent(effectiveTenant) + '/agent/history', { method: 'DELETE', headers: authHeaders, keepalive: true, signal: AbortSignal.timeout(1200) }).catch(() => {})
   ]);
 
   // Esperar el borrado de base de datos con un límite de tiempo de 1.8 segundos para máxima fluidez

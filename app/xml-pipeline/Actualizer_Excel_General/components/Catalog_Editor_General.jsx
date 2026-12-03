@@ -9,6 +9,7 @@ import {
   upsertGeneralProcessRecord,
   getActiveTenantKey,
   getActiveTenantKeySync,
+  getAuthHeaders,
   getActiveProcessHistoryIdSync,
   syncCatalogDraftToHistory
 } from '@/app/lib/supabaseClient';
@@ -1159,7 +1160,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         try {
           const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/matrix-editor/mcp-chat`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               message: query,
               company_name: tenantKey,
@@ -1188,7 +1189,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         if (!data || !data.reply) {
           const fallbackRes = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/agent/chat`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               messages: [
                 ...chatMessages.slice(-6).map((m) => ({
