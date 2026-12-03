@@ -21,6 +21,8 @@ import {
   Check,
   X,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileCode2,
   Table,
   Code2,
@@ -551,6 +553,20 @@ export default function XMLActualizerViewer({
     });
   }, []);
 
+  const scrollMatrixHorizontally = useCallback((direction) => {
+    const el = tableContainerRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction === 'left' ? -360 : 360, behavior: 'smooth' });
+  }, []);
+
+  const handleMatrixWheel = useCallback((e) => {
+    const el = tableContainerRef.current;
+    if (!el) return;
+    if (e.shiftKey && Math.abs(e.deltaY) > 0 && Math.abs(e.deltaX) === 0) {
+      el.scrollLeft += e.deltaY;
+    }
+  }, []);
+
   useEffect(() => {
     if (tableContainerRef.current) {
       tableContainerRef.current.scrollTop = 0;
@@ -1021,21 +1037,9 @@ export default function XMLActualizerViewer({
 
   return (
     <div className={`w-full h-full flex flex-col font-sans antialiased select-none ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
-      {/* ── CONTENEDOR PRINCIPAL DIVIDIDO (IDÉNTICO A EXPORT DATA CLIENT): IZQUIERDA TABLA / DERECHA CHAT ALYSA RESIZABLE ── */}
-      <div
-        ref={splitContainerRef}
-        className="flex-1 w-full min-h-0 flex flex-col lg:flex-row overflow-hidden relative"
-      >
-        {/* Overlay invisible durante el resize */}
-        {isResizingChat && (
-          <div className="fixed inset-0 z-[9999] cursor-col-resize select-none" />
-        )}
-
-        {/* ── COLUMNA IZQUIERDA: HERRAMIENTAS, TABLA INTERACTIVA O VISOR XML (IDÉNTICO EN ANCHO Y ESTILOS) ── */}
-        <div
-          style={isLgScreen ? { width: `${100 - chatWidthPercent}%` } : undefined}
-          className="w-full min-w-0 h-full flex flex-col overflow-hidden"
-        >
+      {/* ── CONTENEDOR PRINCIPAL DE SOLO DATOS (100% ANCHO, SIN PANEL DE CHAT) ── */}
+      <div className="flex-1 w-full min-h-0 flex flex-col overflow-hidden relative">
+        <div className="w-full min-w-0 flex-1 h-full flex flex-col overflow-hidden">
           {/* ── SUB-BARRA DE HERRAMIENTAS: BÚSQUEDA, FILTROS Y ACCIONES (OCUPA EL 100% HASTA EL CHAT) ── */}
           <div
             className={`w-full min-w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b backdrop-blur-md ${
@@ -1221,127 +1225,147 @@ export default function XMLActualizerViewer({
 
           {/* ── CUERPO: TABLA MATRICIAL VIRTUALIZADA O VISOR DE CÓDIGO XML ── */}
           {viewMode === 'matrix' ? (
-            <div
-              ref={tableContainerRef}
-              onScroll={handleTableScroll}
-              className={`flex-1 min-h-0 w-full overflow-auto custom-scrollbar relative ${
-                isDarkMode ? 'bg-transparent' : 'bg-white/40'
-              }`}
-            >
-              {filteredRows.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 text-center">
-                  <Table size={28} className="opacity-30 mb-2" />
-                  <p className="text-xs font-semibold opacity-70">No hay productos que coincidan con los filtros aplicados</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchTerm('');
-                      setMcpActiveSkuFilter(null);
-                      setSelectedTypologyFilter('');
-                      setSelectedFamilyFilter('');
-                      setFilterMode('all');
-                    }}
-                    className={`mt-2 px-2.5 py-1 rounded text-[10px] font-semibold border cursor-pointer ${
-                      isDarkMode ? 'bg-white/5 hover:bg-white/10 border-white/10' : 'bg-white hover:bg-slate-100 border-slate-300'
-                    }`}
-                  >
-                    Restablecer filtros
-                  </button>
-                </div>
-              ) : (
-                <table className="w-full border-collapse text-left font-mono text-[10.5px]">
-                  <thead
-                    className={`sticky top-0 z-20 backdrop-blur-md border-b select-none ${
-                      isDarkMode
-                        ? 'bg-[#09090b]/95 border-white/10 text-zinc-300'
-                        : 'bg-white/95 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    <tr>
-                      <th className="py-2 px-2.5 text-[9.5px] font-bold uppercase tracking-wider text-center w-10 border-r border-transparent">
-                        #
-                      </th>
-                      {headers.map((h, colIdx) => (
+            <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
+              <div
+                ref={tableContainerRef}
+                onScroll={handleTableScroll}
+                onWheel={handleMatrixWheel}
+                className={`flex-1 min-h-0 w-full overflow-x-scroll overflow-y-auto alysa-x-scroll custom-scrollbar relative ${
+                  isDarkMode ? 'bg-transparent' : 'alysa-light-scroll bg-white/40'
+                }`}
+              >
+                {filteredRows.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-20 text-center">
+                    <Table size={28} className="opacity-30 mb-2" />
+                    <p className="text-xs font-semibold opacity-70">No hay productos que coincidan con los filtros aplicados</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setMcpActiveSkuFilter(null);
+                        setSelectedTypologyFilter('');
+                        setSelectedFamilyFilter('');
+                        setFilterMode('all');
+                      }}
+                      className={`mt-2 px-2.5 py-1 rounded text-[10px] font-semibold border cursor-pointer ${
+                        isDarkMode ? 'bg-white/5 hover:bg-white/10 border-white/10' : 'bg-white hover:bg-slate-100 border-slate-300'
+                      }`}
+                    >
+                      Restablecer filtros
+                    </button>
+                  </div>
+                ) : (
+                  <table className="w-max min-w-full table-auto border-collapse text-left font-mono text-[10.5px]">
+                    <thead
+                      className={`sticky top-0 z-20 backdrop-blur-md border-b select-none ${
+                        isDarkMode
+                          ? 'bg-[#09090b]/95 border-white/10 text-zinc-300'
+                          : 'bg-white/95 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <tr>
                         <th
-                          key={h}
-                          className={`py-2 px-3 text-[9.5px] font-bold uppercase tracking-wider border-r border-transparent ${
-                            h === 'List Price' || !BASE_HEADERS.includes(h) ? 'text-right' : 'text-left'
-                          } ${colIdx < 5 ? 'font-sans' : 'font-mono text-zinc-400'}`}
-                        >
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {virtualWindow.topSpacerHeight > 0 && (
-                      <tr aria-hidden="true" style={{ height: `${virtualWindow.topSpacerHeight}px` }}>
-                        <td colSpan={headers.length + 1} className="p-0 border-0" />
-                      </tr>
-                    )}
-
-                    {virtualWindow.visibleRows.map((row, idx) => {
-                      const globalRowIdx = virtualWindow.startIdx + idx + 1;
-                      const isEven = globalRowIdx % 2 === 0;
-
-                      return (
-                        <tr
-                          key={row['Model #'] || globalRowIdx}
-                          className={`border-b transition-colors ${
-                            isEven
-                              ? isDarkMode ? 'bg-white/[0.015]' : 'bg-slate-50/60'
-                              : 'bg-transparent'
-                          } ${
-                            isDarkMode ? 'border-white/5 hover:bg-white/[0.04]' : 'border-slate-100 hover:bg-slate-100/70'
+                          className={`sticky left-0 z-30 py-2 px-2.5 text-[9.5px] font-bold uppercase tracking-wider text-center w-10 min-w-[40px] border-r whitespace-nowrap ${
+                            isDarkMode
+                              ? 'bg-[#09090b]/95 border-white/10 text-zinc-400'
+                              : 'bg-white/95 border-slate-200 text-slate-500'
                           }`}
-                          style={{ height: `${ROW_HEIGHT}px` }}
                         >
-                          {/* Columna de numeración */}
-                          <td className="py-1.5 px-2 text-center text-[9px] text-zinc-500 font-mono select-none">
-                            {globalRowIdx}
-                          </td>
-
-                          {/* Celdas de datos en modo solo lectura */}
-                          {headers.map((colKey) => {
-                            const val = row[colKey];
-                            const isPrice = colKey === 'List Price' || !BASE_HEADERS.includes(colKey);
-                            const isModel = colKey === 'Model #';
-
-                            let displayVal = val !== undefined && val !== null ? String(val) : '';
-                            if (isPrice && displayVal !== '' && !Number.isNaN(Number(displayVal)) && Number(displayVal) > 0) {
-                              displayVal = `$${Number(displayVal).toLocaleString('en-US', { minimumFractionDigits: Number(displayVal) % 1 === 0 ? 0 : 2 })}`;
-                            }
-
-                            return (
-                              <td
-                                key={colKey}
-                                className={`py-1.5 px-3 truncate ${
-                                  isPrice ? 'text-right font-mono' : 'text-left font-sans'
-                                } ${
-                                  isModel
-                                    ? isDarkMode ? 'font-bold text-white font-mono' : 'font-bold text-slate-900 font-mono'
-                                    : isBasePriceColumn(colKey)
-                                    ? 'text-emerald-400 font-semibold'
-                                    : isDarkMode ? 'text-zinc-300' : 'text-slate-700'
-                                }`}
-                                title={String(val || '')}
-                              >
-                                {displayVal || '---'}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-
-                    {virtualWindow.bottomSpacerHeight > 0 && (
-                      <tr aria-hidden="true" style={{ height: `${virtualWindow.bottomSpacerHeight}px` }}>
-                        <td colSpan={headers.length + 1} className="p-0 border-0" />
+                          #
+                        </th>
+                        {headers.map((h, colIdx) => (
+                          <th
+                            key={h}
+                            className={`py-2 px-3 text-[9.5px] font-bold uppercase tracking-wider border-r whitespace-nowrap ${
+                              isDarkMode ? 'border-white/5' : 'border-slate-200/70'
+                            } ${
+                              h === 'List Price' || !BASE_HEADERS.includes(h) ? 'text-right' : 'text-left'
+                            } ${colIdx < 5 ? 'font-sans' : 'font-mono text-zinc-400'}`}
+                          >
+                            {h}
+                          </th>
+                        ))}
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              )}
+                    </thead>
+                    <tbody>
+                      {virtualWindow.topSpacerHeight > 0 && (
+                        <tr aria-hidden="true" style={{ height: `${virtualWindow.topSpacerHeight}px` }}>
+                          <td colSpan={headers.length + 1} className="p-0 border-0" />
+                        </tr>
+                      )}
+
+                      {virtualWindow.visibleRows.map((row, idx) => {
+                        const globalRowIdx = virtualWindow.startIdx + idx + 1;
+                        const isEven = globalRowIdx % 2 === 0;
+
+                        return (
+                          <tr
+                            key={row['Model #'] || globalRowIdx}
+                            className={`border-b transition-colors ${
+                              isEven
+                                ? isDarkMode ? 'bg-white/[0.015]' : 'bg-slate-50/60'
+                                : 'bg-transparent'
+                            } ${
+                              isDarkMode ? 'border-white/5 hover:bg-white/[0.04]' : 'border-slate-100 hover:bg-slate-100/70'
+                            }`}
+                            style={{ height: `${ROW_HEIGHT}px` }}
+                          >
+                            {/* Columna de numeración fija a la izquierda */}
+                            <td
+                              className={`sticky left-0 z-10 py-1.5 px-2 text-center text-[9px] text-zinc-500 font-mono select-none border-r whitespace-nowrap ${
+                                isDarkMode
+                                  ? 'bg-[#09090b] border-white/10'
+                                  : 'bg-white border-slate-200'
+                              }`}
+                            >
+                              {globalRowIdx}
+                            </td>
+
+                            {/* Celdas de datos en modo solo lectura */}
+                            {headers.map((colKey) => {
+                              const val = row[colKey];
+                              const isPrice = colKey === 'List Price' || !BASE_HEADERS.includes(colKey);
+                              const isModel = colKey === 'Model #';
+                              const isModelName = colKey === 'Model Name';
+
+                              let displayVal = val !== undefined && val !== null ? String(val) : '';
+                              if (isPrice && displayVal !== '' && !Number.isNaN(Number(displayVal)) && Number(displayVal) > 0) {
+                                displayVal = `$${Number(displayVal).toLocaleString('en-US', { minimumFractionDigits: Number(displayVal) % 1 === 0 ? 0 : 2 })}`;
+                              }
+
+                              return (
+                                <td
+                                  key={colKey}
+                                  className={`py-1.5 px-3 whitespace-nowrap ${
+                                    isModelName ? 'max-w-[280px] truncate' : ''
+                                  } ${
+                                    isPrice ? 'text-right font-mono' : 'text-left font-sans'
+                                  } ${
+                                    isModel
+                                      ? isDarkMode ? 'font-bold text-white font-mono' : 'font-bold text-slate-900 font-mono'
+                                      : isBasePriceColumn(colKey)
+                                      ? 'text-emerald-400 font-semibold'
+                                      : isDarkMode ? 'text-zinc-300' : 'text-slate-700'
+                                  }`}
+                                  title={String(val || '')}
+                                >
+                                  {displayVal || '---'}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+
+                      {virtualWindow.bottomSpacerHeight > 0 && (
+                        <tr aria-hidden="true" style={{ height: `${virtualWindow.bottomSpacerHeight}px` }}>
+                          <td colSpan={headers.length + 1} className="p-0 border-0" />
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </div>
           ) : isLargeXml ? (
             /* PANEL LIGERO PARA XML GRANDES (EVITA BLOQUEAR EL NAVEGADOR AL RENDERIZAR) */
@@ -1537,9 +1561,9 @@ export default function XMLActualizerViewer({
             </div>
           )}
 
-          {/* ── BARRA DE ESTADO INFERIOR (IDÉNTICA A EXPORT DATA CLIENT) ── */}
+          {/* ── BARRA DE ESTADO INFERIOR CON CONTROLES HORIZONTALES EN MODO MATRIZ ── */}
           <div
-            className={`w-full flex items-center justify-between py-1.5 px-3 bg-transparent border-t text-[10px] font-medium select-none ${
+            className={`w-full shrink-0 flex items-center justify-between py-1.5 px-3 bg-transparent border-t text-[10px] font-medium select-none ${
               isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-500'
             }`}
           >
@@ -1554,8 +1578,37 @@ export default function XMLActualizerViewer({
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 font-mono text-[9.5px] opacity-80">
-              <span>
+            <div className="flex items-center gap-2 font-mono text-[9.5px]">
+              {viewMode === 'matrix' && (
+                <div className="flex items-center gap-1.5">
+                  <span className="hidden sm:inline opacity-70">Scroll horizontal (Shift + rueda)</span>
+                  <button
+                    type="button"
+                    onClick={() => scrollMatrixHorizontally('left')}
+                    title="Desplazar tabla a la izquierda"
+                    className={`p-1 rounded-none border transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-white/5 border-white/15 hover:bg-white/15 text-zinc-300 hover:text-white'
+                        : 'bg-white border-slate-300 hover:bg-slate-100 text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ChevronLeft size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollMatrixHorizontally('right')}
+                    title="Desplazar tabla a la derecha"
+                    className={`p-1 rounded-none border transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-white/5 border-white/15 hover:bg-white/15 text-zinc-300 hover:text-white'
+                        : 'bg-white border-slate-300 hover:bg-slate-100 text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ChevronRight size={12} />
+                  </button>
+                </div>
+              )}
+              <span className="opacity-80">
                 {filteredRows.length > 0
                   ? `${virtualWindow.startIdx + 1}–${virtualWindow.endIdx} rendered`
                   : '0 rendered'}
@@ -1563,430 +1616,6 @@ export default function XMLActualizerViewer({
             </div>
           </div>
         </div>
-
-        {/* ── SEPARADOR INTERACTIVO ARRASTRABLE (SPLITTER REDIMENSIONABLE HASTA 50VW) ── */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          onMouseDown={handleStartResize}
-          onDoubleClick={handleResetResize}
-          className={`hidden lg:flex flex-col items-center justify-center w-2 relative z-30 shrink-0 cursor-col-resize select-none group transition-colors ${
-            isResizingChat
-              ? isDarkMode ? 'bg-white/10' : 'bg-slate-300'
-              : isDarkMode ? 'bg-transparent hover:bg-white/5' : 'bg-transparent hover:bg-slate-100'
-          }`}
-          title="Arrastra para redimensionar el panel de Alysa (hasta 50vw). Doble clic para restablecer (28%)."
-        >
-          <div
-            className={`w-px h-full transition-colors ${
-              isResizingChat
-                ? isDarkMode ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.6)]' : 'bg-zinc-900'
-                : isDarkMode ? 'bg-white/10 group-hover:bg-white/30' : 'bg-slate-200 group-hover:bg-slate-400'
-            }`}
-          />
-          <div
-            className={`absolute w-1 h-9 rounded-full transition-all duration-150 pointer-events-none ${
-              isResizingChat
-                ? isDarkMode ? 'bg-white scale-y-125' : 'bg-zinc-950 scale-y-125'
-                : isDarkMode
-                  ? 'bg-zinc-600 group-hover:bg-zinc-300'
-                  : 'bg-slate-400 group-hover:bg-slate-700'
-            }`}
-          />
-        </div>
-
-        {/* ── COLUMNA DERECHA: INTERFAZ DE CHAT ALYSA (IDÉNTICO A EXPORT DATA CLIENT, MODO LECTURA Y FILTROS) ── */}
-        <aside
-          style={isLgScreen ? { width: `${chatWidthPercent}%` } : undefined}
-          className={`w-full shrink-0 h-[340px] lg:h-full border-t lg:border-t-0 flex flex-col overflow-hidden relative ${
-            isDarkMode ? 'bg-transparent' : 'bg-white/60'
-          }`}
-        >
-          {/* Área de mensajes con scroll */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-4 space-y-3.5 custom-scrollbar select-text cursor-text">
-            {/* Mensaje de bienvenida oficial con el avatar SVG de Alysa */}
-            <div className="flex items-start gap-2.5">
-              <div className="flex-shrink-0 flex items-center justify-center pt-0.5">
-                <svg
-                  viewBox="60 180 870 640"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="w-5 h-5 flex-shrink-0 drop-shadow-sm"
-                >
-                  <rect x="593" y="197" width="153" height="149" rx="32" fill={isDarkMode ? '#d4d4d8' : '#27272a'} />
-                  <rect x="766" y="232" width="106" height="101" rx="22" fill="#a1a1aa" />
-                  <rect x="740" y="350" width="176" height="174" rx="36" fill={isDarkMode ? '#ffffff' : '#18181b'} />
-                  <path
-                    d="M 353 202 L 340 221 L 223 471 L 72 773 L 69 784 L 72 795 L 88 805 L 258 805 L 269 801 L 278 791 L 440 452 L 445 449 L 527 606 L 389 608 L 383 611 L 375 626 L 371 697 L 377 706 L 567 707 L 581 718 L 621 793 L 629 801 L 640 805 L 840 804 L 847 799 L 852 789 L 849 776 L 702 542 L 590 356 L 506 205 L 491 197 L 365 197 Z"
-                    fill={isDarkMode ? '#ffffff' : '#18181b'}
-                  />
-                </svg>
-              </div>
-
-              <div className="flex flex-col min-w-0 flex-1 gap-1.5">
-                <div className="flex items-baseline gap-1.5 px-0.5">
-                  <span className={`text-[10px] font-bold tracking-wide ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                    Alysa
-                  </span>
-                  <span className={`text-[9px] font-mono ${isDarkMode ? 'text-zinc-500' : 'text-gray-400'}`}>
-                    xml_actualizer_raw + RAG (Read-Only Mode)
-                  </span>
-                </div>
-
-                <div
-                  className={`p-3 border rounded-xl text-[11px] leading-relaxed space-y-2 shadow-sm ${
-                    isDarkMode
-                      ? 'bg-[#09090b]/80 border-white/10 text-zinc-300 shadow-[0_4px_20px_rgba(0,0,0,0.35)]'
-                      : 'bg-white border-slate-200 text-gray-700 shadow-xs'
-                  }`}
-                >
-                  <p>
-                    Welcome to the certified viewer for <code className={`px-1 py-0.5 text-[10px] font-mono border ${isDarkMode ? 'bg-white/5 border-white/10 text-zinc-200' : 'bg-slate-100 border-slate-200 text-slate-800'}`}>xml_actualizer_raw</code>. I am connected to assist you with filters and inspection queries on the final catalog for CET Designer.
-                  </p>
-
-                  <div className={`pt-2 border-t text-[10px] font-mono leading-relaxed ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-600'}`}>
-                    Type <strong className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>/</strong> in the chat to open the inspection tool palette by typology, surcharge, or XML options.
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Historial de mensajes dinámicos */}
-            {chatMessages.map((msg) => {
-              if (msg.role === 'user') {
-                return (
-                  <div key={msg.id} className="flex justify-end">
-                    <div
-                      className={`max-w-[88%] px-3 py-2 border rounded-xl text-[11px] leading-relaxed ${
-                        isDarkMode
-                          ? 'bg-white text-zinc-950 border-white font-medium'
-                          : 'bg-[#18181b] text-white border-[#18181b] font-medium'
-                      }`}
-                    >
-                      <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-                    </div>
-                  </div>
-                );
-              }
-
-              return (
-                <div key={msg.id} className="flex items-start gap-2.5">
-                  <div className="flex-shrink-0 flex items-center justify-center pt-0.5">
-                    <svg
-                      viewBox="60 180 870 640"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="w-5 h-5 flex-shrink-0 drop-shadow-sm"
-                    >
-                      <rect x="593" y="197" width="153" height="149" rx="32" fill={isDarkMode ? '#d4d4d8' : '#27272a'} />
-                      <rect x="766" y="232" width="106" height="101" rx="22" fill="#a1a1aa" />
-                      <rect x="740" y="350" width="176" height="174" rx="36" fill={isDarkMode ? '#ffffff' : '#18181b'} />
-                      <path
-                        d="M 353 202 L 340 221 L 223 471 L 72 773 L 69 784 L 72 795 L 88 805 L 258 805 L 269 801 L 278 791 L 440 452 L 445 449 L 527 606 L 389 608 L 383 611 L 375 626 L 371 697 L 377 706 L 567 707 L 581 718 L 621 793 L 629 801 L 640 805 L 840 804 L 847 799 L 852 789 L 849 776 L 702 542 L 590 356 L 506 205 L 491 197 L 365 197 Z"
-                        fill={isDarkMode ? '#ffffff' : '#18181b'}
-                      />
-                    </svg>
-                  </div>
-
-                  <div className="flex flex-col min-w-0 flex-1 gap-1.5">
-                    <div className="flex items-baseline justify-between gap-1.5 px-0.5">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className={`text-[10px] font-bold tracking-wide ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                          Alysa
-                        </span>
-                        <span className={`text-[9px] font-mono ${isDarkMode ? 'text-zinc-500' : 'text-gray-400'}`}>
-                          {msg.time}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      className={`p-3 border rounded-xl text-[11px] leading-relaxed space-y-2 shadow-sm overflow-x-auto ${
-                        isDarkMode
-                          ? 'bg-[#09090b]/80 border-white/10 text-zinc-300 shadow-[0_4px_20px_rgba(0,0,0,0.35)]'
-                          : 'bg-white border-slate-200 text-gray-700 shadow-xs'
-                      }`}
-                    >
-                      <div className="prose prose-xs max-w-none text-[10.5px] leading-relaxed">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          components={{
-                            code({ node, inline, className, children, ...props }) {
-                              const text = String(children).trim();
-                              if (inline && text.startsWith('/')) {
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToolCommandClick(text)}
-                                    className={`alysa-cmd-btn font-mono font-bold px-1.5 py-0.5 rounded text-[10px] mx-0.5 transition-all inline-flex items-center gap-1 cursor-pointer border ${
-                                      isDarkMode
-                                        ? 'bg-white/10 hover:bg-white text-zinc-100 hover:text-zinc-950 border-white/20'
-                                        : 'bg-zinc-100 hover:bg-zinc-900 text-zinc-800 hover:text-white border-zinc-300'
-                                    }`}
-                                    title={`Ejecutar herramienta ${text}`}
-                                  >
-                                    <span>{text}</span>
-                                  </button>
-                                );
-                              }
-                              return (
-                                <code className={className} {...props}>
-                                  {children}
-                                </code>
-                              );
-                            },
-                            a({ node, href, children, ...props }) {
-                              if (href && href.startsWith('/')) {
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleToolCommandClick(href)}
-                                    className="alysa-cmd-btn font-mono font-bold underline cursor-pointer mx-0.5"
-                                  >
-                                    {children}
-                                  </button>
-                                );
-                              }
-                              return <a href={href} {...props}>{children}</a>;
-                            }
-                          }}
-                        >
-                          {msg.text}
-                        </ReactMarkdown>
-                      </div>
-
-                      {Array.isArray(msg.matchedSkus) && msg.matchedSkus.length > 0 && (
-                        <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const targetLabel = msg.filterLabel || `${msg.matchedSkus.length} SKUs`;
-                              if (mcpActiveSkuFilter?.label === targetLabel) {
-                                setMcpActiveSkuFilter(null);
-                              } else {
-                                setMcpActiveSkuFilter({
-                                  label: targetLabel,
-                                  targetCol: msg.targetCol || null,
-                                  skuSet: new Set(msg.matchedSkus)
-                                });
-                                setViewMode('matrix');
-                              }
-                            }}
-                            className={`px-2 py-0.5 text-[9.5px] font-mono border rounded-md transition-all cursor-pointer flex items-center gap-1.5 ${
-                              mcpActiveSkuFilter?.label === (msg.filterLabel || `${msg.matchedSkus.length} SKUs`)
-                                ? isDarkMode
-                                  ? 'bg-white text-zinc-950 border-white shadow-sm font-bold'
-                                  : 'bg-zinc-900 text-white border-zinc-900 shadow-sm font-bold'
-                                : isDarkMode
-                                  ? 'bg-white/5 text-zinc-300 border-white/10 hover:text-white hover:bg-white/10'
-                                  : 'bg-zinc-100 text-zinc-600 border-zinc-200 hover:text-black hover:bg-zinc-200'
-                            }`}
-                          >
-                            {mcpActiveSkuFilter?.label === (msg.filterLabel || `${msg.matchedSkus.length} SKUs`) ? (
-                              <>
-                                <Check size={10} className="shrink-0 text-white" />
-                                <span>Active filter in table ({msg.matchedSkus.length} SKUs) · Clear</span>
-                              </>
-                            ) : (
-                              <>
-                                <Filter size={10} className="shrink-0" />
-                                <span>Isolate in table ({msg.matchedSkus.length} SKUs)</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {isChatLoading && (
-              <div className="flex items-center gap-2 text-zinc-400 text-[10px] pl-8">
-                <RefreshCw size={11} className="animate-spin text-zinc-400" />
-                <span className="font-mono">Alysa processing query in xml_actualizer_raw...</span>
-              </div>
-            )}
-            <div ref={chatBottomRef} />
-          </div>
-
-          {/* ── BARRA INFERIOR DE INPUT DE CHAT (IDÉNTICA A EXPORT DATA CLIENT) ── */}
-          <div
-            className={`p-2.5 border-t relative z-10 backdrop-blur-md ${
-              isDarkMode ? 'bg-[#09090b]/80 border-white/10' : 'bg-white/90 border-slate-200'
-            }`}
-          >
-            {/* Paleta flotante de Slash Commands cuando el usuario escribe '/' */}
-            <AnimatePresence>
-              {showSlashMenu && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                  transition={{ duration: 0.16, ease: 'easeOut' }}
-                  className={`absolute bottom-[calc(100%+8px)] left-2.5 right-2.5 mx-auto ${
-                    isDarkMode
-                      ? 'bg-[#09090b]/95 border-white/[0.14] text-white shadow-[0_16px_40px_rgba(0,0,0,0.8),inset_0_1px_0_0_rgba(255,255,255,0.1)]'
-                      : 'bg-white/95 border-slate-200 shadow-[0_12px_40px_rgba(0,0,0,0.08)] text-slate-800'
-                  } backdrop-blur-2xl border rounded-xl z-50 overflow-hidden`}
-                >
-                  <div className="p-2 max-h-[290px] overflow-y-auto custom-scrollbar">
-                    {filteredSlashCommands.length === 0 ? (
-                      <div className="py-3 px-3 text-center text-[10px] font-mono opacity-60">
-                        No tools found matching &quot;{activeSlashMatch ? `/${activeSlashMatch.query}` : chatInput}&quot;
-                      </div>
-                    ) : (
-                      Object.entries(
-                        filteredSlashCommands.reduce((acc, cmd) => {
-                          const cat = cmd.category || 'Other Tools';
-                          if (!acc[cat]) acc[cat] = [];
-                          acc[cat].push(cmd);
-                          return acc;
-                        }, {})
-                      ).map(([category, commands]) => {
-                        const isExpanded = expandedSlashCategory === null || expandedSlashCategory === category;
-                        return (
-                          <div key={category} className="mb-2 last:mb-0">
-                            <button
-                              type="button"
-                              onClick={() => setExpandedSlashCategory(expandedSlashCategory === category ? '' : category)}
-                              className={`w-full flex items-center justify-between px-2 py-1 text-left rounded cursor-pointer transition-colors ${
-                                isDarkMode ? 'hover:bg-white/5 text-zinc-400' : 'hover:bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              <span className="text-[9.5px] font-bold uppercase tracking-wider">
-                                {category} ({commands.length})
-                              </span>
-                              <ChevronDown
-                                size={11}
-                                className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
-                              />
-                            </button>
-
-                            {isExpanded && (
-                              <div className="mt-1 space-y-0.5">
-                                {commands.map((cmd) => {
-                                  const IconComp = cmd.icon || Sparkles;
-                                  return (
-                                    <button
-                                      key={cmd.id}
-                                      type="button"
-                                      onClick={() => handleToolCommandClick(cmd)}
-                                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer group ${
-                                        isDarkMode
-                                          ? 'hover:bg-white/10 text-zinc-200 hover:text-white'
-                                          : 'hover:bg-slate-100 text-slate-700 hover:text-slate-900'
-                                      }`}
-                                    >
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <div className={`p-1 rounded ${isDarkMode ? 'bg-white/5 text-zinc-300' : 'bg-slate-100 text-slate-600'}`}>
-                                          <IconComp size={11} />
-                                        </div>
-                                        <div className="truncate">
-                                          <span className="text-[11px] font-mono font-bold">{cmd.label}</span>
-                                          <span className="mx-1.5 opacity-40">·</span>
-                                          <span className="text-[10px] opacity-80">{cmd.displayName}</span>
-                                        </div>
-                                      </div>
-                                      <span
-                                        className={`text-[8.5px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
-                                          isDarkMode ? 'bg-white/5 text-zinc-400' : 'bg-slate-100 text-slate-500'
-                                        }`}
-                                      >
-                                        {cmd.desc}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (showSlashMenu && activeSlashMatch) {
-                  const slashToken = `/${activeSlashMatch.query}`.trim().toLowerCase();
-                  const match =
-                    availableCatalogTools.find(
-                      (t) => t.label.toLowerCase() === slashToken
-                    ) || filteredSlashCommands[0];
-                  if (match) {
-                    handleToolCommandClick(match);
-                    return;
-                  }
-                }
-                handleSendMatrixChat();
-              }}
-              className="flex items-center gap-1.5"
-            >
-              <div className="flex items-center gap-1 text-zinc-400">
-                <button
-                  type="button"
-                  title="Voice filters unavailable"
-                  className="p-1 rounded hover:text-zinc-200 opacity-50 cursor-not-allowed"
-                >
-                  <Mic size={13} />
-                </button>
-                <button
-                  type="button"
-                  title="File attachment disabled in read-only mode"
-                  className="p-1 rounded hover:text-zinc-200 opacity-50 cursor-not-allowed"
-                >
-                  <Paperclip size={13} />
-                </button>
-              </div>
-
-              <input
-                type="text"
-                placeholder="Type / to view tools, or filter products..."
-                value={chatInput}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setChatInput(val);
-                  if (/(?:^|\s)\/[^\s]*$/.test(val)) {
-                    setShowSlashMenu(true);
-                  } else {
-                    setShowSlashMenu(false);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    setShowSlashMenu(false);
-                  }
-                }}
-                disabled={isChatLoading}
-                className={`flex-1 min-w-0 text-[11px] px-3 py-1.5 rounded-lg border transition-all focus:outline-none ${
-                  isDarkMode
-                    ? 'bg-white/5 border-white/15 text-white placeholder:text-zinc-500 focus:border-white/30 focus:bg-white/10'
-                    : 'bg-slate-100 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white'
-                }`}
-              />
-
-              <button
-                type="submit"
-                disabled={!chatInput.trim() || isChatLoading}
-                className={`px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                  chatInput.trim() && !isChatLoading
-                    ? isDarkMode
-                      ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
-                      : 'bg-[#18181b] text-white border-[#18181b] hover:bg-zinc-800'
-                    : 'opacity-40 cursor-not-allowed border-transparent text-zinc-500'
-                }`}
-              >
-                <SendHorizonal size={12} />
-              </button>
-            </form>
-          </div>
-        </aside>
       </div>
 
       {/* POPUP MODAL VIRTUALIZADO PARA VISUALIZAR XML GRANDE BAJO DEMANDA */}
