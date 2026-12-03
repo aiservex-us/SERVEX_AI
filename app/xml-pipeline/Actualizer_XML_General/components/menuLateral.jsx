@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import {
   LogOut,
   Sparkles,
-  FileCode2,
   LayoutGrid,
   Sun,
   Moon
@@ -206,27 +205,20 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
               isDarkMode={isDarkMode}
             />
 
-            {/* STEP 2: Certified XML & Matrix Viewer */}
-            <SidebarIcon
-              icon={<FileCode2 size={17} />}
-              active={active === 'xml_viewer' || active === 'xml_actualizer_viewer'}
-              title="Certified XML & Matrix Viewer"
-              stepNumber="STEP 2"
-              tagline="Certified XML"
-              description="Visualizador de solo lectura del archivo xml_actualizer_raw certificado para CET Designer. Inspección en matriz de productos y código XML con filtros inteligentes."
-              tip="Abrir Visualizador XML"
-              onClick={() => setActive('xml_viewer')}
-              isDarkMode={isDarkMode}
-            />
-
-            {/* STEP 3: Process & Catalog Grid */}
+            {/* STEP 2: Process & Catalog Grid (Centro de catálogos, Export Data Client y Certified XML) */}
             <SidebarIcon
               icon={<LayoutGrid size={17} />}
-              active={active === 'process_grid' || active === 'xml_results' || active === 'catalog_editor'}
+              active={
+                active === 'process_grid' ||
+                active === 'xml_results' ||
+                active === 'catalog_editor' ||
+                active === 'xml_viewer' ||
+                active === 'xml_actualizer_viewer'
+              }
               title="Historial de Procesos & Catálogos"
-              stepNumber="STEP 3"
+              stepNumber="STEP 2"
               tagline="Catálogos"
-              description="Grilla central de catálogos subidos y procesos ejecutados. Selecciona cualquier catálogo para inspeccionar su expediente o abrir su matriz en Export Data Client."
+              description="Grilla central de catálogos y procesos. Selecciona cualquier tarjeta para inspeccionar su expediente, abrir Export Data Client o acceder a Certified XML una vez certificado."
               tip="Abrir Grilla de Procesos"
               onClick={() => setActive('process_grid')}
               isDarkMode={isDarkMode}
@@ -244,15 +236,14 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
             isDarkMode={isDarkMode}
           />
           <SidebarIcon
-            icon={<FileCode2 size={18} />}
-            active={active === 'xml_viewer' || active === 'xml_actualizer_viewer'}
-            title="XML Final"
-            onClick={() => setActive('xml_viewer')}
-            isDarkMode={isDarkMode}
-          />
-          <SidebarIcon
             icon={<LayoutGrid size={18} />}
-            active={active === 'process_grid' || active === 'xml_results' || active === 'catalog_editor'}
+            active={
+              active === 'process_grid' ||
+              active === 'xml_results' ||
+              active === 'catalog_editor' ||
+              active === 'xml_viewer' ||
+              active === 'xml_actualizer_viewer'
+            }
             title="Procesos"
             onClick={() => setActive('process_grid')}
             isDarkMode={isDarkMode}

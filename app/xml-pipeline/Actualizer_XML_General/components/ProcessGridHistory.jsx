@@ -543,7 +543,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         }
       } else if (targetView === 'xml_viewer') {
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('navigateTo', { detail: 'xml_viewer' }));
+          window.dispatchEvent(new CustomEvent('openXmlViewer'));
         }
       } else {
         await fetchGridData();
@@ -1224,6 +1224,23 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             <span>{restoringId === proc.id ? 'Montando...' : 'Abrir Matriz'}</span>
                           </button>
 
+                          {proc.hasCertifiedXml && (
+                            <button
+                              type="button"
+                              onClick={() => handleRestoreProcessToWorkspace(proc, 'xml_viewer')}
+                              disabled={restoringId === proc.id}
+                              className={`px-3 py-1.5 rounded-none text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                                isDarkMode
+                                  ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                                  : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
+                              }`}
+                              title="Montar este catálogo y abrir directamente el módulo Certified XML & Matrix Viewer"
+                            >
+                              <FileCode2 size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
+                              <span>{restoringId === proc.id ? 'Abriendo...' : 'Abrir Certified XML'}</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() => handleRestoreProcessToWorkspace(proc, 'chat')}
@@ -1249,10 +1266,10 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                   ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
                                   : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
                               }`}
-                              title="Descargar XML Certificado con los cambios inyectados"
+                              title="Descargar archivo XML Certificado con los cambios inyectados"
                             >
                               <Download size={12} />
-                              <span>XML Certificado</span>
+                              <span>Descargar XML</span>
                             </button>
                           )}
 
@@ -1445,19 +1462,21 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               <Table size={11} />
                               <span>Export Data Client</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRestoreProcessToWorkspace(proc, 'xml_viewer')}
-                              disabled={restoringId === proc.id}
-                              className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
-                                isDarkMode
-                                  ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'
-                                  : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
-                              }`}
-                            >
-                              <FileCode2 size={11} />
-                              <span>Visor XML</span>
-                            </button>
+                            {proc.hasCertifiedXml && (
+                              <button
+                                type="button"
+                                onClick={() => handleRestoreProcessToWorkspace(proc, 'xml_viewer')}
+                                disabled={restoringId === proc.id}
+                                className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                                  isDarkMode
+                                    ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'
+                                    : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                                }`}
+                              >
+                                <FileCode2 size={11} />
+                                <span>Certified XML</span>
+                              </button>
+                            )}
                           </div>
                         </div>
 

@@ -102,14 +102,6 @@ export default function MenuInicial() {
   */
 
   useEffect(() => {
-    const handleNavigate = (e) => {
-      if (e.detail) setActive(e.detail);
-    };
-    window.addEventListener('navigateTo', handleNavigate);
-    return () => window.removeEventListener('navigateTo', handleNavigate);
-  }, []);
-
-  useEffect(() => {
     const checkMobile = () => {
       setIsMobileScreen(window.innerWidth < 700);
     };
@@ -206,19 +198,47 @@ export default function MenuInicial() {
   const [isIntroDismissed, setIsIntroDismissed] = useState(true);
 
   useEffect(() => {
+    const handleNavigate = (e) => {
+      if (!e.detail) return;
+      if (e.detail === 'xml_viewer' || e.detail === 'xml_actualizer_viewer') {
+        setIsProcessGridOpen(false);
+        setIsCatalogEditorOpen(false);
+        setIsXmlViewerOpen(true);
+        setActive('xml_viewer');
+        return;
+      }
+      if (e.detail === 'process_grid') {
+        setIsCatalogEditorOpen(false);
+        setIsXmlViewerOpen(false);
+        setIsProcessGridOpen(true);
+        setActive('process_grid');
+        return;
+      }
+      setActive(e.detail);
+    };
     const handleOpenEditor = () => {
       setIsProcessGridOpen(false);
       setIsXmlViewerOpen(false);
       setIsCatalogEditorOpen(true);
     };
+    const handleOpenXmlViewer = () => {
+      setIsProcessGridOpen(false);
+      setIsCatalogEditorOpen(false);
+      setIsXmlViewerOpen(true);
+      setActive('xml_viewer');
+    };
     const handleFinishEditorComparison = () => {
       setIsCatalogEditorOpen(false);
       setActive('reporting');
     };
+    window.addEventListener('navigateTo', handleNavigate);
     window.addEventListener('openCatalogEditor', handleOpenEditor);
+    window.addEventListener('openXmlViewer', handleOpenXmlViewer);
     window.addEventListener('executeComparisonFromEditor', handleFinishEditorComparison);
     return () => {
+      window.removeEventListener('navigateTo', handleNavigate);
       window.removeEventListener('openCatalogEditor', handleOpenEditor);
+      window.removeEventListener('openXmlViewer', handleOpenXmlViewer);
       window.removeEventListener('executeComparisonFromEditor', handleFinishEditorComparison);
     };
   }, []);
