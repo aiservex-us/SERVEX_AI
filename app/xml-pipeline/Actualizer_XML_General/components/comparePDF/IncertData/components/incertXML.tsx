@@ -313,46 +313,111 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
       if (xmlDoc.querySelector("parsererror")) return '';
 
       const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
+      const getDirectChild = (node: Element | null | undefined, localName: string): Element | null => {
+        if (!node) return null;
+        const children = node.children || node.childNodes || [];
+        for (let i = 0; i < children.length; i++) {
+          const ch = children[i] as Element;
+          if (ch && ch.nodeType === 1 && (ch.localName || ch.nodeName) === localName) {
+            return ch;
+          }
+        }
+        return null;
+      };
+      const getDirectChildren = (node: Element | null | undefined, localName: string): Element[] => {
+        const out: Element[] = [];
+        if (!node) return out;
+        const children = node.children || node.childNodes || [];
+        for (let i = 0; i < children.length; i++) {
+          const ch = children[i] as Element;
+          if (ch && ch.nodeType === 1 && (ch.localName || ch.nodeName) === localName) {
+            out.push(ch);
+          }
+        }
+        return out;
+      };
+      const getDirectCode = (node: Element | null | undefined): string => {
+        const ch = getDirectChild(node, "Code");
+        if (ch) return ch.textContent?.trim() || "";
+        return (node?.getElementsByTagName("Code")[0]?.textContent || "").trim();
+      };
+      const getDirectDesc = (node: Element | null | undefined): string => {
+        const ch = getDirectChild(node, "Description");
+        if (ch) return ch.textContent?.trim() || "";
+        const wrap = getDirectChild(node, "Descriptions");
+        if (wrap) return getDirectChild(wrap, "Description")?.textContent?.trim() || "";
+        return "";
+      };
+      const getDirectOptPrice = (optNode: Element): number | null => {
+        const op = getDirectChild(optNode, "OptionPrice");
+        if (!op) return null;
+        const valEl = getDirectChild(op, "Value") || op.getElementsByTagName("Value")[0];
+        if (!valEl) return null;
+        const n = parseFloat(String(valEl.textContent || "").replace(/[$,\s]/g, "").trim());
+        return Number.isNaN(n) ? null : n;
+      };
+      const getDirectFeatureOpts = (fNode: Element): Element[] => {
+        const direct = getDirectChildren(fNode, "Option");
+        const wrap = getDirectChild(fNode, "Options");
+        return wrap ? direct.concat(getDirectChildren(wrap, "Option")) : direct;
+      };
+
       const globalFeatures = Array.from(xmlDoc.getElementsByTagName("Feature"));
-      const featureMap = new Map();
+      const featureListMap = new Map<string, Element[]>();
 
       for (const f of globalFeatures) {
-        const fCode = f.getElementsByTagName("Code")[0]?.textContent;
-        if (fCode) featureMap.set(fCode, f);
+        const fCode = getDirectCode(f);
+        if (fCode) {
+          const low = fCode.toLowerCase();
+          if (!featureListMap.has(low)) featureListMap.set(low, []);
+          featureListMap.get(low)!.push(f);
+        }
       }
 
-      // Función recursiva con memorización para resolver todos los FeatureRefs
-      const featureCache = new Map<string, string[]>();
-      const getProductFeatureCodes = (pNode: Element) => {
+      // Función recursiva N-niveles con memorización para resolver todos los FeatureRefs y Features inline
+      const featureCache = new Map<string, Element[]>();
+      const getProductFeatureNodes = (pNode: Element): Element[] => {
         const directRefs = Array.from(pNode.getElementsByTagName("FeatureRef")).map(r => r.textContent?.trim()).filter((c): c is string => !!c);
+        const inlineFeatures = Array.from(pNode.getElementsByTagName("Feature"));
         const cacheKey = directRefs.join('|');
-        if (featureCache.has(cacheKey)) {
+        if (inlineFeatures.length === 0 && featureCache.has(cacheKey)) {
           return featureCache.get(cacheKey)!;
         }
 
-        const resolved: string[] = [];
-        const visited = new Set<string>();
+        const resolved: Element[] = [];
+        const visitedCodes = new Set<string>();
+        const visitedNodes = new Set<Element>();
 
-        const traverse = (fCode: string) => {
-          if (!fCode || visited.has(fCode)) return;
-          visited.add(fCode);
-          resolved.push(fCode);
+        const traverseNode = (fNode: Element) => {
+          if (!fNode || visitedNodes.has(fNode)) return;
+          visitedNodes.add(fNode);
+          resolved.push(fNode);
 
-          const fNode = featureMap.get(fCode);
-          if (fNode) {
-            const subRefs = Array.from((fNode as Element).getElementsByTagName("FeatureRef"));
-            for (const sub of subRefs) {
-              const subCode = sub.textContent?.trim();
-              if (subCode) traverse(subCode);
-            }
+          const subRefs = Array.from(fNode.getElementsByTagName("FeatureRef"));
+          for (const sub of subRefs) {
+            const subCode = sub.textContent?.trim();
+            if (subCode) traverseCode(subCode);
+          }
+          const nestedInline = Array.from(fNode.getElementsByTagName("Feature"));
+          for (const nf of nestedInline) {
+            traverseNode(nf);
           }
         };
 
-        for (const code of directRefs) {
-          traverse(code);
-        }
+        const traverseCode = (fCode: string) => {
+          const low = fCode.toLowerCase();
+          if (!low || visitedCodes.has(low)) return;
+          visitedCodes.add(low);
+          const fNodes = featureListMap.get(low) || [];
+          for (const fn of fNodes) traverseNode(fn);
+        };
 
-        featureCache.set(cacheKey, resolved);
+        for (const code of directRefs) traverseCode(code);
+        for (const lf of inlineFeatures) traverseNode(lf);
+
+        if (inlineFeatures.length === 0) {
+          featureCache.set(cacheKey, resolved);
+        }
         return resolved;
       };
 
@@ -364,29 +429,25 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
           await yieldToMainThread();
         }
         const p = productsXML[i];
-        const featureCodes = getProductFeatureCodes(p);
-        for (const fCode of featureCodes) {
-          const featureNode = featureMap.get(fCode);
-          if (featureNode) {
-            const options = Array.from((featureNode as Element).getElementsByTagName("Option"));
-            for (const opt of (options as Element[])) {
-              const optCode = opt.getElementsByTagName("Code")[0]?.textContent?.trim();
-              const optDesc = opt.getElementsByTagName("Description")[0]?.textContent?.trim();
-              const optPriceElem = opt.querySelector("OptionPrice > Value");
+        const featureNodes = getProductFeatureNodes(p);
+        for (const featureNode of featureNodes) {
+          const options = getDirectFeatureOpts(featureNode);
+          for (const opt of options) {
+            const optCode = getDirectCode(opt);
+            const optDesc = getDirectDesc(opt);
+            const optPrice = getDirectOptPrice(opt);
 
-              if (optPriceElem && optCode) {
-                const optPrice = parseFloat(optPriceElem.textContent || "0");
-                const label = optDesc 
-                  ? (optDesc.toLowerCase().includes(optCode.toLowerCase()) ? optDesc : `${optCode} (${optDesc})`)
-                  : optCode;
+            if (optPrice !== null && optCode) {
+              const label = optDesc 
+                ? (optDesc.toLowerCase().includes(optCode.toLowerCase()) ? optDesc : `${optCode} (${optDesc})`)
+                : optCode;
 
-                const existing = optionMap.get(optCode);
-                if (!existing) {
-                  optionMap.set(optCode, { optCode, label, maxPrice: optPrice });
-                } else {
-                  if (optPrice > existing.maxPrice) existing.maxPrice = optPrice;
-                  if (!existing.label || existing.label === optCode) existing.label = label;
-                }
+              const existing = optionMap.get(optCode);
+              if (!existing) {
+                optionMap.set(optCode, { optCode, label, maxPrice: optPrice });
+              } else {
+                if (optPrice > existing.maxPrice) existing.maxPrice = optPrice;
+                if (!existing.label || existing.label === optCode) existing.label = label;
               }
             }
           }
@@ -404,31 +465,28 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
           await yieldToMainThread();
         }
         const p = productsXML[i];
-        const sku = p.getElementsByTagName("Code")[0]?.textContent || "";
-        const description = p.getElementsByTagName("Description")[0]?.textContent || "";
-        const classification = p.getElementsByTagName("ClassificationRef")[0]?.getElementsByTagName("Code")[0]?.textContent 
-          || p.getElementsByTagName("ClassificationRef")[0]?.textContent 
+        const sku = getDirectCode(p);
+        const description = getDirectDesc(p) || p.getElementsByTagName("Description")[0]?.textContent || "";
+        const classRefEl = getDirectChild(p, "ClassificationRef") || p.getElementsByTagName("ClassificationRef")[0];
+        const classification = classRefEl?.getElementsByTagName("Code")[0]?.textContent 
+          || classRefEl?.textContent 
           || "Standard";
 
-        const priceElement = p.getElementsByTagName("Price")[0];
-        const basePrice = priceElement ? parseFloat(priceElement.getElementsByTagName("Value")[0]?.textContent || "0") : 0;
-        const weight = p.getElementsByTagName("Weight")[0]?.textContent || "N/A";
+        const priceElement = getDirectChild(p, "Price") || p.getElementsByTagName("Price")[0];
+        const basePrice = priceElement ? parseFloat((getDirectChild(priceElement, "Value") || priceElement.getElementsByTagName("Value")[0])?.textContent || "0") : 0;
+        const weight = (getDirectChild(p, "Weight") || p.getElementsByTagName("Weight")[0])?.textContent || "N/A";
 
-        const featureCodes = getProductFeatureCodes(p);
+        const featureNodes = getProductFeatureNodes(p);
         const productOptionPrices: Record<string, number> = {};
 
-        for (const fCode of featureCodes) {
-          const featureNode = featureMap.get(fCode);
-          if (featureNode) {
-            const options = Array.from((featureNode as Element).getElementsByTagName("Option"));
-            for (const opt of (options as Element[])) {
-              const optCode = opt.getElementsByTagName("Code")[0]?.textContent?.trim();
-              const optPriceElem = opt.querySelector("OptionPrice > Value");
-              if (optPriceElem && optCode) {
-                const optPrice = parseFloat(optPriceElem.textContent || "0");
-                if (productOptionPrices[optCode] === undefined || optPrice > productOptionPrices[optCode]) {
-                  productOptionPrices[optCode] = optPrice;
-                }
+        for (const featureNode of featureNodes) {
+          const options = getDirectFeatureOpts(featureNode);
+          for (const opt of options) {
+            const optCode = getDirectCode(opt);
+            const optPrice = getDirectOptPrice(opt);
+            if (optPrice !== null && optCode) {
+              if (productOptionPrices[optCode] === undefined || optPrice > productOptionPrices[optCode]) {
+                productOptionPrices[optCode] = optPrice;
               }
             }
           }

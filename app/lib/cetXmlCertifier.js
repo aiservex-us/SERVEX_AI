@@ -16,7 +16,7 @@ function createXmlElement(xmlDoc, tagName) {
 /**
  * Formatea precios respetando la convención del catálogo CET (enteros limpios si es exacto, o decimales reales sin truncar).
  */
-function formatCetNumericPrice(rawVal, preferIntWhenWhole = true) {
+export function formatCetNumericPrice(rawVal, preferIntWhenWhole = true) {
   const num = parseFloat(String(rawVal ?? '').replace(/[$,\s]/g, '').trim());
   if (Number.isNaN(num)) return '0';
   const rounded = Math.round(num * 100) / 100;
@@ -28,24 +28,461 @@ function formatCetNumericPrice(rawVal, preferIntWhenWhole = true) {
     : rounded.toFixed(2);
 }
 
-function getOptionPriceFloat(optNode) {
+/**
+ * Obtiene el primer hijo directo de un elemento XML que coincida con localName (namespace-safe).
+ */
+export function getDirectXmlChild(node, localName) {
+  if (!node) return null;
+  const children = node.children || node.childNodes || [];
+  for (let i = 0; i < children.length; i++) {
+    const ch = children[i];
+    if (ch && ch.nodeType === 1 && (ch.localName || ch.nodeName) === localName) {
+      return ch;
+    }
+  }
+  return null;
+}
+
+/**
+ * Obtiene todos los hijos directos de un elemento XML que coincidan con localName (namespace-safe).
+ */
+export function getDirectXmlChildren(node, localName) {
+  const out = [];
+  if (!node) return out;
+  const children = node.children || node.childNodes || [];
+  for (let i = 0; i < children.length; i++) {
+    const ch = children[i];
+    if (ch && ch.nodeType === 1 && (ch.localName || ch.nodeName) === localName) {
+      out.push(ch);
+    }
+  }
+  return out;
+}
+
+/**
+ * Extrae el texto de <Description> directo de un nodo XML CET (<Product>, <Feature>, <Option>)
+ * evitando capturar descripciones anidadas dentro de <MaterialApplication>, sub-<Feature> o sub-<Option>.
+ */
+export function getDirectXmlDescription(node) {
+  if (!node) return '';
+  const directDesc = getDirectXmlChild(node, 'Description');
+  if (directDesc) return (directDesc.textContent || '').trim();
+  const descsWrapper = getDirectXmlChild(node, 'Descriptions');
+  if (descsWrapper) {
+    const wrappedDesc = getDirectXmlChild(descsWrapper, 'Description');
+    if (wrappedDesc) return (wrappedDesc.textContent || '').trim();
+  }
+  return '';
+}
+
+/**
+ * Extrae el nodo <OptionPrice> hijo directo de un <Option> (nunca un <OptionPrice> de una sub-opción anidada).
+ */
+export function getDirectOptionPriceNode(optNode) {
   if (!optNode) return null;
-  const optPrice = optNode.getElementsByTagName?.('OptionPrice')?.[0];
+  return getDirectXmlChild(optNode, 'OptionPrice');
+}
+
+/**
+ * Extrae el valor numérico de <OptionPrice><Value> directo de un nodo <Option>.
+ * Retorna null si no existe <OptionPrice> o si su valor no es numérico.
+ */
+export function getOptionPriceFloat(optNode) {
+  if (!optNode) return null;
+  const optPrice = getDirectOptionPriceNode(optNode);
   if (!optPrice) return null;
-  const valNode = optPrice.getElementsByTagName?.('Value')?.[0];
+  const valNode = getDirectXmlChild(optPrice, 'Value') || optPrice.getElementsByTagName?.('Value')?.[0];
   if (!valNode) return null;
   const num = parseFloat(String(valNode.textContent || '').replace(/[$,\s]/g, '').trim());
   return Number.isNaN(num) ? null : num;
 }
 
-function optionMatchesCandidates(optNode, candidatesSet, optDescLower) {
+/**
+ * Parsea un encabezado de columna de opción (ej. "F1 (Fabric Grade 1)" o "-FG") en candidatos normalizados.
+ */
+export function parseOptionColumnSpec(colName) {
+  const raw = String(colName || '').trim();
+  let optCode1 = '';
+  let optCode2 = '';
+  let optDesc = '';
+  const parenMatch = raw.match(/^(.*?)\s*\((.*?)\)$/);
+  if (parenMatch) {
+    optCode1 = parenMatch[1].trim();
+    optCode2 = optCode1.replace(/^-+/, '').trim();
+    optDesc = parenMatch[2].trim().toLowerCase();
+  } else {
+    optCode1 = raw;
+    optCode2 = optCode1.replace(/^-+/, '').trim();
+  }
+  const candidates = [
+    optCode1.toLowerCase(),
+    optCode2.toLowerCase(),
+    optCode2 ? `-${optCode2.toLowerCase()}` : '',
+    optCode1 ? `-${optCode1.toLowerCase()}` : ''
+  ].filter(Boolean);
+  return {
+    optCode1,
+    optCode2,
+    optDesc,
+    candidates,
+    candidatesSet: new Set(candidates)
+  };
+}
+
+export function optionMatchesSpec(optNode, spec) {
+  if (!optNode || !spec) return false;
   const oCode = getDirectXmlCode(optNode).toLowerCase();
-  if (oCode && candidatesSet.has(oCode)) return true;
-  if (optDescLower) {
-    const oDesc = (optNode.getElementsByTagName?.('Description')?.[0]?.textContent || '').trim().toLowerCase();
-    if (oDesc === optDescLower) return true;
+  if (oCode && spec.candidatesSet.has(oCode)) return true;
+  if (spec.optDesc) {
+    const oDesc = getDirectXmlDescription(optNode).toLowerCase();
+    if (oDesc && oDesc === spec.optDesc) return true;
   }
   return false;
+}
+
+/**
+ * Extrae las opciones directas de un nodo <Feature> (tanto <Feature><Option> como <Feature><Options><Option>),
+ * sin mezclar opciones pertenecientes a sub-<Feature> inline de niveles más profundos.
+ */
+export function getDirectFeatureOptions(fNode) {
+  if (!fNode) return [];
+  const direct = getDirectXmlChildren(fNode, 'Option');
+  const optionsWrapper = getDirectXmlChild(fNode, 'Options');
+  if (optionsWrapper) {
+    return direct.concat(getDirectXmlChildren(optionsWrapper, 'Option'));
+  }
+  return direct;
+}
+
+/**
+ * Extrae los <FeatureRef> directos de un nodo (<Product>, <Feature> o <Option>),
+ * incluyendo aquellos encapsulados dentro de un hijo directo <Features>.
+ */
+export function getDirectFeatureRefs(containerNode) {
+  if (!containerNode) return [];
+  const refs = getDirectXmlChildren(containerNode, 'FeatureRef');
+  const featuresWrappers = getDirectXmlChildren(containerNode, 'Features');
+  for (const fw of featuresWrappers) {
+    const innerRefs = getDirectXmlChildren(fw, 'FeatureRef');
+    for (const r of innerRefs) refs.push(r);
+  }
+  return refs;
+}
+
+/**
+ * Extrae los <Feature> inline directos de un nodo (<Product>, <Feature> o <Option>),
+ * incluyendo aquellos encapsulados dentro de un hijo directo <Features>.
+ */
+export function getDirectInlineFeatures(containerNode) {
+  if (!containerNode) return [];
+  const feats = getDirectXmlChildren(containerNode, 'Feature');
+  const featuresWrappers = getDirectXmlChildren(containerNode, 'Features');
+  for (const fw of featuresWrappers) {
+    const innerFeats = getDirectXmlChildren(fw, 'Feature');
+    for (const f of innerFeats) feats.push(f);
+  }
+  return feats;
+}
+
+/**
+ * Motor coherente de propagación N-niveles para precios de opción (Opción 1: columna única + escalado proporcional).
+ * - Si oldValue > 0 y el nodo actual está en $0 (o sin OptionPrice), se protege en $0 (no se contamina).
+ * - Si currentPrice coincide con oldValue (±0.015), recibe directamente newValue.
+ * - Si currentPrice > 0 es distinto de oldValue (ej. rama Oak $250 vs rama Walnut $200) y newValue > 0,
+ *   se escala proporcionalmente por (newValue / oldValue) preservando el diferencial de rama en CET.
+ * - Si oldValue <= 0 y newValue > 0 (edición explícita desde $0), permite asignar newValue.
+ */
+export function computeCoherentChainOptionValue({
+  currentPrice,
+  oldValue,
+  newValue,
+  hasPositiveSibling = false,
+  preferIntWhenWhole = true
+}) {
+  const newNum = parseFloat(String(newValue ?? '').replace(/[$,\s]/g, '').trim());
+  if (Number.isNaN(newNum)) {
+    return { shouldUpdate: false, targetValue: null, numericValue: null, mode: 'invalid' };
+  }
+
+  const hasOld = oldValue !== undefined && oldValue !== null && String(oldValue).trim() !== '';
+  const oldNum = hasOld ? parseFloat(String(oldValue).replace(/[$,\s]/g, '').trim()) : NaN;
+  const validOld = !Number.isNaN(oldNum);
+
+  const curNum = currentPrice !== undefined && currentPrice !== null && !Number.isNaN(Number(currentPrice))
+    ? Number(currentPrice)
+    : null;
+
+  // Caso 1: Sabemos el precio anterior y era > 0
+  if (validOld && oldNum > 0) {
+    // Protección estricta de nodos $0 o sin recargo en la cadena FeatureRef
+    if (curNum === null || curNum <= 0) {
+      return { shouldUpdate: false, targetValue: null, numericValue: null, mode: 'preserve_zero' };
+    }
+    // Coincidencia directa con el valor base editado
+    if (Math.abs(curNum - oldNum) <= 0.015) {
+      return {
+        shouldUpdate: true,
+        targetValue: formatCetNumericPrice(newNum, preferIntWhenWhole),
+        numericValue: Math.round(newNum * 100) / 100,
+        mode: 'direct'
+      };
+    }
+    // Si el usuario llevó explícitamente a 0
+    if (newNum <= 0) {
+      return {
+        shouldUpdate: true,
+        targetValue: formatCetNumericPrice(0, preferIntWhenWhole),
+        numericValue: 0,
+        mode: 'zero_out'
+      };
+    }
+    // Rama hermana con precio diferencial positivo: escalar proporcionalmente (cur * new / old)
+    const ratio = newNum / oldNum;
+    const scaled = Math.round(curNum * ratio * 100) / 100;
+    return {
+      shouldUpdate: true,
+      targetValue: formatCetNumericPrice(scaled, preferIntWhenWhole),
+      numericValue: scaled,
+      mode: 'proportional'
+    };
+  }
+
+  // Caso 2: Edición explícita desde $0 hacia un valor positivo
+  if (validOld && oldNum <= 0) {
+    if (newNum <= 0) {
+      return { shouldUpdate: false, targetValue: null, numericValue: null, mode: 'noop_zero' };
+    }
+    return {
+      shouldUpdate: true,
+      targetValue: formatCetNumericPrice(newNum, preferIntWhenWhole),
+      numericValue: Math.round(newNum * 100) / 100,
+      mode: 'explicit_from_zero'
+    };
+  }
+
+  // Caso 3: Payload legado sin old_value
+  if (curNum === null || curNum <= 0) {
+    if (hasPositiveSibling) {
+      return { shouldUpdate: false, targetValue: null, numericValue: null, mode: 'preserve_zero' };
+    }
+    return {
+      shouldUpdate: true,
+      targetValue: formatCetNumericPrice(newNum, preferIntWhenWhole),
+      numericValue: Math.round(newNum * 100) / 100,
+      mode: 'legacy_direct'
+    };
+  }
+
+  return {
+    shouldUpdate: true,
+    targetValue: formatCetNumericPrice(newNum, preferIntWhenWhole),
+    numericValue: Math.round(newNum * 100) / 100,
+    mode: 'legacy_direct'
+  };
+}
+
+/**
+ * Aplica actualización coherente de <OptionPrice><Value> sobre una colección de nodos <Option>
+ * (Nivel 1..N) respetando protección de $0 y escalado proporcional de ramas hermanas.
+ */
+export function applyCoherentOptionPriceUpdates({
+  xmlDoc,
+  optionNodes,
+  oldValue,
+  newValue,
+  defaultPriceListRef = 'P1'
+}) {
+  if (!xmlDoc || !Array.isArray(optionNodes) || optionNodes.length === 0) {
+    return { updatedCount: 0, skippedZeroCount: 0, proportionalCount: 0 };
+  }
+
+  const priceEntries = optionNodes.map((opt) => ({
+    opt,
+    currentPrice: getOptionPriceFloat(opt),
+    hasOptionPriceTag: Boolean(getDirectOptionPriceNode(opt))
+  }));
+
+  const hasPositiveSibling = priceEntries.some((e) => e.currentPrice !== null && e.currentPrice > 0);
+  const hasAnyOptionPriceTag = priceEntries.some((e) => e.hasOptionPriceTag);
+
+  // Detectar si existen ramas hermanas con precios positivos DIFERENCIALES (ej. Oak $250 vs Walnut $200).
+  // Solo en ese caso se aplica escalado proporcional respecto al precio ancla; si todas las ramas positivas
+  // tienen un único precio (o hay un solo nodo), se aplica newValue directo sin derivar de oldValue desfasado.
+  const positivePrices = priceEntries
+    .filter((e) => e.currentPrice !== null && e.currentPrice > 0)
+    .map((e) => Math.round(e.currentPrice * 100) / 100);
+  const distinctPositivePrices = Array.from(new Set(positivePrices));
+  const hasDifferentialBranches = distinctPositivePrices.length > 1;
+
+  const hasOld = oldValue !== undefined && oldValue !== null && String(oldValue).trim() !== '';
+  const oldNumOpt = hasOld ? parseFloat(String(oldValue).replace(/[$,\s]/g, '').trim()) : NaN;
+  const validOldNum = !Number.isNaN(oldNumOpt);
+
+  let effectiveOldForChain = oldValue;
+  if (hasPositiveSibling && (!validOldNum || oldNumOpt > 0)) {
+    if (hasDifferentialBranches) {
+      const matchesBranch = validOldNum && distinctPositivePrices.some((p) => Math.abs(p - oldNumOpt) <= 0.015);
+      if (!matchesBranch) {
+        effectiveOldForChain = String(Math.max(...distinctPositivePrices));
+      }
+    } else {
+      effectiveOldForChain = String(positivePrices[0]);
+    }
+  }
+
+  // Detectar si el valor entrante o los valores actuales usan decimales explícitos (ej. 141.00)
+  const rawNewStr = String(newValue ?? '').replace(/[$,\s]/g, '').trim();
+  const preferIntWhenWhole = !/\.\d{2}$/.test(rawNewStr);
+
+  let updatedCount = 0;
+  let skippedZeroCount = 0;
+  let proportionalCount = 0;
+
+  for (const entry of priceEntries) {
+    // Si hay opciones con <OptionPrice> y esta no tiene ni el tag (acabado incluido $0), protegerla
+    if (!entry.hasOptionPriceTag && (hasPositiveSibling || hasAnyOptionPriceTag)) {
+      if (!validOldNum || oldNumOpt > 0) {
+        skippedZeroCount++;
+        continue;
+      }
+    }
+
+    const decision = computeCoherentChainOptionValue({
+      currentPrice: entry.currentPrice,
+      oldValue: effectiveOldForChain,
+      newValue,
+      hasPositiveSibling,
+      preferIntWhenWhole
+    });
+
+    if (!decision.shouldUpdate || decision.targetValue === null) {
+      if (decision.mode === 'preserve_zero') skippedZeroCount++;
+      continue;
+    }
+
+    let optPriceNode = getDirectOptionPriceNode(entry.opt);
+    if (!optPriceNode) {
+      optPriceNode = createXmlElement(xmlDoc, 'OptionPrice');
+      const pRef = createXmlElement(xmlDoc, 'PriceListRef');
+      pRef.textContent = defaultPriceListRef;
+      optPriceNode.appendChild(pRef);
+      entry.opt.appendChild(optPriceNode);
+    }
+
+    let valNode = getDirectXmlChild(optPriceNode, 'Value') || optPriceNode.getElementsByTagName?.('Value')?.[0];
+    if (!valNode) {
+      valNode = createXmlElement(xmlDoc, 'Value');
+      optPriceNode.appendChild(valNode);
+    }
+
+    // Preservar precisión decimal (.00) si el nodo original ya usaba decimales fijos (ej. 141.00)
+    const origText = (valNode.textContent || '').trim();
+    let finalText = decision.targetValue;
+    if (/\.\d{2}$/.test(origText) && !finalText.includes('.')) {
+      finalText = Number(finalText).toFixed(2);
+    }
+
+    valNode.textContent = finalText;
+    updatedCount++;
+    if (decision.mode === 'proportional') proportionalCount++;
+  }
+
+  return { updatedCount, skippedZeroCount, proportionalCount };
+}
+
+/**
+ * Resuelve el grafo completo N-niveles de un <Product> en CET XML:
+ * Product -> FeatureRef -> Feature -> Option -> Features -> FeatureRef -> Feature ... (profundidad ilimitada, cycle-safe).
+ * Devuelve nodos alcanzables, aristas (parentNode -> refNode -> childFeature), padres por feature y profundidad máxima.
+ */
+export function resolveProductFeatureGraph(pNode, featureListMap) {
+  const reachableFeatures = [];
+  const reachableFeatureSet = new Set();
+  const reachableFeatureCodes = new Set();
+  const edges = []; // { parentNode, refNode, childFeature, childCodeLower, depth }
+  const parentsByFeature = new Map(); // childFeature -> Set<parentFeature | pNode>
+  let maxDepth = 0;
+
+  if (!pNode || !featureListMap) {
+    return { reachableFeatures, reachableFeatureSet, reachableFeatureCodes, edges, parentsByFeature, maxDepth };
+  }
+
+  const recordEdge = (parentNode, refNode, childFeature, childCodeLower, depth) => {
+    edges.push({ parentNode, refNode, childFeature, childCodeLower, depth });
+    if (!parentsByFeature.has(childFeature)) {
+      parentsByFeature.set(childFeature, new Set());
+    }
+    parentsByFeature.get(childFeature).add(parentNode);
+  };
+
+  const traverseFeatureNode = (fNode, depth, pathVisitedNodes) => {
+    if (!fNode || pathVisitedNodes.has(fNode)) return;
+    if (depth > maxDepth) maxDepth = depth;
+
+    const alreadyGloballyVisited = reachableFeatureSet.has(fNode);
+    if (!alreadyGloballyVisited) {
+      reachableFeatureSet.add(fNode);
+      reachableFeatures.push(fNode);
+      const fCode = getDirectXmlCode(fNode).toLowerCase();
+      if (fCode) reachableFeatureCodes.add(fCode);
+    } else {
+      // Ya expandimos los hijos de este Feature en una visita anterior
+      return;
+    }
+
+    const nextPath = new Set(pathVisitedNodes);
+    nextPath.add(fNode);
+
+    // 1. Recorrer <FeatureRef> directos del Feature (si los hubiera) y los de cada <Option> directa
+    const directRefs = getDirectFeatureRefs(fNode);
+    const directOpts = getDirectFeatureOptions(fNode);
+    const allRefs = [...directRefs];
+    for (const opt of directOpts) {
+      const optRefs = getDirectFeatureRefs(opt);
+      for (const r of optRefs) allRefs.push(r);
+    }
+
+    for (const refNode of allRefs) {
+      const refCodeLower = (refNode.textContent || '').trim().toLowerCase();
+      if (!refCodeLower) continue;
+      const childNodes = featureListMap.get(refCodeLower) || [];
+      for (const childF of childNodes) {
+        recordEdge(fNode, refNode, childF, refCodeLower, depth + 1);
+        traverseFeatureNode(childF, depth + 1, nextPath);
+      }
+    }
+
+    // 2. Recorrer <Feature> inline directos del Feature y de cada <Option> directa
+    const inlineFeats = [...getDirectInlineFeatures(fNode)];
+    for (const opt of directOpts) {
+      const optInline = getDirectInlineFeatures(opt);
+      for (const inf of optInline) inlineFeats.push(inf);
+    }
+    for (const inf of inlineFeats) {
+      recordEdge(fNode, null, inf, getDirectXmlCode(inf).toLowerCase(), depth + 1);
+      traverseFeatureNode(inf, depth + 1, nextPath);
+    }
+  };
+
+  // Nivel 1: <FeatureRef> y <Feature> inline directos del <Product>
+  const prodRefs = getDirectFeatureRefs(pNode);
+  for (const refNode of prodRefs) {
+    const refCodeLower = (refNode.textContent || '').trim().toLowerCase();
+    if (!refCodeLower) continue;
+    const childNodes = featureListMap.get(refCodeLower) || [];
+    for (const childF of childNodes) {
+      recordEdge(pNode, refNode, childF, refCodeLower, 1);
+      traverseFeatureNode(childF, 1, new Set());
+    }
+  }
+
+  const prodInline = getDirectInlineFeatures(pNode);
+  for (const inf of prodInline) {
+    recordEdge(pNode, null, inf, getDirectXmlCode(inf).toLowerCase(), 1);
+    traverseFeatureNode(inf, 1, new Set());
+  }
+
+  return { reachableFeatures, reachableFeatureSet, reachableFeatureCodes, edges, parentsByFeature, maxDepth };
 }
 
 /**
@@ -123,25 +560,27 @@ export function buildCsvRowMap(csvString) {
 }
 
 /**
- * ── PASE 2: DESACOPLAMIENTO INTELIGENTE DE OPCIONES COMPARTIDAS (Shared Feature Isolation) ──
- * En CET XML, un <Feature> global (ej. GLIDES con opción -FG) suele ser referenciado por decenas de <Product>.
- * Si en `detectedChanges` el usuario asignó precios DISTINTOS a la misma opción para diferentes SKUs
- * (o solo modificó un subconjunto de los SKUs que comparten ese <Feature>), clona el <Feature> con un código
- * derivado determinista (ej. `GLIDES_SVX_25`) y redirige únicamente el <FeatureRef> de esos SKUs.
- * Si el cambio es uniforme para todos los SKUs que usan el Feature, retorna los cambios tal cual para el Pase 1.
+ * ── PASE 2: DESACOPLAMIENTO INTELIGENTE N-NIVELES DE OPCIONES COMPARTIDAS (Shared Feature Isolation) ──
+ * En CET XML, un <Feature> global en Nivel 1, Nivel 2, ... Nivel N suele ser referenciado por decenas de <Product>.
+ * Si en `detectedChanges`:
+ *   (a) distintos SKUs asignan precios divergentes a la misma opción, O
+ *   (b) solo un subconjunto (ej. productos filtrados) de los SKUs que comparten ese <Feature> está siendo editado,
+ * ejecuta Copy-On-Write bottom-up/subgrafo sobre todos los <Feature> compartidos a lo largo de la cadena
+ * `Product -> FeatureRef (N1) -> ... -> FeatureRef (Nk)`, creando clones deterministas (`<Code>_SVX_<slug>`)
+ * compartidos por grupo de cambio uniforme y redirigiendo únicamente los <FeatureRef> afectados sin contaminar SKUs hermanos.
+ * Si el cambio es 100% uniforme para todos los SKUs que usan el Feature, retorna sin clonar para edición in-place.
  */
 export function applySharedFeatureIsolationOnDom({
   xmlDoc,
   detectedChanges = [],
   productMap,
   featureListMap,
-  getProductReachableFeatures,
   defaultPriceListRef = 'P1'
 }) {
   const isolatedChangeIndexes = new Set();
   let isolatedFeaturesCreated = 0;
 
-  if (!xmlDoc || !Array.isArray(detectedChanges) || detectedChanges.length === 0) {
+  if (!xmlDoc || !Array.isArray(detectedChanges) || detectedChanges.length === 0 || !productMap || !featureListMap) {
     return { isolatedChangeIndexes, isolatedFeaturesCreated };
   }
 
@@ -152,6 +591,7 @@ export function applySharedFeatureIsolationOnDom({
       const modelId = String(ch.model_id || ch.sku || ch.code || '').trim();
       const colName = String(ch.column_name || ch.column || '').trim();
       const newVal = ch.new_value !== undefined ? ch.new_value : ch.value;
+      const oldVal = ch.old_value !== undefined ? ch.old_value : ch.previous_value;
       if (!modelId || !colName || newVal === undefined || newVal === null) return;
 
       const isListPrice =
@@ -162,13 +602,19 @@ export function applySharedFeatureIsolationOnDom({
       const cleanVal = String(newVal).replace(/[$,\s]/g, '').trim();
       if (cleanVal === '' || isNaN(Number(cleanVal))) return;
 
+      const cleanOld =
+        oldVal !== undefined && oldVal !== null && String(oldVal).trim() !== ''
+          ? String(oldVal).replace(/[$,\s]/g, '').trim()
+          : '';
+
       if (!optionChangesByCol.has(colName)) {
         optionChangesByCol.set(colName, []);
       }
       optionChangesByCol.get(colName).push({
         idx,
         baseCode: modelId.split('/')[0].trim().toLowerCase(),
-        cleanVal
+        cleanVal,
+        cleanOld
       });
     });
 
@@ -176,131 +622,273 @@ export function applySharedFeatureIsolationOnDom({
       return { isolatedChangeIndexes, isolatedFeaturesCreated };
     }
 
-    // 2. Para cada opción modificada, verificar si existen múltiples valores nuevos distintos entre SKUs
-    //    que comparten el mismo <Feature> padre directo.
-    for (const [colName, changesList] of optionChangesByCol.entries()) {
-      const distinctValues = new Set(changesList.map((c) => c.cleanVal));
-      // Solo desacoplar si hay valores divergentes entre productos para la misma columna de opción
-      if (distinctValues.size <= 1) {
-        continue;
-      }
+    // 2. Construir mapa inverso de uso N-niveles: Feature DOM Node -> Set<productBaseCode>
+    const featureUsageByNode = new Map();
+    const existingFeatureCodesLower = new Set(featureListMap.keys());
 
-      let optCode1 = '';
-      let optCode2 = '';
-      let optDesc = '';
-      const parenMatch = colName.match(/^(.*?)\s*\((.*?)\)$/);
-      if (parenMatch) {
-        optCode1 = parenMatch[1].trim();
-        optCode2 = optCode1.replace(/^-+/, '').trim();
-        optDesc = parenMatch[2].trim().toLowerCase();
+    for (const [pCode, pNode] of productMap.entries()) {
+      const graph = resolveProductFeatureGraph(pNode, featureListMap);
+      for (const fNode of graph.reachableFeatures) {
+        if (!featureUsageByNode.has(fNode)) {
+          featureUsageByNode.set(fNode, new Set());
+        }
+        featureUsageByNode.get(fNode).add(pCode);
+      }
+    }
+
+    const allocateUniqueDerivedCode = (origFeatureCode, safeValSlug) => {
+      const base = `${origFeatureCode}_SVX_${safeValSlug || 'MOD'}`;
+      if (!existingFeatureCodesLower.has(base.toLowerCase())) {
+        existingFeatureCodesLower.add(base.toLowerCase());
+        return base;
+      }
+      let counter = 2;
+      while (existingFeatureCodesLower.has(`${base}_${counter}`.toLowerCase())) {
+        counter++;
+      }
+      const unique = `${base}_${counter}`;
+      existingFeatureCodesLower.add(unique.toLowerCase());
+      return unique;
+    };
+
+    const setDirectFeatureCode = (featureEl, newCode) => {
+      const codeChild = getDirectXmlChild(featureEl, 'Code');
+      if (codeChild) {
+        codeChild.textContent = newCode;
       } else {
-        optCode1 = colName.trim();
-        optCode2 = optCode1.replace(/^-+/, '').trim();
+        const codeEl = createXmlElement(xmlDoc, 'Code');
+        codeEl.textContent = newCode;
+        featureEl.insertBefore(codeEl, featureEl.firstChild);
+      }
+    };
+
+    const redirectFeatureRefsInContainer = (containerEl, origCodeLower, newCode) => {
+      const directRefs = getDirectFeatureRefs(containerEl);
+      for (const r of directRefs) {
+        if ((r.textContent || '').trim().toLowerCase() === origCodeLower) {
+          r.textContent = newCode;
+        }
+      }
+      const directOpts = getDirectFeatureOptions(containerEl);
+      for (const opt of directOpts) {
+        const optRefs = getDirectFeatureRefs(opt);
+        for (const r of optRefs) {
+          if ((r.textContent || '').trim().toLowerCase() === origCodeLower) {
+            r.textContent = newCode;
+          }
+        }
+      }
+    };
+
+    // 3. Procesar cada columna de opción agrupando por firma uniforme (oldValue -> newValue)
+    for (const [colName, changesList] of optionChangesByCol.entries()) {
+      const spec = parseOptionColumnSpec(colName);
+      if (spec.candidates.length === 0 && !spec.optDesc) continue;
+
+      // Agrupar productos que reciben exactamente la misma transición de precio
+      const groupsBySignature = new Map();
+      for (const item of changesList) {
+        const sig = `${item.cleanOld || 'ANY'}::${item.cleanVal}`;
+        if (!groupsBySignature.has(sig)) {
+          groupsBySignature.set(sig, []);
+        }
+        groupsBySignature.get(sig).push(item);
       }
 
-      const candidates = [
-        optCode1.toLowerCase(),
-        optCode2.toLowerCase(),
-        `-${optCode2.toLowerCase()}`,
-        `-${optCode1.toLowerCase()}`
-      ].filter(Boolean);
+      for (const [, groupItems] of groupsBySignature.entries()) {
+        const groupProductSet = new Set(groupItems.map((it) => it.baseCode));
+        const sampleItem = groupItems[0];
+        const safeValSlug = String(sampleItem.cleanVal).replace(/[^a-zA-Z0-9]/g, '_');
 
-      // Agrupar por (featureCode + nuevoValor)
-      const clonedFeatureCache = new Map();
+        // Resolver grafos vivos y detectar todos los Features objetivo y ancestros afectados
+        const productContexts = [];
+        const allTargetFeatures = new Set();
+        const allMarkedFeatures = new Set();
 
-      for (const item of changesList) {
-        const targetProduct = productMap.get(item.baseCode);
-        if (!targetProduct) continue;
+        for (const item of groupItems) {
+          const pNode = productMap.get(item.baseCode);
+          if (!pNode) continue;
 
-        const directRefs = Array.from(targetProduct.getElementsByTagName('FeatureRef'));
-        let matchedFeatureNode = null;
-        let matchedFeatureRefNode = null;
+          const graph = resolveProductFeatureGraph(pNode, featureListMap);
+          const matchingOptsInProduct = [];
+          const featureToMatchingOpts = new Map();
 
-        for (const refNode of directRefs) {
-          const refCodeLower = (refNode.textContent || '').trim().toLowerCase();
-          const fNodes = featureListMap.get(refCodeLower) || [];
-          for (const fNode of fNodes) {
-            const fOptions = Array.from(fNode.getElementsByTagName('Option'));
-            const hasOpt = fOptions.some((opt) => {
-              const oCode = getDirectXmlCode(opt).toLowerCase();
-              const oDesc = (opt.getElementsByTagName('Description')[0]?.textContent || '').trim().toLowerCase();
-              return candidates.includes(oCode) || (optDesc && oDesc === optDesc);
-            });
-            if (hasOpt) {
-              matchedFeatureNode = fNode;
-              matchedFeatureRefNode = refNode;
-              break;
+          for (const fNode of graph.reachableFeatures) {
+            const directOpts = getDirectFeatureOptions(fNode);
+            const matched = directOpts.filter((opt) => optionMatchesSpec(opt, spec));
+            if (matched.length > 0) {
+              featureToMatchingOpts.set(fNode, matched);
+              for (const mo of matched) matchingOptsInProduct.push(mo);
             }
           }
-          if (matchedFeatureNode) break;
+
+          if (matchingOptsInProduct.length === 0) continue;
+
+          const hasPositiveSibling = matchingOptsInProduct.some((opt) => {
+            const p = getOptionPriceFloat(opt);
+            return p !== null && p > 0;
+          });
+
+          // Filtrar solo Features que realmente tendrán al menos una opción modificable (respetando protección $0)
+          const prodTargets = new Set();
+          for (const [fNode, opts] of featureToMatchingOpts.entries()) {
+            const willModify = opts.some((opt) => {
+              const cur = getOptionPriceFloat(opt);
+              const dec = computeCoherentChainOptionValue({
+                currentPrice: cur,
+                oldValue: item.cleanOld || undefined,
+                newValue: item.cleanVal,
+                hasPositiveSibling
+              });
+              return dec.shouldUpdate;
+            });
+            if (willModify) {
+              prodTargets.add(fNode);
+              allTargetFeatures.add(fNode);
+            }
+          }
+
+          if (prodTargets.size === 0) continue;
+
+          // Subir por parentsByFeature para marcar todos los ancestros <Feature> desde <Product> hasta cada target
+          const prodMarked = new Set(prodTargets);
+          const queue = Array.from(prodTargets);
+          while (queue.length > 0) {
+            const curF = queue.shift();
+            const parents = graph.parentsByFeature.get(curF);
+            if (!parents) continue;
+            for (const par of parents) {
+              if (par !== pNode && !prodMarked.has(par)) {
+                prodMarked.add(par);
+                queue.push(par);
+              }
+            }
+          }
+
+          for (const mf of prodMarked) allMarkedFeatures.add(mf);
+          productContexts.push({ item, pNode, graph, prodTargets, prodMarked });
         }
 
-        if (!matchedFeatureNode || !matchedFeatureRefNode) continue;
+        if (productContexts.length === 0) continue;
 
-        const origFeatureCode = getDirectXmlCode(matchedFeatureNode);
-        if (!origFeatureCode) continue;
-
-        const safeValSlug = String(item.cleanVal).replace(/[^a-zA-Z0-9]/g, '_');
-        const derivedFeatureCode = `${origFeatureCode}_SVX_${safeValSlug}`;
-        const cacheKey = `${origFeatureCode.toLowerCase()}::${item.cleanVal}`;
-
-        if (!clonedFeatureCache.has(cacheKey)) {
-          const clonedFeature = matchedFeatureNode.cloneNode(true);
-          // Actualizar <Code> directo del Feature clonado
-          const children = clonedFeature.children || clonedFeature.childNodes || [];
-          let codeUpdated = false;
-          for (let i = 0; i < children.length; i++) {
-            const ch = children[i];
-            if ((ch.localName || ch.nodeName) === 'Code') {
-              ch.textContent = derivedFeatureCode;
-              codeUpdated = true;
+        // Verificar si algún Feature marcado es compartido con al menos 1 producto FUERA de este grupo
+        const featuresToClone = new Set();
+        for (const fNode of allMarkedFeatures) {
+          const users = featureUsageByNode.get(fNode);
+          if (!users || users.size <= 1) continue;
+          let hasOutsideUser = false;
+          for (const uCode of users) {
+            if (!groupProductSet.has(uCode)) {
+              hasOutsideUser = true;
               break;
             }
           }
-          if (!codeUpdated) {
-            const codeEl = createXmlElement(xmlDoc, 'Code');
-            codeEl.textContent = derivedFeatureCode;
-            clonedFeature.insertBefore(codeEl, clonedFeature.firstChild);
+          if (hasOutsideUser) {
+            featuresToClone.add(fNode);
           }
+        }
 
-          // Actualizar el <OptionPrice><Value> dentro del Feature clonado
-          const clonedOpts = Array.from(clonedFeature.getElementsByTagName('Option'));
-          for (const opt of clonedOpts) {
-            const oCode = getDirectXmlCode(opt).toLowerCase();
-            const oDesc = (opt.getElementsByTagName('Description')[0]?.textContent || '').trim().toLowerCase();
-            if (candidates.includes(oCode) || (optDesc && oDesc === optDesc)) {
-              let optPriceNode = opt.getElementsByTagName('OptionPrice')[0];
-              if (!optPriceNode) {
-                optPriceNode = createXmlElement(xmlDoc, 'OptionPrice');
-                const pRef = createXmlElement(xmlDoc, 'PriceListRef');
-                pRef.textContent = defaultPriceListRef;
-                optPriceNode.appendChild(pRef);
-                opt.appendChild(optPriceNode);
-              }
-              let valNode = optPriceNode.getElementsByTagName('Value')[0];
-              if (!valNode) {
-                valNode = createXmlElement(xmlDoc, 'Value');
-                optPriceNode.appendChild(valNode);
-              }
-              valNode.textContent = item.cleanVal;
-            }
-          }
+        // Si ningún Feature en el subgrafo está compartido con productos externos,
+        // el Pase 1 puede editar in-place sin crear clones redundantes.
+        if (featuresToClone.size === 0) {
+          continue;
+        }
 
-          if (matchedFeatureNode.parentNode) {
-            matchedFeatureNode.parentNode.insertBefore(clonedFeature, matchedFeatureNode.nextSibling);
+        // Copy-On-Write: clonar una sola vez cada Feature compartido del grupo
+        const groupCloneMap = new Map(); // origFeatureNode -> { cloneNode, origCodeLower, newCode }
+        for (const origF of featuresToClone) {
+          const origCode = getDirectXmlCode(origF);
+          if (!origCode) continue; // Feature inline sin código no requiere FeatureRef externo
+
+          const derivedCode = allocateUniqueDerivedCode(origCode, safeValSlug);
+          const clonedFeature = origF.cloneNode(true);
+          setDirectFeatureCode(clonedFeature, derivedCode);
+
+          if (origF.parentNode) {
+            origF.parentNode.insertBefore(clonedFeature, origF.nextSibling);
           } else {
             xmlDoc.documentElement.appendChild(clonedFeature);
           }
 
-          featureListMap.set(derivedFeatureCode.toLowerCase(), [clonedFeature]);
-          clonedFeatureCache.set(cacheKey, derivedFeatureCode);
+          featureListMap.set(derivedCode.toLowerCase(), [clonedFeature]);
+          groupCloneMap.set(origF, {
+            cloneNode: clonedFeature,
+            origCodeLower: origCode.toLowerCase(),
+            newCode: derivedCode
+          });
+
+          // Actualizar mapa de uso de features (transferir productos del grupo de origF -> clonedFeature)
+          const origUsers = featureUsageByNode.get(origF);
+          const newUsers = new Set();
+          if (origUsers) {
+            for (const ctx of productContexts) {
+              if (origUsers.has(ctx.item.baseCode)) {
+                origUsers.delete(ctx.item.baseCode);
+                newUsers.add(ctx.item.baseCode);
+              }
+            }
+          }
+          featureUsageByNode.set(clonedFeature, newUsers);
           isolatedFeaturesCreated++;
         }
 
-        const targetDerivedCode = clonedFeatureCache.get(cacheKey);
-        if (targetDerivedCode) {
-          matchedFeatureRefNode.textContent = targetDerivedCode;
-          isolatedChangeIndexes.add(item.idx);
+        if (groupCloneMap.size === 0) continue;
+
+        // Redirigir aristas <FeatureRef> en los padres efectivos (tanto <Product> en Nivel 1 como <Feature> clonados/exclusivos en Nivel 1..N-1)
+        const redirectedPairs = new Set();
+        for (const ctx of productContexts) {
+          for (const edge of ctx.graph.edges) {
+            if (!edge.refNode) continue;
+            const childCloneInfo = groupCloneMap.get(edge.childFeature);
+            if (!childCloneInfo) continue;
+
+            const effectiveParent =
+              edge.parentNode === ctx.pNode
+                ? ctx.pNode
+                : groupCloneMap.get(edge.parentNode)?.cloneNode || edge.parentNode;
+
+            const pairKey = `${ctx.item.baseCode}::${edge.parentNode === ctx.pNode ? 'P' : getDirectXmlCode(effectiveParent)}::${childCloneInfo.origCodeLower}->${childCloneInfo.newCode}`;
+            if (redirectedPairs.has(pairKey)) continue;
+            redirectedPairs.add(pairKey);
+
+            redirectFeatureRefsInContainer(
+              effectiveParent,
+              childCloneInfo.origCodeLower,
+              childCloneInfo.newCode
+            );
+          }
+        }
+
+        // Aplicar actualización coherente de <OptionPrice> en cada Feature objetivo efectivo (clonado o exclusivo), sin duplicar
+        const updatedEffectiveFeatures = new Set();
+        for (const ctx of productContexts) {
+          const allEffectiveOptsForProduct = [];
+          const optsByEffectiveFeature = new Map();
+
+          for (const origTargetF of ctx.prodTargets) {
+            const effectiveF = groupCloneMap.get(origTargetF)?.cloneNode || origTargetF;
+            if (updatedEffectiveFeatures.has(effectiveF)) continue;
+            const matched = getDirectFeatureOptions(effectiveF).filter((opt) => optionMatchesSpec(opt, spec));
+            if (matched.length > 0) {
+              optsByEffectiveFeature.set(effectiveF, matched);
+              for (const m of matched) allEffectiveOptsForProduct.push(m);
+            }
+          }
+
+          if (allEffectiveOptsForProduct.length > 0) {
+            applyCoherentOptionPriceUpdates({
+              xmlDoc,
+              optionNodes: allEffectiveOptsForProduct,
+              oldValue: ctx.item.cleanOld || undefined,
+              newValue: ctx.item.cleanVal,
+              defaultPriceListRef
+            });
+            for (const ef of optsByEffectiveFeature.keys()) {
+              updatedEffectiveFeatures.add(ef);
+            }
+          }
+
+          isolatedChangeIndexes.add(ctx.item.idx);
         }
       }
     }
@@ -900,6 +1488,9 @@ export function validateCetXmlIntegrity(xmlString) {
     validPriceProducts: 0,
     resolvedFeatureRefs: 0,
     orphanFeatureRefs: 0,
+    nestedFeatureRefsVerified: 0,
+    orphanNestedFeatureRefs: 0,
+    maxFeatureDepth: 0,
     tocEntriesCount: 0,
     orphanProductRefs: 0,
     xsdSequenceValid: true,
@@ -932,9 +1523,30 @@ export function validateCetXmlIntegrity(xmlString) {
     report.totalOptions = options.length;
 
     const featureCodeSet = new Set();
+    const featureListMap = new Map();
     for (const f of features) {
       const fCode = getDirectXmlCode(f).toLowerCase();
-      if (fCode) featureCodeSet.add(fCode);
+      if (fCode) {
+        featureCodeSet.add(fCode);
+        if (!featureListMap.has(fCode)) featureListMap.set(fCode, []);
+        featureListMap.get(fCode).push(f);
+      }
+    }
+
+    // Validar también todos los <FeatureRef> anidados dentro de <Feature>/<Option> (Nivel 2..N)
+    for (const f of features) {
+      const nestedRefs = Array.from(f.getElementsByTagName('FeatureRef'));
+      for (const r of nestedRefs) {
+        const rc = (r.textContent || '').trim().toLowerCase();
+        if (!rc) continue;
+        if (featureCodeSet.has(rc)) {
+          report.resolvedFeatureRefs++;
+          report.nestedFeatureRefsVerified++;
+        } else {
+          report.orphanFeatureRefs++;
+          report.orphanNestedFeatureRefs++;
+        }
+      }
     }
 
     const productCodeSet = new Set();
@@ -942,10 +1554,10 @@ export function validateCetXmlIntegrity(xmlString) {
       const pCode = getDirectXmlCode(p).toLowerCase();
       if (pCode) productCodeSet.add(pCode);
 
+      const directPrice = getDirectXmlChild(p, 'Price') || getDirectXmlChild(p, 'ListPrice') || p.getElementsByTagName('Price')[0];
       const valNode =
-        p.querySelector('Price > Value') ||
-        p.querySelector('ListPrice > Value') ||
-        p.getElementsByTagName('Price')[0];
+        (directPrice && (getDirectXmlChild(directPrice, 'Value') || directPrice.getElementsByTagName?.('Value')?.[0])) ||
+        directPrice;
       const numVal = parseFloat(String(valNode?.textContent || '0').replace(/[^0-9.-]/g, ''));
       if (!isNaN(numVal) && numVal >= 0) {
         report.validPriceProducts++;
@@ -960,6 +1572,11 @@ export function validateCetXmlIntegrity(xmlString) {
         } else {
           report.orphanFeatureRefs++;
         }
+      }
+
+      const graph = resolveProductFeatureGraph(p, featureListMap);
+      if (graph.maxDepth > report.maxFeatureDepth) {
+        report.maxFeatureDepth = graph.maxDepth;
       }
     }
 

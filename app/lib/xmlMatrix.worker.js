@@ -40,26 +40,84 @@ function allTagTexts(block, tagName) {
   return out;
 }
 
-function allBlocks(xmlText, tagName) {
-  const re = new RegExp(`<(?:[\\w-]+:)?${tagName}(?:\\s[^>]*)?>[\\s\\S]*?<\\/(?:[\\w-]+:)?${tagName}>`, 'gi');
-  return xmlText.match(re) || [];
+/**
+ * Escáner ligero de etiquetas balanceadas (soporta <Feature> y <Option> anidados inline sin truncamiento).
+ */
+function extractBalancedBlocks(xmlText, tagName, includeNested = false) {
+  const blocks = [];
+  if (!xmlText) return blocks;
+  const tokenRe = new RegExp(`<(\\/)?(?:[\\w-]+:)?${tagName}(?=[\\s/>])([^>]*)>`, 'gi');
+  const stack = [];
+  let m;
+  while ((m = tokenRe.exec(xmlText)) !== null) {
+    const isClosing = Boolean(m[1]);
+    const attrs = m[2] || '';
+    const isSelfClosing = !isClosing && /\/\s*$/.test(attrs);
+    if (isSelfClosing) continue;
+
+    if (!isClosing) {
+      stack.push(m.index);
+    } else if (stack.length > 0) {
+      const startIdx = stack.pop();
+      if (includeNested || stack.length === 0) {
+        blocks.push(xmlText.slice(startIdx, tokenRe.lastIndex));
+      }
+    }
+  }
+  return blocks;
+}
+
+/**
+ * Elimina bloques anidados de etiquetas hijas (ej. <Feature>, <Option>, <MaterialApplication>)
+ * para leer <Code> o <Description> directos sin contaminarse con sub-nodos.
+ */
+function stripNestedBlocks(block, tagNames) {
+  if (!block) return '';
+  // Extraer contenido interno del nodo raíz del bloque
+  const openEnd = block.indexOf('>');
+  const closeStart = block.lastIndexOf('</');
+  if (openEnd === -1 || closeStart <= openEnd) return block;
+  let inner = block.slice(openEnd + 1, closeStart);
+  for (const tag of tagNames) {
+    const nested = extractBalancedBlocks(inner, tag, false);
+    for (const nb of nested) {
+      inner = inner.replace(nb, '');
+    }
+  }
+  return inner;
 }
 
 function parseCetXmlInWorker(xmlText) {
-  const featureBlocks = allBlocks(xmlText, 'Feature');
+  // includeNested=true captura tanto <Feature> globales como <Feature> inline anidados a N niveles
+  const featureBlocks = extractBalancedBlocks(xmlText, 'Feature', true);
   const featureMap = new Map();
 
   for (const fb of featureBlocks) {
-    const fCode = firstTagText(fb, 'Code');
+    const directFeatureContent = stripNestedBlocks(fb, ['Feature', 'Option', 'MaterialApplication']);
+    const fCode = firstTagText(directFeatureContent, 'Code');
     if (!fCode) continue;
-    const subRefs = allTagTexts(fb, 'FeatureRef');
-    const optBlocks = allBlocks(fb, 'Option');
+
+    // Capturar todos los <FeatureRef> alcanzables desde este Feature y sus <Option> directas
+    const withoutSubFeatures = stripNestedBlocks(fb, ['Feature']);
+    const subRefs = allTagTexts(withoutSubFeatures, 'FeatureRef');
+    const inlineSubFeatureBlocks = extractBalancedBlocks(
+      fb.slice(fb.indexOf('>') + 1, fb.lastIndexOf('</')),
+      'Feature',
+      false
+    );
+    for (const inf of inlineSubFeatureBlocks) {
+      const infCode = firstTagText(stripNestedBlocks(inf, ['Feature', 'Option', 'MaterialApplication']), 'Code');
+      if (infCode) subRefs.push(infCode);
+    }
+
+    const optBlocks = extractBalancedBlocks(withoutSubFeatures, 'Option', false);
     const options = [];
     for (const ob of optBlocks) {
-      const oCode = firstTagText(ob, 'Code');
+      const directOptContent = stripNestedBlocks(ob, ['Feature', 'Option', 'MaterialApplication', 'Features']);
+      const oCode = firstTagText(directOptContent, 'Code');
       if (!oCode) continue;
-      const oDesc = firstTagText(ob, 'Description') || oCode;
-      const opBlock = ob.match(/<(?:[\w-]+:)?OptionPrice(?:\s[^>]*)?>[\s\S]*?<\/(?:[\w-]+:)?OptionPrice>/i);
+      const oDesc = firstTagText(directOptContent, 'Description') || '';
+      const opBlock = directOptContent.match(/<(?:[\w-]+:)?OptionPrice(?:\s[^>]*)?>[\s\S]*?<\/(?:[\w-]+:)?OptionPrice>/i);
       let priceNum = 0;
       if (opBlock) {
         const valTxt = firstTagText(opBlock[0], 'Value');
@@ -68,10 +126,12 @@ function parseCetXmlInWorker(xmlText) {
       }
       options.push({ code: oCode, desc: oDesc, price: priceNum });
     }
-    featureMap.set(fCode.toLowerCase(), { code: fCode, subRefs, options });
+    const low = fCode.toLowerCase();
+    if (!featureMap.has(low)) featureMap.set(low, []);
+    featureMap.get(low).push({ code: fCode, subRefs, options });
   }
 
-  const productBlocks = allBlocks(xmlText, 'Product');
+  const productBlocks = extractBalancedBlocks(xmlText, 'Product', false);
   if (productBlocks.length === 0) {
     return { baseHeaders: BASE_HEADERS, commercialColumns: [], allHeaders: BASE_HEADERS, rows: [], csvString: '' };
   }
@@ -86,8 +146,8 @@ function parseCetXmlInWorker(xmlText) {
       const low = String(fc || '').toLowerCase();
       if (!low || visited.has(low)) return;
       visited.add(low);
-      const meta = featureMap.get(low);
-      if (meta) {
+      const metas = featureMap.get(low) || [];
+      for (const meta of metas) {
         resolved.push(meta);
         for (const sr of meta.subRefs) walk(sr);
       }
@@ -97,18 +157,21 @@ function parseCetXmlInWorker(xmlText) {
     return resolved;
   };
 
-  const commercialColsMap = new Map();
+  const commercialColsByCode = new Map();
   const parsedProducts = [];
 
   for (const pb of productBlocks) {
-    const sku = firstTagText(pb, 'Code');
+    const directProdContent = stripNestedBlocks(pb, ['Feature', 'Option', 'MaterialApplication']);
+    const sku = firstTagText(directProdContent, 'ModelNumber') || firstTagText(directProdContent, 'Code');
     if (!sku) continue;
-    const desc = firstTagText(pb, 'Description') || sku;
-    const weight = firstTagText(pb, 'Weight') || firstTagText(pb, 'ShippingWeight') || '';
-    const classBlock = pb.match(/<(?:[\w-]+:)?ClassificationRef(?:\s[^>]*)?>[\s\S]*?<\/(?:[\w-]+:)?ClassificationRef>/i);
-    const category = classBlock ? firstTagText(classBlock[0], 'Code') : (firstTagText(pb, 'Category') || '');
+    const desc = firstTagText(directProdContent, 'Description') || sku;
+    const weight = firstTagText(directProdContent, 'Weight') || firstTagText(directProdContent, 'ShippingWeight') || 'N/A';
+    const classBlock = directProdContent.match(/<(?:[\w-]+:)?ClassificationRef(?:\s[^>]*)?>[\s\S]*?<\/(?:[\w-]+:)?ClassificationRef>/i);
+    const category = classBlock
+      ? (firstTagText(classBlock[0], 'Code') || stripTags(classBlock[0]))
+      : (firstTagText(directProdContent, 'Category') || 'Standard');
 
-    const priceBlocks = allBlocks(pb, 'Price');
+    const priceBlocks = extractBalancedBlocks(directProdContent, 'Price', false);
     let listPrice = 0;
     if (priceBlocks.length > 0) {
       const pVal = firstTagText(priceBlocks[0], 'Value');
@@ -117,20 +180,34 @@ function parseCetXmlInWorker(xmlText) {
     }
 
     const directRefs = allTagTexts(pb, 'FeatureRef');
+    const inlineProdFeatures = extractBalancedBlocks(
+      pb.slice(pb.indexOf('>') + 1, pb.lastIndexOf('</')),
+      'Feature',
+      false
+    );
+    for (const inf of inlineProdFeatures) {
+      const infCode = firstTagText(stripNestedBlocks(inf, ['Feature', 'Option', 'MaterialApplication']), 'Code');
+      if (infCode) directRefs.push(infCode);
+    }
+
     const reachable = resolveReachable(directRefs);
     const prodOpts = {};
     for (const fm of reachable) {
       for (const opt of fm.options) {
         if (opt.price > 0) {
-          const label = opt.desc && opt.desc.toLowerCase() !== opt.code.toLowerCase()
-            ? `${opt.code} (${opt.desc})`
+          const label = opt.desc
+            ? (opt.desc.toLowerCase().includes(opt.code.toLowerCase()) ? opt.desc : `${opt.code} (${opt.desc})`)
             : opt.code;
-          if (!commercialColsMap.has(label)) {
-            commercialColsMap.set(label, { optCode: opt.code, label, maxPrice: opt.price, featureCode: fm.code });
-          } else if (opt.price > commercialColsMap.get(label).maxPrice) {
-            commercialColsMap.get(label).maxPrice = opt.price;
+          const existing = commercialColsByCode.get(opt.code);
+          if (!existing) {
+            commercialColsByCode.set(opt.code, { optCode: opt.code, label, maxPrice: opt.price, featureCode: fm.code });
+          } else {
+            if (opt.price > existing.maxPrice) existing.maxPrice = opt.price;
+            if (!existing.label || existing.label === opt.code) existing.label = label;
           }
-          prodOpts[label] = opt.price;
+          if (prodOpts[opt.code] === undefined || opt.price > prodOpts[opt.code]) {
+            prodOpts[opt.code] = opt.price;
+          }
         }
       }
     }
@@ -138,7 +215,7 @@ function parseCetXmlInWorker(xmlText) {
     parsedProducts.push({ sku, listPrice, weight, category, desc, prodOpts });
   }
 
-  const commercialColumns = Array.from(commercialColsMap.values());
+  const commercialColumns = Array.from(commercialColsByCode.values());
   const allHeaders = [...BASE_HEADERS, ...commercialColumns.map((c) => c.label)];
   const rows = parsedProducts.map((p) => {
     const row = {
@@ -149,7 +226,7 @@ function parseCetXmlInWorker(xmlText) {
       'Model Name': p.desc,
     };
     for (const c of commercialColumns) {
-      row[c.label] = p.prodOpts[c.label] || '';
+      row[c.label] = p.prodOpts[c.optCode] || '';
     }
     return row;
   });

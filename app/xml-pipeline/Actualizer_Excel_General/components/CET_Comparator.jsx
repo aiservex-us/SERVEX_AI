@@ -79,45 +79,131 @@ export default function CETComparator() {
     const parserError = doc.querySelector('parsererror');
     if (parserError) throw new Error('Invalid XML');
 
+    const getDirectChild = (node, localName) => {
+      const children = node?.children || node?.childNodes || [];
+      for (let i = 0; i < children.length; i++) {
+        const ch = children[i];
+        if (ch && ch.nodeType === 1 && (ch.localName || ch.nodeName) === localName) {
+          return ch;
+        }
+      }
+      return null;
+    };
+
+    const getDirectChildren = (node, localName) => {
+      const out = [];
+      const children = node?.children || node?.childNodes || [];
+      for (let i = 0; i < children.length; i++) {
+        const ch = children[i];
+        if (ch && ch.nodeType === 1 && (ch.localName || ch.nodeName) === localName) {
+          out.push(ch);
+        }
+      }
+      return out;
+    };
+
+    const getDirectCode = (node) => {
+      const ch = getDirectChild(node, 'Code');
+      if (ch) return ch.textContent?.trim() || '';
+      return (node?.getElementsByTagName('Code')[0]?.textContent || '').trim();
+    };
+
+    const getDirectDesc = (node) => {
+      const ch = getDirectChild(node, 'Description');
+      if (ch) return ch.textContent?.trim() || '';
+      const wrap = getDirectChild(node, 'Descriptions');
+      if (wrap) return getDirectChild(wrap, 'Description')?.textContent?.trim() || '';
+      return '';
+    };
+
+    const getDirectFeatureOptions = (fNode) => {
+      const direct = getDirectChildren(fNode, 'Option');
+      const wrap = getDirectChild(fNode, 'Options');
+      return wrap ? direct.concat(getDirectChildren(wrap, 'Option')) : direct;
+    };
+
     const globalFeatures = Array.from(doc.getElementsByTagName("Feature"));
-    const featureMap = new Map();
+    const featureListMap = new Map();
     for (const f of globalFeatures) {
-      const fCode = f.getElementsByTagName("Code")[0]?.textContent;
-      if (fCode) featureMap.set(fCode, f);
+      const fCode = getDirectCode(f);
+      if (fCode) {
+        const low = fCode.toLowerCase();
+        if (!featureListMap.has(low)) featureListMap.set(low, []);
+        featureListMap.get(low).push(f);
+      }
     }
+
+    const resolveProductFeatures = (pNode) => {
+      const visitedCodes = new Set();
+      const visitedNodes = new Set();
+      const resolved = [];
+
+      const walkNode = (fNode) => {
+        if (!fNode || visitedNodes.has(fNode)) return;
+        visitedNodes.add(fNode);
+        resolved.push(fNode);
+
+        const subRefs = Array.from(fNode.getElementsByTagName("FeatureRef"));
+        for (const sr of subRefs) {
+          const sc = (sr.textContent || "").trim().toLowerCase();
+          if (sc) walkCode(sc);
+        }
+        const inlineFeats = Array.from(fNode.getElementsByTagName("Feature"));
+        for (const inf of inlineFeats) walkNode(inf);
+      };
+
+      const walkCode = (lowCode) => {
+        if (!lowCode || visitedCodes.has(lowCode)) return;
+        visitedCodes.add(lowCode);
+        const fNodes = featureListMap.get(lowCode) || [];
+        for (const fn of fNodes) walkNode(fn);
+      };
+
+      const directRefs = Array.from(pNode.getElementsByTagName("FeatureRef"));
+      for (const r of directRefs) {
+        const rc = (r.textContent || "").trim().toLowerCase();
+        if (rc) walkCode(rc);
+      }
+      const directInline = Array.from(pNode.getElementsByTagName("Feature"));
+      for (const inf of directInline) walkNode(inf);
+
+      return resolved;
+    };
 
     const products = Array.from(doc.getElementsByTagName('Product'));
     const productMap = new Map();
 
     for (const p of products) {
-      const code = p.getElementsByTagName('Code')[0]?.textContent;
+      const code = getDirectCode(p);
       if (!code) continue;
 
-      const priceNode = p.getElementsByTagName('Price')[0];
-      const basePrice = priceNode ? parseFloat(priceNode.getElementsByTagName('Value')[0]?.textContent || "0") : 0;
-      
+      const priceNode = getDirectChild(p, 'Price') || p.getElementsByTagName('Price')[0];
+      const priceValEl = priceNode ? (getDirectChild(priceNode, 'Value') || priceNode.getElementsByTagName('Value')[0]) : null;
+      const basePrice = priceValEl ? parseFloat(priceValEl.textContent || "0") : 0;
+
       const optionPrices = {};
-      const featureRefs = Array.from(p.getElementsByTagName("FeatureRef"));
-      
-      for (const ref of featureRefs) {
-        const refCode = ref.textContent;
-        const featureNode = featureMap.get(refCode);
-        if (featureNode) {
-          const options = Array.from(featureNode.getElementsByTagName("Option"));
-          for (const opt of options) {
-            const optCode = opt.getElementsByTagName("Code")[0]?.textContent;
-            if (optCode !== "C" && optCode !== "P") {
-              const optDesc = opt.getElementsByTagName("Description")[0]?.textContent || optCode;
-              const optPriceElem = opt.querySelector("OptionPrice > Value");
-              const optPrice = optPriceElem ? parseFloat(optPriceElem.textContent || "0") : 0;
-              if (optDesc && optPrice > 0) {
+      const reachableFeatures = resolveProductFeatures(p);
+
+      for (const featureNode of reachableFeatures) {
+        const options = getDirectFeatureOptions(featureNode);
+        for (const opt of options) {
+          const optCode = getDirectCode(opt);
+          if (optCode !== "C" && optCode !== "P") {
+            const optDesc = getDirectDesc(opt) || optCode;
+            const optPriceNode = getDirectChild(opt, "OptionPrice");
+            const optPriceVal = optPriceNode
+              ? (getDirectChild(optPriceNode, "Value") || optPriceNode.getElementsByTagName("Value")[0])
+              : null;
+            const optPrice = optPriceVal ? parseFloat(optPriceVal.textContent || "0") : 0;
+            if (optDesc && optPrice > 0) {
+              if (optionPrices[optDesc] === undefined || optPrice > optionPrices[optDesc]) {
                 optionPrices[optDesc] = optPrice;
               }
             }
           }
         }
       }
-      
+
       productMap.set(code, {
         basePrice,
         optionPrices

@@ -42,7 +42,13 @@ import {
   applySharedFeatureIsolationOnDom,
   syncProductLifecycleOnDom,
   validateCetXmlIntegrity,
-  normalizeExternalManufacturerCsv
+  normalizeExternalManufacturerCsv,
+  resolveProductFeatureGraph,
+  parseOptionColumnSpec,
+  optionMatchesSpec,
+  getDirectFeatureOptions,
+  getDirectXmlDescription,
+  applyCoherentOptionPriceUpdates
 } from '@/app/lib/cetXmlCertifier';
 // Función utilitaria para eliminar emojis de respuestas y textos (prohibición estricta de emojis en interfaz y chat)
 export const stripEmojis = (str) => {
@@ -193,7 +199,7 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
     const optionsListByDesc = new Map();
     for (const opt of allOptions) {
       const oCode = getDirectCode(opt).toLowerCase();
-      const oDesc = (opt.getElementsByTagName("Description")[0]?.textContent || "").trim().toLowerCase();
+      const oDesc = getDirectXmlDescription(opt).toLowerCase();
       if (oCode) {
         if (!optionsListByCode.has(oCode)) optionsListByCode.set(oCode, []);
         optionsListByCode.get(oCode).push(opt);
@@ -213,7 +219,7 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
 
     let appliedUpdates = 0;
 
-    // ── PASE 2 ADITIVO: Desacoplamiento inteligente de opciones compartidas si distintos SKUs reciben valores divergentes ──
+    // ── PASE 2 ADITIVO: Desacoplamiento inteligente N-niveles de opciones compartidas (divergentes o parciales) ──
     const { isolatedChangeIndexes, isolatedFeaturesCreated } = applySharedFeatureIsolationOnDom({
       xmlDoc,
       detectedChanges,
@@ -222,9 +228,16 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
       getProductReachableFeatures,
       defaultPriceListRef
     });
+    if (isolatedFeaturesCreated > 0) {
+      productReachableFeaturesCache.clear();
+    }
     if (isolatedChangeIndexes.size > 0) {
       appliedUpdates += isolatedChangeIndexes.size;
     }
+
+    // Guarda de idempotencia por columna: evita re-escalar un mismo nodo <Option> compartido
+    // cuando múltiples SKUs reciben exactamente el mismo cambio uniforme en un Feature compartido.
+    const mutatedOptionNodesByCol = new Map();
 
     for (let chIdx = 0; chIdx < detectedChanges.length; chIdx++) {
       if (isolatedChangeIndexes.has(chIdx)) continue;
@@ -232,6 +245,7 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
       const modelId = (ch.model_id || ch.sku || ch.code || "").trim();
       const colName = (ch.column_name || ch.column || "").trim();
       const newVal = ch.new_value !== undefined ? ch.new_value : ch.value;
+      const oldVal = ch.old_value !== undefined ? ch.old_value : ch.previous_value;
 
       if (!modelId || !colName || newVal === undefined || newVal === null) continue;
 
@@ -290,39 +304,19 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
         valNode.textContent = cleanVal;
         appliedUpdates++;
       } else {
-        // Actualizar Recargo / Opción (OptionPrice)
-        let optCode1 = "";
-        let optCode2 = "";
-        let optDesc = "";
-
-        const parenMatch = colName.match(/^(.*?)\s*\((.*?)\)$/);
-        if (parenMatch) {
-          optCode1 = parenMatch[1].trim();
-          optCode2 = optCode1.replace(/^-+/, "").trim();
-          optDesc = parenMatch[2].trim().toLowerCase();
-        } else {
-          optCode1 = colName.trim();
-          optCode2 = optCode1.replace(/^-+/, "").trim();
-        }
-
-        const candidates = [
-          optCode1.toLowerCase(),
-          optCode2.toLowerCase(),
-          `-${optCode2.toLowerCase()}`,
-          `-${optCode1.toLowerCase()}`
-        ].filter(Boolean);
+        // Actualizar Recargo / Opción (OptionPrice) con propagación coherente N-niveles
+        const spec = parseOptionColumnSpec(colName);
+        if (spec.candidates.length === 0 && !spec.optDesc) continue;
 
         const matchedOptsSet = new Set();
 
         // 1. Buscar recursivamente en toda la jerarquía de Features (Nivel 1, Nivel 2, ..., Nivel N) del producto target
         if (targetProduct) {
-          const reachableFeatures = getProductReachableFeatures(targetProduct);
-          for (const fNode of reachableFeatures) {
-            const fOptions = Array.from(fNode.getElementsByTagName("Option"));
+          const graph = resolveProductFeatureGraph(targetProduct, featureListMap);
+          for (const fNode of graph.reachableFeatures) {
+            const fOptions = getDirectFeatureOptions(fNode);
             for (const opt of fOptions) {
-              const oCode = getDirectCode(opt).toLowerCase();
-              const oDesc = (opt.getElementsByTagName("Description")[0]?.textContent || "").trim().toLowerCase();
-              if (candidates.includes(oCode) || (optDesc && oDesc === optDesc)) {
+              if (optionMatchesSpec(opt, spec)) {
                 matchedOptsSet.add(opt);
               }
             }
@@ -332,9 +326,7 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
           if (matchedOptsSet.size === 0) {
             const localOpts = Array.from(targetProduct.getElementsByTagName("Option"));
             for (const opt of localOpts) {
-              const oCode = getDirectCode(opt).toLowerCase();
-              const oDesc = (opt.getElementsByTagName("Description")[0]?.textContent || "").trim().toLowerCase();
-              if (candidates.includes(oCode) || (optDesc && oDesc === optDesc)) {
+              if (optionMatchesSpec(opt, spec)) {
                 matchedOptsSet.add(opt);
               }
             }
@@ -343,15 +335,15 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
 
         // 3. Fallback ultra-rápido O(1): buscar en índice global de opciones pre-indexadas
         if (matchedOptsSet.size === 0) {
-          for (const cand of candidates) {
+          for (const cand of spec.candidates) {
             const foundList = optionsListByCode.get(cand);
             if (foundList && foundList.length > 0) {
               for (const fo of foundList) matchedOptsSet.add(fo);
               break;
             }
           }
-          if (matchedOptsSet.size === 0 && optDesc) {
-            const foundByDesc = optionsListByDesc.get(optDesc);
+          if (matchedOptsSet.size === 0 && spec.optDesc) {
+            const foundByDesc = optionsListByDesc.get(spec.optDesc);
             if (foundByDesc && foundByDesc.length > 0) {
               for (const fo of foundByDesc) matchedOptsSet.add(fo);
             }
@@ -359,28 +351,32 @@ export const injectChangesIntoXml = (xmlString, detectedChanges = [], lifecycleO
         }
 
         if (matchedOptsSet.size > 0) {
-          const allMatchedOpts = Array.from(matchedOptsSet);
-          // Priorizar nodos Option que ya cuentan con <OptionPrice> para no alterar acabados base $0 si coexisten con el mismo código
-          const pricedOpts = allMatchedOpts.filter((o) => o.getElementsByTagName("OptionPrice").length > 0);
-          const targetOptsToUpdate = pricedOpts.length > 0 ? pricedOpts : allMatchedOpts;
-
-          for (const matchedOpt of targetOptsToUpdate) {
-            let optPriceNode = matchedOpt.getElementsByTagName("OptionPrice")[0];
-            if (!optPriceNode) {
-              optPriceNode = xmlDoc.createElement("OptionPrice");
-              const pRef = xmlDoc.createElement("PriceListRef");
-              pRef.textContent = defaultPriceListRef;
-              optPriceNode.appendChild(pRef);
-              matchedOpt.appendChild(optPriceNode);
-            }
-            let valNode = optPriceNode.getElementsByTagName("Value")[0];
-            if (!valNode) {
-              valNode = xmlDoc.createElement("Value");
-              optPriceNode.appendChild(valNode);
-            }
-            valNode.textContent = cleanVal;
+          if (!mutatedOptionNodesByCol.has(colName)) {
+            mutatedOptionNodesByCol.set(colName, new Set());
           }
-          appliedUpdates++;
+          const mutatedForCol = mutatedOptionNodesByCol.get(colName);
+
+          const allMatchedOpts = Array.from(matchedOptsSet);
+          const pendingOpts = allMatchedOpts.filter((o) => !mutatedForCol.has(o));
+
+          if (pendingOpts.length > 0) {
+            const { updatedCount } = applyCoherentOptionPriceUpdates({
+              xmlDoc,
+              optionNodes: pendingOpts,
+              oldValue: oldVal,
+              newValue: cleanVal,
+              defaultPriceListRef
+            });
+            for (const po of pendingOpts) {
+              mutatedForCol.add(po);
+            }
+            if (updatedCount > 0) {
+              appliedUpdates++;
+            }
+          } else {
+            // Todos los nodos <Option> de este SKU ya fueron actualizados uniformemente en el Feature compartido
+            appliedUpdates++;
+          }
         }
       }
     }
