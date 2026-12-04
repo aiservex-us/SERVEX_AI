@@ -1,35 +1,95 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   LogOut,
   Sparkles,
   LayoutGrid,
   Sun,
-  Moon
+  Moon,
+  PanelLeftOpen,
+  PanelLeftClose,
+  SquarePen,
+  MessageSquare,
+  Search,
+  Pin,
+  Pencil,
+  Trash2,
+  MoreHorizontal,
+  X,
+  Check,
+  FileCode2,
+  Menu
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 
-// Componente SidebarIcon con tooltip tutorial interactivo "Hover Popover" con estética arquitectónica Servex
-const SidebarIcon = ({
+// Conversaciones de demostración (solo capa Frontend; listas para conectar al backend multi-usuario/multi-catálogo)
+const INITIAL_DEMO_CONVERSATIONS = [
+  {
+    id: 'conv-1',
+    title: 'Actualización de precios +8% sillas',
+    catalogName: 'LESRO_2026.xml',
+    group: 'Hoy',
+    updatedLabel: 'Hace 12 min',
+    pinned: true
+  },
+  {
+    id: 'conv-2',
+    title: 'Auditoría recargos Felt Glide (-FG)',
+    catalogName: 'WBS_Storage_P1.xml',
+    group: 'Hoy',
+    updatedLabel: 'Hace 1 h',
+    pinned: false
+  },
+  {
+    id: 'conv-3',
+    title: 'Comparación matriz Excel vs XML',
+    catalogName: 'Teknion_Seating.xml',
+    group: 'Últimos 7 días',
+    updatedLabel: 'Ayer',
+    pinned: false
+  },
+  {
+    id: 'conv-4',
+    title: 'Revisión modelos nuevos serie CHR14',
+    catalogName: 'WBO_Lounge.xml',
+    group: 'Últimos 7 días',
+    updatedLabel: 'Hace 3 días',
+    pinned: false
+  },
+  {
+    id: 'conv-5',
+    title: 'Validación anomalías List Price $0',
+    catalogName: 'WBT_Tables.xml',
+    group: 'Anteriores',
+    updatedLabel: 'Hace 2 sem',
+    pinned: false
+  }
+];
+
+// Componente SidebarNavItem: soporta modo colapsado (icono + tooltip tutorial) y modo expandido (botón completo estilo Gemini)
+const SidebarNavItem = ({
   icon,
   active,
   onClick,
   hideOnMobile,
   title,
+  shortLabel,
   stepNumber,
   tagline,
   description,
   tip,
   isDarkMode = true,
-  isDanger = false
+  isDanger = false,
+  isExpanded = false,
+  isPrimaryAction = false
 }) => {
   const [isHovered, setIsHovered] = useState(false);
 
   return (
     <div
-      className="relative flex items-center justify-center w-full"
+      className={`relative flex items-center ${isExpanded ? 'w-full' : 'justify-center w-full'}`}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -39,35 +99,69 @@ const SidebarIcon = ({
         aria-label={title}
         className={`
           ${hideOnMobile ? 'hidden md:flex' : 'flex'}
-          w-10 h-10 shrink-0
-          items-center justify-center rounded-lg cursor-pointer transition-all duration-200 relative group border
-          ${active
+          ${isExpanded ? 'w-full h-10 px-3 justify-start gap-3' : 'w-10 h-10 justify-center'}
+          shrink-0 items-center rounded-lg cursor-pointer transition-all duration-200 relative group border
+          ${isPrimaryAction
             ? isDarkMode
-              ? 'bg-white text-zinc-950 font-bold border-white shadow-[0_0_20px_rgba(255,255,255,0.22)]'
-              : 'bg-[#18181b] text-white font-bold border-[#18181b] shadow-[0_4px_16px_rgba(24,24,27,0.2)]'
-            : isDanger
+              ? 'bg-white/10 text-white border-white/15 hover:bg-white/18 hover:border-white/25 font-medium'
+              : 'bg-[#18181b]/8 text-[#18181b] border-[#18181b]/15 hover:bg-[#18181b]/14 hover:border-[#18181b]/25 font-medium'
+            : active
               ? isDarkMode
-                ? 'text-zinc-400 border-transparent hover:text-rose-400 hover:border-rose-500/25 hover:bg-rose-500/10'
-                : 'text-slate-500 border-transparent hover:text-rose-600 hover:border-rose-500/25 hover:bg-rose-500/10'
-              : isDarkMode
-                ? 'text-zinc-400 border-transparent hover:text-white hover:bg-white/10 hover:border-white/15'
-                : 'text-slate-500 border-transparent hover:text-[#18181b] hover:bg-[#18181b]/5 hover:border-[#18181b]/15'}
+                ? 'bg-white text-zinc-950 font-semibold border-white shadow-[0_0_20px_rgba(255,255,255,0.18)]'
+                : 'bg-[#18181b] text-white font-semibold border-[#18181b] shadow-[0_4px_16px_rgba(24,24,27,0.18)]'
+              : isDanger
+                ? isDarkMode
+                  ? 'text-zinc-400 border-transparent hover:text-rose-400 hover:border-rose-500/25 hover:bg-rose-500/10'
+                  : 'text-slate-500 border-transparent hover:text-rose-600 hover:border-rose-500/25 hover:bg-rose-500/10'
+                : isDarkMode
+                  ? 'text-zinc-400 border-transparent hover:text-white hover:bg-white/10 hover:border-white/15'
+                  : 'text-slate-600 border-transparent hover:text-[#18181b] hover:bg-[#18181b]/5 hover:border-[#18181b]/15'}
         `}
       >
-        {active && (
+        {active && !isPrimaryAction && (
           <>
             {/* Indicador Desktop lineal de precisión en el borde izquierdo */}
-            <div className={`hidden md:block absolute -left-2 top-0 bottom-0 w-[3px] rounded-full ${isDarkMode ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]' : 'bg-[#18181b] shadow-[0_0_8px_rgba(0,0,0,0.3)]'}`} />
+            <div
+              className={`hidden md:block absolute ${isExpanded ? 'left-0 top-2 bottom-2' : '-left-2 top-0 bottom-0'} w-[3px] rounded-full ${
+                isDarkMode
+                  ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]'
+                  : 'bg-[#18181b] shadow-[0_0_8px_rgba(0,0,0,0.3)]'
+              }`}
+            />
             {/* Indicador Mobile lineal arriba */}
             <div className={`md:hidden absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[2px] rounded-full ${isDarkMode ? 'bg-white' : 'bg-[#18181b]'}`} />
           </>
         )}
-        {icon}
+
+        <span className="shrink-0 flex items-center justify-center">{icon}</span>
+
+        {isExpanded && (
+          <div className="flex items-center justify-between flex-1 min-w-0 gap-2">
+            <span className="text-[12.5px] tracking-tight truncate">
+              {shortLabel || title}
+            </span>
+            {tagline && !isPrimaryAction && (
+              <span
+                className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0 ${
+                  active
+                    ? isDarkMode
+                      ? 'bg-zinc-950/15 text-zinc-900'
+                      : 'bg-white/20 text-white'
+                    : isDarkMode
+                      ? 'bg-white/5 text-zinc-500'
+                      : 'bg-black/5 text-slate-500'
+                }`}
+              >
+                {tagline}
+              </span>
+            )}
+          </div>
+        )}
       </button>
 
-      {/* Ventana flotante Tutorial en Hover (Visible en Desktop) con estética técnica Servex */}
+      {/* Ventana flotante Tutorial en Hover (Solo cuando el menú está colapsado en Desktop) */}
       <AnimatePresence>
-        {isHovered && description && (
+        {!isExpanded && isHovered && description && (
           <motion.div
             initial={{ opacity: 0, x: -8, scale: 0.98 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
@@ -75,16 +169,28 @@ const SidebarIcon = ({
             transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
             className={`
               hidden md:flex flex-col absolute left-full ml-3.5 top-1/2 -translate-y-1/2
-              w-[275px] ${isDarkMode ? 'bg-[#09090b]/95 border-white/15 text-zinc-100 shadow-[0_20px_50px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/95 border-[#18181b]/15 text-[#18181b] shadow-[0_20px_50px_rgba(0,0,0,0.1)]'} backdrop-blur-2xl rounded-xl p-4
+              w-[275px] ${
+                isDarkMode
+                  ? 'bg-[#09090b]/95 border-white/15 text-zinc-100 shadow-[0_20px_50px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                  : 'bg-white/95 border-[#18181b]/15 text-[#18181b] shadow-[0_20px_50px_rgba(0,0,0,0.1)]'
+              } backdrop-blur-2xl rounded-xl p-4
               border z-[300] pointer-events-none text-left
             `}
           >
-            {/* Flecha conectora angular */}
-            <div className={`absolute -left-[5px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 ${isDarkMode ? 'bg-[#09090b] border-white/15' : 'bg-white border-[#18181b]/15'} border-l border-b rotate-45`} />
+            <div
+              className={`absolute -left-[5px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 ${
+                isDarkMode ? 'bg-[#09090b] border-white/15' : 'bg-white border-[#18181b]/15'
+              } border-l border-b rotate-45`}
+            />
 
-            {/* Cabecera del Tutorial con Badge del Paso idéntico al Servex Copilot badge */}
             <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
-              <span className={`text-[9px] font-bold tracking-widest uppercase px-2 py-0.5 rounded-md ${isDarkMode ? 'bg-white/10 text-zinc-200 border-white/20' : 'bg-[#18181b]/10 text-[#18181b] border-[#18181b]/20'} border flex items-center gap-1.5`}>
+              <span
+                className={`text-[9px] font-bold tracking-widest uppercase px-2 py-0.5 rounded-md ${
+                  isDarkMode
+                    ? 'bg-white/10 text-zinc-200 border-white/20'
+                    : 'bg-[#18181b]/10 text-[#18181b] border-[#18181b]/20'
+                } border flex items-center gap-1.5`}
+              >
                 <span className={`w-1.5 h-1.5 rounded-full ${isDarkMode ? 'bg-white' : 'bg-[#18181b]'} animate-pulse`} />
                 {stepNumber || 'GUIDE'}
               </span>
@@ -95,19 +201,20 @@ const SidebarIcon = ({
               )}
             </div>
 
-            {/* Section Name */}
             <h4 className={`text-[13px] font-bold ${isDarkMode ? 'text-white' : 'text-[#18181b]'} tracking-tight leading-snug relative z-10`}>
               {title}
             </h4>
 
-            {/* Short Explanation / Tutorial */}
             <p className={`text-[11.5px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'} leading-relaxed mt-1.5 font-normal relative z-10`}>
               {description}
             </p>
 
-            {/* Quick Action Hint */}
             {tip && (
-              <div className={`mt-3 pt-2 border-t ${isDarkMode ? 'border-white/10 text-zinc-200' : 'border-[#18181b]/10 text-[#18181b]'} flex items-center justify-between text-[10.5px] font-semibold relative z-10`}>
+              <div
+                className={`mt-3 pt-2 border-t ${
+                  isDarkMode ? 'border-white/10 text-zinc-200' : 'border-[#18181b]/10 text-[#18181b]'
+                } flex items-center justify-between text-[10.5px] font-semibold relative z-10`}
+              >
                 <span>{tip}</span>
                 <span className={`${isDarkMode ? 'text-zinc-400' : 'text-slate-400'} font-bold font-mono`}>→</span>
               </div>
@@ -147,8 +254,466 @@ const GlynneLogo = ({ className = 'w-full h-full text-white', ...props }) => (
   </svg>
 );
 
-export default function MenuLateral({ active, setActive, onExit, isDarkMode = true, onToggleTheme }) {
+export default function MenuLateral({
+  active,
+  setActive,
+  onExit,
+  isDarkMode = true,
+  onToggleTheme,
+  // Props opcionales futuras para conectar persistencia multi-usuario/multi-catálogo sin tocar la UI
+  conversations: externalConversations = null,
+  activeConversationId: externalActiveConvId = null,
+  onSelectConversation = null,
+  onNewChat = null,
+  onDeleteConversation = null,
+  onRenameConversation = null,
+  onPinConversation = null
+}) {
   const router = useRouter();
+
+  // Estado desplegable del menú lateral (estilo Gemini) con persistencia ligera en localStorage
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+
+  // Estado local Frontend de conversaciones guardadas (fallback si aún no se pasan props de backend)
+  const [localConversations, setLocalConversations] = useState(INITIAL_DEMO_CONVERSATIONS);
+  const [localActiveConvId, setLocalActiveConvId] = useState('conv-1');
+
+  // Búsqueda rápida y edición inline de conversaciones
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [openMenuConvId, setOpenMenuConvId] = useState(null);
+  const [editingConvId, setEditingConvId] = useState(null);
+  const [editingTitle, setEditingTitle] = useState('');
+  const editInputRef = useRef(null);
+
+  const conversations = externalConversations || localConversations;
+  const activeConvId = externalActiveConvId !== null ? externalActiveConvId : localActiveConvId;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem('servex_sidebar_expanded');
+      if (saved === 'true') setIsExpanded(true);
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    if (editingConvId && editInputRef.current) {
+      editInputRef.current.focus();
+      editInputRef.current.select();
+    }
+  }, [editingConvId]);
+
+  useEffect(() => {
+    if (!openMenuConvId) return undefined;
+    const closeMenu = () => setOpenMenuConvId(null);
+    window.addEventListener('click', closeMenu);
+    return () => window.removeEventListener('click', closeMenu);
+  }, [openMenuConvId]);
+
+  const toggleExpanded = () => {
+    setIsExpanded((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('servex_sidebar_expanded', String(next));
+      } catch (_) {}
+      if (!next) {
+        setShowSearch(false);
+        setSearchQuery('');
+        setOpenMenuConvId(null);
+        setEditingConvId(null);
+      }
+      return next;
+    });
+  };
+
+  const isCatalogsActive =
+    active === 'process_grid' ||
+    active === 'xml_results' ||
+    active === 'catalog_editor' ||
+    active === 'xml_viewer' ||
+    active === 'xml_actualizer_viewer';
+
+  const handleNewChatClick = () => {
+    if (onNewChat) {
+      onNewChat();
+    } else {
+      const newId = `conv-${Date.now()}`;
+      const newConv = {
+        id: newId,
+        title: 'Nueva conversación con Alysa',
+        catalogName: null,
+        group: 'Hoy',
+        updatedLabel: 'Ahora',
+        pinned: false
+      };
+      setLocalConversations((prev) => [newConv, ...prev]);
+      setLocalActiveConvId(newId);
+    }
+    setActive('reporting');
+    setIsMobileDrawerOpen(false);
+  };
+
+  const handleSelectConv = (conv) => {
+    if (editingConvId === conv.id) return;
+    if (onSelectConversation) {
+      onSelectConversation(conv);
+    } else {
+      setLocalActiveConvId(conv.id);
+    }
+    setActive('reporting');
+    setIsMobileDrawerOpen(false);
+  };
+
+  const handleTogglePin = (conv, e) => {
+    e.stopPropagation();
+    setOpenMenuConvId(null);
+    if (onPinConversation) {
+      onPinConversation(conv.id, !conv.pinned);
+    } else {
+      setLocalConversations((prev) =>
+        prev.map((c) => (c.id === conv.id ? { ...c, pinned: !c.pinned } : c))
+      );
+    }
+  };
+
+  const handleStartRename = (conv, e) => {
+    e.stopPropagation();
+    setOpenMenuConvId(null);
+    setEditingConvId(conv.id);
+    setEditingTitle(conv.title || '');
+  };
+
+  const handleCommitRename = (convId) => {
+    const clean = editingTitle.trim();
+    if (clean) {
+      if (onRenameConversation) {
+        onRenameConversation(convId, clean);
+      } else {
+        setLocalConversations((prev) =>
+          prev.map((c) => (c.id === convId ? { ...c, title: clean } : c))
+        );
+      }
+    }
+    setEditingConvId(null);
+    setEditingTitle('');
+  };
+
+  const handleDeleteConv = (convId, e) => {
+    e.stopPropagation();
+    setOpenMenuConvId(null);
+    if (onDeleteConversation) {
+      onDeleteConversation(convId);
+    } else {
+      setLocalConversations((prev) => prev.filter((c) => c.id !== convId));
+      if (localActiveConvId === convId) {
+        setLocalActiveConvId(null);
+      }
+    }
+  };
+
+  // Agrupación estilo Gemini: Fijados -> Hoy -> Últimos 7 días -> Anteriores
+  const groupedConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = conversations.filter((c) => {
+      if (!q) return true;
+      return (
+        String(c.title || '').toLowerCase().includes(q) ||
+        String(c.catalogName || '').toLowerCase().includes(q)
+      );
+    });
+
+    const pinned = filtered.filter((c) => c.pinned);
+    const rest = filtered.filter((c) => !c.pinned);
+
+    const groups = [];
+    if (pinned.length > 0) {
+      groups.push({ label: 'Fijados', items: pinned });
+    }
+    const order = ['Hoy', 'Últimos 7 días', 'Anteriores'];
+    order.forEach((grp) => {
+      const items = rest.filter((c) => (c.group || 'Anteriores') === grp);
+      if (items.length > 0) {
+        groups.push({ label: grp, items });
+      }
+    });
+    const other = rest.filter((c) => !order.includes(c.group || 'Anteriores'));
+    if (other.length > 0) {
+      groups.push({ label: 'Recientes', items: other });
+    }
+    return groups;
+  }, [conversations, searchQuery]);
+
+  // Bloque reutilizable de lista de conversaciones (usado en Desktop expandido y en Mobile Drawer)
+  const renderConversationsSection = () => (
+    <div className="flex-1 min-h-0 flex flex-col w-full mt-3 overflow-hidden">
+      {/* Encabezado de sección + buscador rápido */}
+      <div className="flex items-center justify-between px-3 mb-1.5 shrink-0">
+        <span
+          className={`text-[10px] font-mono font-semibold uppercase tracking-[0.14em] ${
+            isDarkMode ? 'text-zinc-500' : 'text-slate-400'
+          }`}
+        >
+          Recientes
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setShowSearch((prev) => !prev);
+            if (showSearch) setSearchQuery('');
+          }}
+          title="Buscar conversaciones"
+          className={`p-1 rounded-md transition-colors cursor-pointer ${
+            showSearch
+              ? isDarkMode
+                ? 'bg-white/15 text-white'
+                : 'bg-[#18181b]/10 text-[#18181b]'
+              : isDarkMode
+                ? 'text-zinc-500 hover:text-white hover:bg-white/10'
+                : 'text-slate-400 hover:text-[#18181b] hover:bg-black/5'
+          }`}
+        >
+          {showSearch ? <X size={13} /> : <Search size={13} />}
+        </button>
+      </div>
+
+      {/* Campo de búsqueda colapsable */}
+      <AnimatePresence initial={false}>
+        {showSearch && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="px-2.5 mb-2 overflow-hidden shrink-0"
+          >
+            <div
+              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border ${
+                isDarkMode
+                  ? 'bg-white/[0.04] border-white/10 text-zinc-200 focus-within:border-white/25'
+                  : 'bg-black/[0.03] border-[#18181b]/10 text-[#18181b] focus-within:border-[#18181b]/30'
+              }`}
+            >
+              <Search size={12} className={isDarkMode ? 'text-zinc-500 shrink-0' : 'text-slate-400 shrink-0'} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filtrar chat o catálogo..."
+                className="w-full bg-transparent text-[11.5px] outline-none placeholder:text-zinc-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-zinc-500 hover:text-white cursor-pointer"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Lista scrollable de chats agrupados */}
+      <div className="flex-1 overflow-y-auto hide-scrollbar px-2 space-y-3 pb-2">
+        {groupedConversations.length === 0 ? (
+          <div className="px-2 py-6 text-center">
+            <p className={`text-[11.5px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+              {searchQuery ? 'Sin coincidencias para tu búsqueda.' : 'Aún no hay conversaciones guardadas.'}
+            </p>
+          </div>
+        ) : (
+          groupedConversations.map((grp) => (
+            <div key={grp.label} className="space-y-0.5">
+              <div className="px-2 pt-1 pb-1 flex items-center gap-1.5">
+                {grp.label === 'Fijados' && (
+                  <Pin size={10} className={isDarkMode ? 'text-zinc-500' : 'text-slate-400'} />
+                )}
+                <span
+                  className={`text-[9.5px] font-mono uppercase tracking-widest ${
+                    isDarkMode ? 'text-zinc-500' : 'text-slate-400'
+                  }`}
+                >
+                  {grp.label}
+                </span>
+              </div>
+
+              {grp.items.map((conv) => {
+                const isSelected = active === 'reporting' && activeConvId === conv.id;
+                const isEditing = editingConvId === conv.id;
+                const isMenuOpen = openMenuConvId === conv.id;
+
+                return (
+                  <div
+                    key={conv.id}
+                    onClick={() => handleSelectConv(conv)}
+                    className={`group/item relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition-all duration-150 border ${
+                      isSelected
+                        ? isDarkMode
+                          ? 'bg-white/[0.11] text-white border-white/15'
+                          : 'bg-[#18181b]/[0.08] text-[#18181b] border-[#18181b]/15'
+                        : isDarkMode
+                          ? 'text-zinc-400 border-transparent hover:bg-white/[0.06] hover:text-zinc-100'
+                          : 'text-slate-600 border-transparent hover:bg-[#18181b]/[0.04] hover:text-[#18181b]'
+                    }`}
+                  >
+                    <MessageSquare
+                      size={13}
+                      className={`shrink-0 ${
+                        isSelected
+                          ? isDarkMode
+                            ? 'text-white'
+                            : 'text-[#18181b]'
+                          : isDarkMode
+                            ? 'text-zinc-500 group-hover/item:text-zinc-300'
+                            : 'text-slate-400 group-hover/item:text-slate-700'
+                      }`}
+                    />
+
+                    <div className="flex-1 min-w-0">
+                      {isEditing ? (
+                        <div
+                          className="flex items-center gap-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            ref={editInputRef}
+                            type="text"
+                            value={editingTitle}
+                            onChange={(e) => setEditingTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleCommitRename(conv.id);
+                              if (e.key === 'Escape') {
+                                setEditingConvId(null);
+                                setEditingTitle('');
+                              }
+                            }}
+                            onBlur={() => handleCommitRename(conv.id)}
+                            className={`w-full text-[12px] px-1.5 py-0.5 rounded border outline-none ${
+                              isDarkMode
+                                ? 'bg-zinc-900 border-white/25 text-white'
+                                : 'bg-white border-slate-300 text-slate-900'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => handleCommitRename(conv.id)}
+                            className="p-0.5 text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                          >
+                            <Check size={12} />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-[12px] leading-snug truncate font-medium">
+                            {conv.title}
+                          </p>
+                          {conv.catalogName && (
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <FileCode2
+                                size={9.5}
+                                className={isDarkMode ? 'text-zinc-500 shrink-0' : 'text-slate-400 shrink-0'}
+                              />
+                              <span
+                                className={`text-[10px] font-mono truncate ${
+                                  isDarkMode ? 'text-zinc-500' : 'text-slate-400'
+                                }`}
+                              >
+                                {conv.catalogName}
+                              </span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    {/* Botón de opciones contextuales estilo Gemini (visible en hover o si el menú está abierto) */}
+                    {!isEditing && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuConvId((prev) => (prev === conv.id ? null : conv.id));
+                        }}
+                        aria-label="Opciones de conversación"
+                        className={`p-1 rounded-md transition-opacity shrink-0 cursor-pointer ${
+                          isMenuOpen
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover/item:opacity-100 focus:opacity-100'
+                        } ${
+                          isDarkMode
+                            ? 'hover:bg-white/15 text-zinc-400 hover:text-white'
+                            : 'hover:bg-black/10 text-slate-500 hover:text-[#18181b]'
+                        }`}
+                      >
+                        <MoreHorizontal size={13} />
+                      </button>
+                    )}
+
+                    {/* Menú contextual flotante (Fijar / Renombrar / Eliminar) */}
+                    <AnimatePresence>
+                      {isMenuOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.96, y: -4 }}
+                          transition={{ duration: 0.12 }}
+                          onClick={(e) => e.stopPropagation()}
+                          className={`absolute right-2 top-full mt-1 w-36 rounded-lg border p-1 z-[250] shadow-xl backdrop-blur-xl ${
+                            isDarkMode
+                              ? 'bg-[#121215]/95 border-white/15 text-zinc-200'
+                              : 'bg-white/95 border-[#18181b]/15 text-slate-700'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => handleTogglePin(conv, e)}
+                            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] cursor-pointer transition-colors ${
+                              isDarkMode ? 'hover:bg-white/10' : 'hover:bg-slate-100'
+                            }`}
+                          >
+                            <Pin size={12} />
+                            <span>{conv.pinned ? 'Desfijar' : 'Fijar'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleStartRename(conv, e)}
+                            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] cursor-pointer transition-colors ${
+                              isDarkMode ? 'hover:bg-white/10' : 'hover:bg-slate-100'
+                            }`}
+                          >
+                            <Pencil size={12} />
+                            <span>Renombrar</span>
+                          </button>
+                          <div className={`my-1 h-[1px] ${isDarkMode ? 'bg-white/10' : 'bg-slate-200'}`} />
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteConv(conv.id, e)}
+                            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[11.5px] cursor-pointer transition-colors ${
+                              isDarkMode
+                                ? 'text-rose-400 hover:bg-rose-500/15'
+                                : 'text-rose-600 hover:bg-rose-50'
+                            }`}
+                          >
+                            <Trash2 size={12} />
+                            <span>Eliminar</span>
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -162,100 +727,290 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
         }
       `}</style>
 
-      <aside className={`
-        z-[100] flex-shrink-0 transition-all duration-300
-        ${isDarkMode
-          ? 'bg-[#09090b]/60 border-white/10 shadow-[1px_0_30px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.04)]'
-          : 'bg-white/70 border-[#18181b]/10 shadow-[1px_0_30px_rgba(0,0,0,0.03)]'}
-        backdrop-blur-xl
-        fixed bottom-0 left-0 w-full h-[60px] border-t flex flex-row items-center px-3
-        md:relative md:w-[64px] md:h-full md:border-r md:border-t-0 md:flex-col md:py-4 md:px-0 md:justify-between
-      `}>
-        {/* TOP SECTION: GLYNNE Logo + Navigation Stack */}
-        <div className="hidden md:flex flex-col items-center w-full">
-          {/* Brand Logo */}
-          <button
-            type="button"
-            onClick={() => window.open('https://axglynne.com', '_blank', 'noopener,noreferrer')}
-            title="AXGLYNNE Ecosystem"
-            className={`w-10 h-10 rounded-lg flex items-center justify-center p-2.5 transition-all duration-200 group focus:outline-none border border-transparent ${
-              isDarkMode
-                ? 'hover:bg-white/10 text-white hover:border-white/15'
-                : 'hover:bg-[#18181b]/5 text-[#18181b] hover:border-[#18181b]/15'
+      {/* MOBILE DRAWER (Estilo Gemini para ver conversaciones y menú expandido en pantallas < md) */}
+      <AnimatePresence>
+        {isMobileDrawerOpen && (
+          <div className="md:hidden fixed inset-0 z-[220] flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMobileDrawerOpen(false)}
+              className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className={`relative z-10 w-[280px] max-w-[85vw] h-full flex flex-col py-4 border-r backdrop-blur-2xl ${
+                isDarkMode
+                  ? 'bg-[#09090b]/95 border-white/10 text-zinc-100'
+                  : 'bg-white/95 border-[#18181b]/10 text-[#18181b]'
+              }`}
+            >
+              <div className="flex items-center justify-between px-3 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 p-1.5 rounded-lg border border-white/10 flex items-center justify-center">
+                    <GlynneLogo className={`w-full h-full ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`} />
+                  </div>
+                  <div className="flex flex-col leading-none">
+                    <span className="text-[12px] font-bold tracking-[0.14em] uppercase">GLYNNE</span>
+                    <span className={`text-[9.5px] font-mono ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                      SERVEX AI
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileDrawerOpen(false)}
+                  className={`p-1.5 rounded-lg cursor-pointer ${
+                    isDarkMode ? 'text-zinc-400 hover:bg-white/10 hover:text-white' : 'text-slate-500 hover:bg-black/5'
+                  }`}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="px-2.5 space-y-1.5">
+                <SidebarNavItem
+                  icon={<SquarePen size={16} />}
+                  title="Nuevo chat"
+                  shortLabel="Nuevo chat"
+                  onClick={handleNewChatClick}
+                  isDarkMode={isDarkMode}
+                  isExpanded={true}
+                  isPrimaryAction={true}
+                />
+                <SidebarNavItem
+                  icon={<Sparkles size={16} />}
+                  active={active === 'reporting'}
+                  title="General Process Home"
+                  shortLabel="Inicio del Proceso"
+                  tagline="Home"
+                  onClick={() => {
+                    setActive('reporting');
+                    setIsMobileDrawerOpen(false);
+                  }}
+                  isDarkMode={isDarkMode}
+                  isExpanded={true}
+                />
+                <SidebarNavItem
+                  icon={<LayoutGrid size={16} />}
+                  active={isCatalogsActive}
+                  title="Historial de Procesos & Catálogos"
+                  shortLabel="Catálogos"
+                  tagline="Grid"
+                  onClick={() => {
+                    setActive('process_grid');
+                    setIsMobileDrawerOpen(false);
+                  }}
+                  isDarkMode={isDarkMode}
+                  isExpanded={true}
+                />
+              </div>
+
+              {renderConversationsSection()}
+
+              <div className={`mt-auto pt-2 px-2.5 space-y-1.5 border-t ${isDarkMode ? 'border-white/10' : 'border-[#18181b]/10'}`}>
+                <SidebarNavItem
+                  icon={isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+                  title={isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}
+                  shortLabel={isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}
+                  onClick={onToggleTheme}
+                  isDarkMode={isDarkMode}
+                  isExpanded={true}
+                />
+                <SidebarNavItem
+                  icon={<LogOut size={16} />}
+                  title="Salir / Cerrar Sesión"
+                  shortLabel="Salir / Cerrar Sesión"
+                  onClick={() => {
+                    setIsMobileDrawerOpen(false);
+                    if (onExit) onExit();
+                    else router.push('/panel');
+                  }}
+                  isDarkMode={isDarkMode}
+                  isExpanded={true}
+                  isDanger={true}
+                />
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* SIDEBAR PRINCIPAL DESKTOP (Colapsable 64px <-> 272px estilo Gemini) + BARRA INFERIOR MOBILE */}
+      <aside
+        className={`
+          z-[100] flex-shrink-0 transition-[width,background-color,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]
+          ${isDarkMode
+            ? 'bg-[#09090b]/70 border-white/10 shadow-[1px_0_30px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.04)]'
+            : 'bg-white/80 border-[#18181b]/10 shadow-[1px_0_30px_rgba(0,0,0,0.04)]'}
+          backdrop-blur-xl
+          fixed bottom-0 left-0 w-full h-[60px] border-t flex flex-row items-center px-3
+          md:relative ${isExpanded ? 'md:w-[272px]' : 'md:w-[64px]'} md:h-full md:border-r md:border-t-0 md:flex-col md:py-4 md:px-0 md:justify-between
+        `}
+      >
+        {/* TOP SECTION DESKTOP: Logo GLYNNE + Toggle Desplegable + Navegación Principal */}
+        <div className="hidden md:flex flex-col w-full flex-1 min-h-0">
+          {/* Brand Header + Botón Expandir/Colapsar */}
+          <div
+            className={`flex items-center w-full shrink-0 ${
+              isExpanded ? 'justify-between px-3' : 'flex-col gap-2 px-2'
             }`}
           >
-            <GlynneLogo className={`w-full h-full ${isDarkMode ? 'text-white' : 'text-[#18181b]'} group-hover:scale-105 transition-transform`} />
-          </button>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => window.open('https://axglynne.com', '_blank', 'noopener,noreferrer')}
+                title="AXGLYNNE Ecosystem"
+                className={`w-10 h-10 shrink-0 rounded-lg flex items-center justify-center p-2.5 transition-all duration-200 group focus:outline-none border border-transparent cursor-pointer ${
+                  isDarkMode
+                    ? 'hover:bg-white/10 text-white hover:border-white/15'
+                    : 'hover:bg-[#18181b]/5 text-[#18181b] hover:border-[#18181b]/15'
+                }`}
+              >
+                <GlynneLogo
+                  className={`w-full h-full ${isDarkMode ? 'text-white' : 'text-[#18181b]'} group-hover:scale-105 transition-transform`}
+                />
+              </button>
+
+              {isExpanded && (
+                <div className="flex flex-col min-w-0 leading-tight select-none">
+                  <span
+                    className={`text-[12px] font-bold tracking-[0.16em] uppercase truncate ${
+                      isDarkMode ? 'text-white' : 'text-[#18181b]'
+                    }`}
+                  >
+                    GLYNNE
+                  </span>
+                  <span
+                    className={`text-[9.5px] font-mono tracking-wider truncate ${
+                      isDarkMode ? 'text-zinc-500' : 'text-slate-400'
+                    }`}
+                  >
+                    SERVEX COPILOT
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleExpanded}
+              aria-label={isExpanded ? 'Contraer menú lateral' : 'Expandir menú lateral'}
+              title={isExpanded ? 'Contraer menú' : 'Expandir menú y chats'}
+              className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center transition-all duration-200 cursor-pointer border border-transparent ${
+                isDarkMode
+                  ? 'text-zinc-400 hover:text-white hover:bg-white/10 hover:border-white/15'
+                  : 'text-slate-500 hover:text-[#18181b] hover:bg-[#18181b]/5 hover:border-[#18181b]/15'
+              }`}
+            >
+              {isExpanded ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            </button>
+          </div>
 
           {/* Separador arquitectónico */}
-          <div className={`w-7 h-[1px] ${isDarkMode ? 'bg-white/10' : 'bg-[#18181b]/10'} my-3 transition-colors`} />
+          <div
+            className={`${isExpanded ? 'mx-3 w-auto' : 'mx-auto w-7'} h-[1px] ${
+              isDarkMode ? 'bg-white/10' : 'bg-[#18181b]/10'
+            } my-3 transition-all shrink-0`}
+          />
 
-          {/* Navigation Items (Top-aligned, directly below logo) */}
-          <nav className="flex flex-col items-center gap-2 w-full px-2">
+          {/* Botones de navegación principales (Completos cuando está abierto, iconos con tutorial cuando está cerrado) */}
+          <nav className={`flex flex-col gap-1.5 w-full shrink-0 ${isExpanded ? 'px-2.5' : 'items-center px-2'}`}>
+            {/* Acción Rápida Estilo Gemini: Nuevo Chat */}
+            <SidebarNavItem
+              icon={<SquarePen size={16} />}
+              active={false}
+              title="Nuevo Chat"
+              shortLabel="Nuevo chat"
+              stepNumber="CHAT"
+              tagline="Alysa IA"
+              description="Inicia una nueva conversación limpia con Alysa Copilot para consultar o actualizar tus catálogos."
+              tip="Iniciar nueva conversación"
+              onClick={handleNewChatClick}
+              isDarkMode={isDarkMode}
+              isExpanded={isExpanded}
+              isPrimaryAction={true}
+            />
+
             {/* STEP 1: Process Overview */}
-            <SidebarIcon
+            <SidebarNavItem
               icon={<Sparkles size={17} />}
               active={active === 'reporting'}
               title="General Process Home"
+              shortLabel="General Process Home"
               stepNumber="STEP 1"
               tagline="Overview"
               description="Vista general del proceso autónomo, arquitectura del sistema y métricas en vivo del pipeline IA."
               tip="Abrir Home del Proceso"
               onClick={() => setActive('reporting')}
               isDarkMode={isDarkMode}
+              isExpanded={isExpanded}
             />
 
-            {/* STEP 2: Process & Catalog Grid (Centro de catálogos, Export Data Client y Certified XML) */}
-            <SidebarIcon
+            {/* STEP 2: Process & Catalog Grid */}
+            <SidebarNavItem
               icon={<LayoutGrid size={17} />}
-              active={
-                active === 'process_grid' ||
-                active === 'xml_results' ||
-                active === 'catalog_editor' ||
-                active === 'xml_viewer' ||
-                active === 'xml_actualizer_viewer'
-              }
+              active={isCatalogsActive}
               title="Historial de Procesos & Catálogos"
+              shortLabel="Catálogos & Procesos"
               stepNumber="STEP 2"
               tagline="Catálogos"
               description="Grilla central de catálogos y procesos. Selecciona cualquier tarjeta para inspeccionar su expediente, abrir Export Data Client o acceder a Certified XML una vez certificado."
               tip="Abrir Grilla de Procesos"
               onClick={() => setActive('process_grid')}
               isDarkMode={isDarkMode}
+              isExpanded={isExpanded}
             />
           </nav>
+
+          {/* SECCIÓN DE CHATS GUARDADOS ESTILO GEMINI (Visible cuando el menú está desplegado) */}
+          {isExpanded && (
+            <>
+              <div
+                className={`mx-3 h-[1px] ${
+                  isDarkMode ? 'bg-white/10' : 'bg-[#18181b]/10'
+                } mt-3 shrink-0`}
+              />
+              {renderConversationsSection()}
+            </>
+          )}
         </div>
 
         {/* MOBILE NAVIGATION BAR (When viewport < md) */}
         <nav className="md:hidden flex flex-row items-center justify-around w-full h-full">
-          <SidebarIcon
+          <SidebarNavItem
+            icon={<Menu size={18} />}
+            active={isMobileDrawerOpen}
+            title="Conversaciones y Menú"
+            onClick={() => setIsMobileDrawerOpen(true)}
+            isDarkMode={isDarkMode}
+          />
+          <SidebarNavItem
             icon={<Sparkles size={18} />}
             active={active === 'reporting'}
             title="Home"
             onClick={() => setActive('reporting')}
             isDarkMode={isDarkMode}
           />
-          <SidebarIcon
+          <SidebarNavItem
             icon={<LayoutGrid size={18} />}
-            active={
-              active === 'process_grid' ||
-              active === 'xml_results' ||
-              active === 'catalog_editor' ||
-              active === 'xml_viewer' ||
-              active === 'xml_actualizer_viewer'
-            }
+            active={isCatalogsActive}
             title="Procesos"
             onClick={() => setActive('process_grid')}
             isDarkMode={isDarkMode}
           />
-          <SidebarIcon
+          <SidebarNavItem
             icon={isDarkMode ? <Sun size={18} className="text-white" /> : <Moon size={18} className="text-[#18181b]" />}
             active={false}
-            title={isDarkMode ? "Cambiar a Modo Claro" : "Cambiar a Modo Oscuro"}
+            title={isDarkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
             onClick={onToggleTheme}
             isDarkMode={isDarkMode}
           />
-          <SidebarIcon
+          <SidebarNavItem
             icon={<LogOut size={18} />}
             active={false}
             title="Salir / Cerrar Sesión"
@@ -265,29 +1020,41 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
           />
         </nav>
 
-        {/* BOTTOM SECTION: Theme Toggle & Exit to Panel / Sign Out (Desktop) */}
-        <div className="hidden md:flex flex-col items-center justify-center w-full pb-2 gap-2">
-          {/* Separador inferior arquitectónico */}
-          <div className={`w-7 h-[1px] ${isDarkMode ? 'bg-white/10' : 'bg-[#18181b]/10'} my-1 transition-colors`} />
-
-          {/* BOTÓN DE CAMBIO DE THEME (SOBRE EL ICONO DE LOGOUT) */}
-          <SidebarIcon
-            icon={isDarkMode ? <Sun size={17} className="text-white" /> : <Moon size={17} className="text-[#18181b]" />}
-            active={false}
-            title={isDarkMode ? "Cambiar a Modo Claro" : "Cambiar a Modo Oscuro"}
-            stepNumber="THEME"
-            tagline="Apariencia"
-            description={isDarkMode ? "Alternar al tema claro con fondos limpios, cristalería translúcida y contrastes nítidos." : "Alternar al tema oscuro con fondos inmersivos y alto contraste."}
-            tip={isDarkMode ? "Activar Modo Claro" : "Activar Modo Oscuro"}
-            onClick={onToggleTheme}
-            isDarkMode={isDarkMode}
+        {/* BOTTOM SECTION DESKTOP: Theme Toggle & Exit */}
+        <div
+          className={`hidden md:flex flex-col w-full pb-1 gap-1.5 shrink-0 ${
+            isExpanded ? 'px-2.5' : 'items-center px-2'
+          }`}
+        >
+          <div
+            className={`${isExpanded ? 'mx-0.5 w-auto' : 'w-7'} h-[1px] ${
+              isDarkMode ? 'bg-white/10' : 'bg-[#18181b]/10'
+            } my-1.5 transition-all`}
           />
 
-          {/* BOTÓN SALIR / CERRAR SESIÓN */}
-          <SidebarIcon
+          <SidebarNavItem
+            icon={isDarkMode ? <Sun size={17} className="text-white" /> : <Moon size={17} className="text-[#18181b]" />}
+            active={false}
+            title={isDarkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+            shortLabel={isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}
+            stepNumber="THEME"
+            tagline="Tema"
+            description={
+              isDarkMode
+                ? 'Alternar al tema claro con fondos limpios, cristalería translúcida y contrastes nítidos.'
+                : 'Alternar al tema oscuro con fondos inmersivos y alto contraste.'
+            }
+            tip={isDarkMode ? 'Activar Modo Claro' : 'Activar Modo Oscuro'}
+            onClick={onToggleTheme}
+            isDarkMode={isDarkMode}
+            isExpanded={isExpanded}
+          />
+
+          <SidebarNavItem
             icon={<LogOut size={17} />}
             active={false}
             title="Salir / Cerrar Sesión"
+            shortLabel="Salir / Cerrar Sesión"
             stepNumber="EXIT"
             tagline="Sesión"
             description="Cerrar sesión de forma segura y salir al Home, o volver al panel de control general."
@@ -295,10 +1062,10 @@ export default function MenuLateral({ active, setActive, onExit, isDarkMode = tr
             onClick={() => (onExit ? onExit() : router.push('/panel'))}
             isDarkMode={isDarkMode}
             isDanger={true}
+            isExpanded={isExpanded}
           />
         </div>
       </aside>
     </>
   );
 }
-
