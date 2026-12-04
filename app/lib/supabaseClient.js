@@ -293,6 +293,21 @@ export async function resolveStorageContent(contentOrUrl, fallbackUrl) {
   const target = contentOrUrl || fallbackUrl;
   if (!target) return '';
   const str = String(target).trim();
+  // Soporte para punteros privados `[STORAGE_PATH]: path/to/file` (Signed URL temporal con expiración)
+  if (str.startsWith('[STORAGE_PATH]:')) {
+    const cleanPath = str.replace('[STORAGE_PATH]:', '').trim();
+    try {
+      const { data: signedData, error: signErr } = await supabase.storage
+        .from('catalogs-storage')
+        .createSignedUrl(cleanPath, 3600);
+      if (!signErr && signedData?.signedUrl) {
+        const res = await fetch(signedData.signedUrl, { cache: 'no-store' });
+        if (res.ok) return await res.text();
+      }
+    } catch (err) {
+      console.warn('⚠️ Error resolviendo Signed URL desde Supabase Storage:', err);
+    }
+  }
   if (str.startsWith('[STORAGE_URL]:') || str.startsWith('http://') || str.startsWith('https://')) {
     const cleanUrl = str.replace('[STORAGE_URL]:', '').trim();
     try {
@@ -311,11 +326,9 @@ export async function resolveStorageContent(contentOrUrl, fallbackUrl) {
 export const resolveXmlContent = resolveStorageContent;
 
 /**
- * Sube un archivo, Blob o String al bucket 'catalogs-storage' y retorna la URL pública.
- * @param {string|Blob|File} content - Contenido a subir.
- * @param {string} path - Ruta interna (ej: 'csv_matrices/General_Procces/csv_new.csv').
- * @param {string} mimeType - Tipo MIME (ej: 'text/csv', 'application/xml').
- * @returns {Promise<string|null>} - URL pública o null si hubo error.
+ * Sube un archivo, Blob o String al bucket 'catalogs-storage'.
+ * - Si `NEXT_PUBLIC_STORAGE_PRIVATE=true`: genera Signed URL privada (24h) / puntero seguro.
+ * - Por defecto: retorna la URL pública retrocompatible.
  */
 export async function uploadToCatalogsStorage(content, path, mimeType = 'text/plain') {
   try {
@@ -329,6 +342,15 @@ export async function uploadToCatalogsStorage(content, path, mimeType = 'text/pl
         contentType: mimeType,
       });
     if (error) throw error;
+    const usePrivate = String(process.env.NEXT_PUBLIC_STORAGE_PRIVATE || 'false').toLowerCase() === 'true';
+    if (usePrivate) {
+      const { data: signedData, error: signErr } = await supabase.storage
+        .from('catalogs-storage')
+        .createSignedUrl(path, 86400);
+      if (!signErr && signedData?.signedUrl) {
+        return signedData.signedUrl;
+      }
+    }
     const { data: pubData } = supabase.storage
       .from('catalogs-storage')
       .getPublicUrl(path);

@@ -29,6 +29,7 @@ import Topography from '@/app/components/Topography';
 import {
   supabase,
   getActiveTenantKey,
+  getBaseTenantKey,
   getActiveUserIdSync,
   upsertGeneralProcessRecord,
   setActiveProcessHistoryIdSync,
@@ -220,8 +221,12 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
   const [selectedProcessId, setSelectedProcessId] = useState(null);
   const [detailTabByProcess, setDetailTabByProcess] = useState({}); // { [id]: 'schema' | 'audit' | 'chat' | 'events' }
   const [restoringId, setRestoringId] = useState(null);
+  const [openingTabId, setOpeningTabId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [downloadingKey, setDownloadingKey] = useState(null);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const PAGE_SIZE = 30;
 
   const fetchGridData = useCallback(async () => {
     setLoading(true);
@@ -235,7 +240,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
         } catch (_) {}
       }
 
-      // 1. Consultar metadatos ligeros del historial en ClientsSERVEX_Process_History (SIN descargar xml_raw ni CSVs pesados)
+      // 1. Consultar metadatos ligeros del historial con paginación (PAGE_SIZE + 1 para saber si hay más páginas)
       let historyList = [];
       if (userId) {
         const { data: histData, error: histErr } = await supabase
@@ -245,10 +250,13 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
           )
           .eq('user_id', userId)
           .order('id', { ascending: false })
-          .limit(30);
+          .range(0, PAGE_SIZE);
 
         if (!histErr && Array.isArray(histData)) {
-          historyList = histData;
+          setHasMoreHistory(histData.length > PAGE_SIZE);
+          historyList = histData.slice(0, PAGE_SIZE);
+        } else {
+          setHasMoreHistory(false);
         }
       }
 
@@ -583,6 +591,96 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       console.error('Error restaurando proceso a la sesión activa:', err);
     } finally {
       setRestoringId(null);
+    }
+  };
+
+  // Cargar la siguiente página de catálogos históricos (soporte >30 catálogos por usuario sin ralentizar carga inicial)
+  const handleLoadMoreHistory = async () => {
+    if (loadingMore || !hasMoreHistory) return;
+    setLoadingMore(true);
+    try {
+      let userId = getActiveUserIdSync();
+      if (!userId) {
+        const { data: sData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
+        userId = sData?.session?.user?.id || null;
+      }
+      if (!userId) return;
+      const start = historyRecords.length;
+      const { data: moreData, error: moreErr } = await supabase
+        .from('ClientsSERVEX_Process_History')
+        .select(
+          'id, created_at, updated_at, user_id, company_name, process_status, current_phase, phase_label, file_name, xml_name, storage_url, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client'
+        )
+        .eq('user_id', userId)
+        .order('id', { ascending: false })
+        .range(start, start + PAGE_SIZE);
+
+      if (!moreErr && Array.isArray(moreData)) {
+        setHasMoreHistory(moreData.length > PAGE_SIZE);
+        const pageSlice = moreData.slice(0, PAGE_SIZE);
+        setHistoryRecords((prev) => {
+          const seen = new Set(prev.map((r) => r.id));
+          return [...prev, ...pageSlice.filter((r) => !seen.has(r.id))];
+        });
+      } else {
+        setHasMoreHistory(false);
+      }
+    } catch (err) {
+      console.warn('Error cargando más catálogos:', err);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // Abrir un catálogo en una nueva pestaña 100% aislada (`General_Procces_<uid>__cat_<id>`) para trabajo multi-catálogo paralelo
+  const handleOpenProcessInNewTab = async (proc) => {
+    if (!proc?.raw || openingTabId || proc.raw.isLiveFallback) return;
+    setOpeningTabId(proc.id);
+    try {
+      const baseTenant = await getBaseTenantKey();
+      const isolatedTenant = `${baseTenant}__cat_${proc.id}`;
+
+      let rec = proc.raw;
+      const { data: fullRow } = await supabase
+        .from('ClientsSERVEX_Process_History')
+        .select(
+          'file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client, general_procces_chat'
+        )
+        .eq('id', proc.id)
+        .maybeSingle();
+      if (fullRow) {
+        rec = { ...rec, ...fullRow };
+      }
+
+      await upsertGeneralProcessRecord(
+        {
+          company_name: isolatedTenant,
+          file_name: rec.file_name || null,
+          xml_name: rec.xml_name || null,
+          xml_raw: rec.xml_raw || null,
+          XM_CET_import: rec.XM_CET_import || rec.xml_raw || null,
+          csv_raw: rec.csv_raw || null,
+          csv_new_raw: rec.csv_new_raw || null,
+          csv_edit_raw: rec.csv_edit_raw || rec.csv_raw || null,
+          CSV_final: rec.CSV_final || null,
+          xml_actualizer_raw: rec.xml_actualizer_raw || null,
+          xml_structure_context: rec.xml_structure_context || null,
+          audit_report_json: rec.audit_report_json || null,
+          audit_summary_markdown1: rec.audit_summary_markdown1 || null,
+          seguimiento_client: rec.seguimiento_client || null,
+          general_procces_chat: Array.isArray(rec.general_procces_chat) ? rec.general_procces_chat : []
+        },
+        isolatedTenant
+      );
+
+      if (typeof window !== 'undefined') {
+        const targetUrl = `${window.location.origin}/xml-pipeline?catalogId=${encodeURIComponent(proc.id)}`;
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      console.error('Error abriendo catálogo en nueva pestaña aislada:', err);
+    } finally {
+      setOpeningTabId(null);
     }
   };
 
@@ -1038,15 +1136,33 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
             </div>
           ) : (
             /* ── GRILLA DE CATÁLOGOS AL 90% DEL ANCHO CON ESTILO Y ANIMACIÓN TOPOGRAPHY DEL HOME ── */
-            <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-              {filteredProcesses.map((proc, index) => (
-                <CatalogTopographyCard
-                  key={proc.id}
-                  proc={proc}
-                  index={index}
-                  onSelect={setSelectedProcessId}
-                />
-              ))}
+            <div className="w-full min-w-0 flex flex-col gap-6">
+              <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+                {filteredProcesses.map((proc, index) => (
+                  <CatalogTopographyCard
+                    key={proc.id}
+                    proc={proc}
+                    index={index}
+                    onSelect={setSelectedProcessId}
+                  />
+                ))}
+              </div>
+              {hasMoreHistory && (
+                <div className="flex justify-center pt-2 pb-4">
+                  <button
+                    type="button"
+                    onClick={handleLoadMoreHistory}
+                    disabled={loadingMore}
+                    className={`px-5 py-2 rounded-none text-[11px] font-mono uppercase tracking-widest border transition-all cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-white/5 hover:bg-white/15 text-white border-white/20'
+                        : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                    }`}
+                  >
+                    {loadingMore ? 'Cargando catálogos...' : 'Cargar más catálogos'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1272,6 +1388,23 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             <RotateCcw size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
                             <span>{proc.isCurrentActive ? 'Ir al Chat' : 'Montar en Chat'}</span>
                           </button>
+
+                          {!proc.raw?.isLiveFallback && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenProcessInNewTab(proc)}
+                              disabled={openingTabId === proc.id}
+                              className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                                isDarkMode
+                                  ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                                  : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                              }`}
+                              title="Abrir este catálogo en una pestaña independiente aislada para trabajar múltiples catálogos en paralelo sin interferencias"
+                            >
+                              <ArrowUpRight size={12} className={openingTabId === proc.id ? 'animate-pulse' : ''} />
+                              <span>{openingTabId === proc.id ? 'Abriendo...' : 'Nueva Pestaña'}</span>
+                            </button>
+                          )}
 
                           {proc.hasCertifiedXml && (
                             <button

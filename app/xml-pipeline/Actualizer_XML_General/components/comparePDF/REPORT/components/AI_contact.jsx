@@ -1977,8 +1977,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   useEffect(() => {
     const tKey = getActiveTenantKeySync();
     // 0. Disparo proactivo de precalentamiento (warmup) del backend y Groq en paralelo desde el milisegundo 1
-    fetch(`${apiURL}/api/v1/${encodeURIComponent(tKey)}/agent/warmup`, { method: 'POST' }).catch(() => null);
-    fetch(`${apiURL}/api/v1/${encodeURIComponent(tKey)}/agent/history?warmup=1`).catch(() => null);
+    const warmupHeaders = getAuthHeaders();
+    fetch(`${apiURL}/api/v1/${encodeURIComponent(tKey)}/agent/warmup`, { method: 'POST', headers: warmupHeaders }).catch(() => null);
+    fetch(`${apiURL}/api/v1/${encodeURIComponent(tKey)}/agent/history?warmup=1`, { headers: warmupHeaders }).catch(() => null);
 
     const fetchHistory = async () => {
       try {
@@ -2008,7 +2009,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         ensureGeneralProcessBaseRecord(resolvedKey).catch(() => { });
 
         // 2. Si no había en BD o estaba vacía, consultar backend como fallback
-        const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(resolvedKey)}/agent/history`).catch(() => null);
+        const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(resolvedKey)}/agent/history`, {
+          headers: getAuthHeaders()
+        }).catch(() => null);
         if (!res || !res.ok) return;
         const data = await res.json().catch(() => null);
         if (data && data.status === "success" && data.history && Array.isArray(data.history) && data.history.length > 0) {
@@ -2999,6 +3002,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
       const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/agent/upload-xml`, {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData
       });
 
@@ -3032,6 +3036,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             fdBase.append('csv_raw', precomputedCsv);
             fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-base`, {
               method: 'POST',
+              headers: getAuthHeaders(),
               body: fdBase
             }).catch(() => { });
           } catch (_) { }
@@ -3472,7 +3477,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       const tenantKey = await getActiveTenantKey();
       const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/agent/commit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           company_name: tenantKey,
           staged_items: stagedItems

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { supabase, resolveStorageContent, resolveTenantKey } from '@/app/lib/supabaseClient';
+import { supabase, resolveStorageContent, resolveTenantKey, getAuthHeaders } from '@/app/lib/supabaseClient';
 import { Download, Loader2 } from 'lucide-react';
 
 const DownloadResultXML = ({ moduleName = 'General_Procces' }) => {
@@ -46,7 +46,7 @@ const DownloadResultXML = ({ moduleName = 'General_Procces' }) => {
         const backendUrl = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'https://servex-ai-back.onrender.com';
         fetch(`${backendUrl}/api/v1/cet-ai-engine/tracking/event`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             company_name: moduleName,
             event_type: 'DOWNLOAD_RESULT_XML',

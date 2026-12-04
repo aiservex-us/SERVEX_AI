@@ -507,6 +507,7 @@ export default function CETDirectPipelinePage() {
 
       const res = await fetch(`${BACKEND_BASE_URL}/api/v1/cet-ai-engine/upload-and-destructure`, {
         method: 'POST',
+        headers: getAuthHeaders(),
         body: formData
       });
 
@@ -664,7 +665,7 @@ export default function CETDirectPipelinePage() {
     try {
       const res = await fetch(`${BACKEND_BASE_URL}/api/v1/cet-ai-engine/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           company_name: compToUse,
           message: msg,
@@ -733,7 +734,7 @@ export default function CETDirectPipelinePage() {
     try {
       const res = await fetch(`${BACKEND_BASE_URL}/api/v1/cet-ai-engine/inspect`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           company_name: selectedCompany,
           code: inspectTarget
@@ -782,7 +783,7 @@ export default function CETDirectPipelinePage() {
     try {
       const res = await fetch(`${BACKEND_BASE_URL}/api/v1/cet-ai-engine/commit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           company_name: targetComp,
           staged_items: stagedItems

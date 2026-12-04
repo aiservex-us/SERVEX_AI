@@ -45,6 +45,7 @@ import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { getProductTypology, PRODUCT_TYPOLOGY_RULES } from './Catalog_Editor_General.jsx';
 import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
+import { parseXmlToCatalogMatrixAsync } from '@/app/lib/xmlWorkerClient';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 const ROW_HEIGHT = 38;
@@ -289,10 +290,10 @@ export default function XMLActualizerViewer({
     }
   }, [loadCertifiedXml]);
 
-  // Parsear XML a la matriz de productos usando el motor determinista unificado (100% consistente con Export Data Client)
-  const parseXmlToMatrix = (xmlText) => {
+  // Parsear XML a la matriz de productos usando Web Worker para XML >= 500 KB (cero congelamiento de Chrome)
+  const parseXmlToMatrix = async (xmlText) => {
     try {
-      const parsed = parseXmlToCatalogMatrix(xmlText, { includeCsvString: false });
+      const parsed = await parseXmlToCatalogMatrixAsync(xmlText, { includeCsvString: false });
       if (!parsed || !parsed.rows || parsed.rows.length === 0) {
         setRows([]);
         setHeaders(BASE_HEADERS);

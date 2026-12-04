@@ -2168,6 +2168,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         fd.append('csv_new_raw', finalEditedCsv);
         await fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-new`, {
           method: 'POST',
+          headers: getAuthHeaders(),
           body: fd
         });
       } catch (_) {}

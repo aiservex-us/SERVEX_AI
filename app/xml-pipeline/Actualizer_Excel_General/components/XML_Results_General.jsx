@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { supabase, resolveXmlContent, uploadToCatalogsStorage, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync } from '@/app/lib/supabaseClient';
+import { supabase, resolveXmlContent, uploadToCatalogsStorage, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getAuthHeaders } from '@/app/lib/supabaseClient';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   RefreshCw, 
@@ -455,7 +455,10 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
       if (!rawXmlStr) {
         try {
           const backendUrl = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_BACKEND_URL || 'https://servex-ai-back.onrender.com';
-          const backRes = await fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenantKey)}/agent/download-xml?company_name=${encodeURIComponent(tenantKey)}`);
+          const backRes = await fetch(
+            `${backendUrl}/api/v1/${encodeURIComponent(tenantKey)}/agent/download-xml?company_name=${encodeURIComponent(tenantKey)}`,
+            { headers: getAuthHeaders() }
+          );
           if (backRes.ok) {
             const fetchedXml = await backRes.text();
             if (fetchedXml && fetchedXml.trim().startsWith('<')) {
@@ -723,6 +726,7 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
           fdBase.append('csv_raw', csvString);
           fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-base`, {
             method: 'POST',
+            headers: getAuthHeaders(),
             body: fdBase
           }).catch(() => {});
         } catch (_) {}

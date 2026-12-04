@@ -560,6 +560,7 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
             fdBase.append('csv_raw', generatedCsv);
             fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-base`, {
               method: 'POST',
+              headers: getAuthHeaders(),
               body: fdBase
             }).catch(() => {});
           } catch (_) {}
@@ -589,6 +590,7 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
           fdBase.append('csv_raw', rawContent);
           fetch(`${backendUrl}/api/v1/${encodeURIComponent(tenantKey)}/pipeline/cache-csv-base`, {
             method: 'POST',
+            headers: getAuthHeaders(),
             body: fdBase
           }).catch(() => {});
         } catch (_) {}
