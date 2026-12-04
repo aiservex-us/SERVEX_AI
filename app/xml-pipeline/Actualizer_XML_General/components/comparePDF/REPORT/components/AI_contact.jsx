@@ -2565,6 +2565,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     const queryToSend = (overrideText || input).trim();
     if (!queryToSend || isLoading) return;
 
+    // Garantizar que un envío real del usuario nunca quede bloqueado por la ventana de hidratación previa
+    isHydratingSessionRef.current = false;
+
     const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const userMsg = {
       id: `msg-user-${Date.now()}`,

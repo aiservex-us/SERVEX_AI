@@ -1,17 +1,20 @@
 // app/lib/chatSessionsClient.js
 /**
- * Cliente de persistencia real para conversaciones completas estilo Gemini en Supabase:
+ * Cliente de persistencia en tiempo real para conversaciones multi-chat en Supabase:
  * - public."ClientsSERVEX_Chat_Sessions" (cabeceras livianas para el menú lateral)
- * - public."ClientsSERVEX_Chat_Messages" (texto conversado + tarjetas/componentes impresos en rendered_payload)
+ * - public."ClientsSERVEX_Chat_Messages" (mensajes + tarjetas/componentes en rendered_payload)
  *
- * Diseñado para 10+ usuarios simultáneos × 10+ catálogos con:
- * - RLS estricto (`auth.uid() = user_id`) validando siempre sesión JWT activa y refrescada
- * - Aislamiento por pestaña (`sessionStorage`) para múltiples chats/catálogos en paralelo
- * - Inserciones/actualizaciones incrementales con generación por sesión (cero duplicados)
- * - Auto-recuperación si un session_id en caché local quedó obsoleto o fue eliminado
- * - Offloading automático a `catalogs-storage` si una tarjeta/reporte supera 150 KB
+ * Arquitectura resiliente de doble vía:
+ * 1. Vía directa a Supabase PostgREST con JWT del usuario autenticado (`auth.uid() = user_id`).
+ * 2. Fallback automático y transparente al gateway autenticado del backend (`/api/v1/chat-sessions/...`)
+ *    si Supabase bloquea por RLS (`42501` / `403`) o devuelve lectura vacía bajo RLS incompleto.
+ *    El backend valida el JWT de Supabase, exige `user_id = verified_uid` y escribe en las mismas
+ *    tablas `ClientsSERVEX_Chat_Sessions` y `ClientsSERVEX_Chat_Messages` usando `SUPABASE_SERVICE_ROLE_KEY`.
+ * 3. Creación inmediata (`0ms`) desde el primer mensaje ("hola") para aparecer al instante en el menú lateral.
+ * 4. Aislamiento por generación (`_sessionIdByGeneration`) para que "Nuevo chat" o F5 nunca pierdan ni mezclen chats.
  */
 
+import { BACKEND_BASE_URL } from './apiConfig';
 import {
   supabase,
   supabaseGoogle,
@@ -23,22 +26,63 @@ import {
 } from './supabaseClient';
 
 const MAX_INLINE_PAYLOAD_BYTES = 150_000;
+const NEW_CHAT_SENTINEL = '__NEW_CHAT__';
+const TRANSPORT_PREF_KEY = 'servex_chat_db_transport';
+const SESSION_SELECT_COLS =
+  'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at';
 
 // Cachés en memoria por pestaña para sincronización incremental sin duplicar filas
 const _syncedMapBySession = new Map(); // sessionId -> Map(clientMsgKey -> { dbId, hash })
-const _pendingSyncTasks = new Map();   // genKey -> { timerId, messages, catalogName, generation, explicitSessionId }
-const _inFlightSyncs = new Map();      // genKey -> Promise
+const _pendingSyncTasks = new Map(); // genKey -> { timerId, messages, catalogName, generation, explicitSessionId }
+const _inFlightSyncs = new Map(); // genKey -> Promise
 const _creatingSessionByGen = new Map(); // generation -> Promise<sessionId|null>
-const _sessionIdByGeneration = new Map(); // generation -> sessionId (persiste incluso si _chatGeneration avanza)
+const _sessionIdByGeneration = new Map(); // generation -> sessionId
 
 let _chatGeneration = 1;
 let _didWarnUnauthenticated = false;
-let _rlsCreateBlockedUntil = 0;
+let _preferBackendChatApi = false;
+let _didLoadTransportPref = false;
+
+function shouldUseBackendChatApi() {
+  if (!_didLoadTransportPref && typeof window !== 'undefined') {
+    _didLoadTransportPref = true;
+    try {
+      _preferBackendChatApi = localStorage.getItem(TRANSPORT_PREF_KEY) === 'backend';
+    } catch {
+      _preferBackendChatApi = false;
+    }
+  }
+  return _preferBackendChatApi;
+}
+
+function enableBackendChatApiFallback() {
+  _preferBackendChatApi = true;
+  _didLoadTransportPref = true;
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(TRANSPORT_PREF_KEY, 'backend');
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function isRlsOrPermissionError(err) {
+  if (!err) return false;
+  const code = String(err.code || '').trim();
+  const status = Number(err.status || 0);
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === '42501' ||
+    status === 403 ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied')
+  );
+}
 
 /**
- * Resuelve el cliente Supabase autenticado y el `user_id` REAL con JWT válido
- * (refrescando el token automáticamente si venció) para que RLS `auth.uid() = user_id`
- * nunca rechace escrituras por token caducado en localStorage.
+ * Resuelve el cliente Supabase autenticado, el `user_id` REAL y el `access_token` JWT vigente
+ * (refrescando automáticamente si está por vencer).
  */
 async function resolveAuthContext() {
   const candidates = [
@@ -59,10 +103,11 @@ async function resolveAuthContext() {
           if (refreshed?.session?.user?.id) {
             session = refreshed.session;
           }
-        } catch (_) {}
+        } catch {
+          // continuar verificación de vigencia abajo
+        }
       }
 
-      // Nunca usar un JWT ya caducado si refreshSession() no pudo renovarlo
       if (session?.expires_at && session.expires_at <= Math.floor(Date.now() / 1000)) {
         continue;
       }
@@ -72,21 +117,60 @@ async function resolveAuthContext() {
         return {
           client: cand.client,
           uid: session.user.id,
+          accessToken: session.access_token,
           source: cand.source
         };
       }
-    } catch (_) {}
+    } catch {
+      // probar siguiente candidato
+    }
   }
 
   if (!_didWarnUnauthenticated && typeof window !== 'undefined') {
     _didWarnUnauthenticated = true;
     console.warn(
       '[SERVEX Chat DB] No hay sesión autenticada activa en Supabase (auth.uid() = null). ' +
-      'Por seguridad RLS (auth.uid() = user_id), inicia sesión en /login para guardar tus chats en ClientsSERVEX_Chat_Sessions.'
+        'Inicia sesión en /login para guardar tus chats en ClientsSERVEX_Chat_Sessions.'
     );
   }
 
-  return { client: supabase, uid: null, source: 'none' };
+  return { client: supabase, uid: null, accessToken: null, source: 'none' };
+}
+
+async function backendChatFetch(path, { method = 'GET', body = null, accessToken, keepalive = false } = {}) {
+  if (!accessToken) {
+    return { ok: false, status: 401, data: null };
+  }
+  const base = String(BACKEND_BASE_URL || 'https://servex-ai-back.onrender.com').replace(/\/+$/, '');
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    Accept: 'application/json'
+  };
+  let serializedBody;
+  if (body !== null && body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    serializedBody = JSON.stringify(body);
+  }
+
+  try {
+    const useKeepalive = Boolean(keepalive && (!serializedBody || serializedBody.length < 60_000));
+    const res = await fetch(`${base}/api/v1/chat-sessions${cleanPath}`, {
+      method,
+      headers,
+      body: serializedBody,
+      keepalive: useKeepalive
+    });
+    let json = null;
+    try {
+      json = await res.json();
+    } catch {
+      json = null;
+    }
+    return { ok: res.ok, status: res.status, data: json };
+  } catch (err) {
+    return { ok: false, status: 0, data: null, error: err };
+  }
 }
 
 function safeJsonClone(obj) {
@@ -104,19 +188,17 @@ function safeJsonClone(obj) {
         return value;
       })
     );
-  } catch (_) {
+  } catch {
     return {};
   }
 }
-
-const NEW_CHAT_SENTINEL = '__NEW_CHAT__';
 
 export function isExplicitNewChatIntentSync() {
   if (typeof window === 'undefined') return false;
   try {
     const tKey = getActiveTenantKeySync();
     return sessionStorage.getItem(`servex_active_chat_session_${tKey}`) === NEW_CHAT_SENTINEL;
-  } catch (_) {
+  } catch {
     return false;
   }
 }
@@ -136,7 +218,7 @@ export function getActiveChatSessionIdSync() {
       return persisted;
     }
     return null;
-  } catch (_) {
+  } catch {
     return null;
   }
 }
@@ -161,7 +243,9 @@ export function setActiveChatSessionIdSync(sessionId, { bumpGeneration = false, 
       sessionStorage.removeItem(`servex_active_chat_session_${tKey}`);
       localStorage.removeItem(`servex_last_chat_session_${tKey}`);
     }
-  } catch (_) {}
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function classifyTimeGroup(isoDate) {
@@ -277,299 +361,19 @@ function notifySidebarSessionsUpdated(detail = {}) {
   if (typeof window !== 'undefined') {
     try {
       window.dispatchEvent(new CustomEvent('chatSessionsUpdated', { detail }));
-    } catch (_) {}
-  }
-}
-
-/**
- * Lista las conversaciones del usuario autenticado (metadatos livianos para MenuLateral).
- */
-export async function listChatSessions({ limit = 60, offset = 0 } = {}) {
-  const { client, uid } = await resolveAuthContext();
-  if (!uid) return { sessions: [], authenticated: false, error: null };
-
-  const { data, error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .select(
-      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
-    )
-    .eq('user_id', uid)
-    .eq('archived', false)
-    .order('pinned', { ascending: false })
-    .order('updated_at', { ascending: false })
-    .range(offset, offset + limit - 1);
-
-  if (error) {
-    console.error('[SERVEX Chat DB] Error listando ClientsSERVEX_Chat_Sessions:', error.code, error.message, error.details);
-    return { sessions: [], authenticated: true, error };
-  }
-
-  return {
-    sessions: (data || []).map(normalizeSessionRow),
-    authenticated: true,
-    error: null
-  };
-}
-
-/**
- * Obtiene la conversación más reciente (no archivada) del usuario autenticado.
- */
-export async function getLatestChatSession() {
-  const { client, uid } = await resolveAuthContext();
-  if (!uid) return null;
-
-  const { data, error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .select(
-      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
-    )
-    .eq('user_id', uid)
-    .eq('archived', false)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error || !data) return null;
-  return normalizeSessionRow(data);
-}
-
-/**
- * Busca la conversación más reciente vinculada a un proceso específico de `ClientsSERVEX_Process_History`.
- */
-export async function findChatSessionByHistoryId(historyId) {
-  const parsedId = Number(historyId);
-  if (!Number.isFinite(parsedId) || parsedId <= 0) return null;
-
-  const { client, uid } = await resolveAuthContext();
-  if (!uid) return null;
-
-  const { data, error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .select(
-      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
-    )
-    .eq('user_id', uid)
-    .eq('history_id', Math.floor(parsedId))
-    .eq('archived', false)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error || !data) return null;
-  return normalizeSessionRow(data);
-}
-
-/**
- * Obtiene los metadatos de una sesión puntual por su UUID (incluyendo `history_id` y `catalog_name`).
- */
-export async function getChatSessionById(sessionId) {
-  if (!sessionId) return null;
-  const { client, uid } = await resolveAuthContext();
-  if (!uid) return null;
-
-  const { data, error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .select(
-      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
-    )
-    .eq('id', sessionId)
-    .eq('user_id', uid)
-    .maybeSingle();
-
-  if (error || !data) return null;
-  return normalizeSessionRow(data);
-}
-
-/**
- * Vincula (o actualiza) el `history_id` y `catalog_name` en `ClientsSERVEX_Chat_Sessions`
- * cuando el usuario sube un XML o crea un proceso dentro de una conversación ya abierta.
- */
-export async function linkChatSessionToProcess(sessionId = null, { historyId = null, catalogName = null } = {}) {
-  const { client, uid } = await resolveAuthContext();
-  if (!uid) return false;
-
-  let targetSessionId = sessionId || getActiveChatSessionIdSync();
-  if (!targetSessionId) {
-    const inFlightCreate = _creatingSessionByGen.get(_chatGeneration);
-    if (inFlightCreate) {
-      try {
-        targetSessionId = await inFlightCreate;
-      } catch (_) {}
+    } catch {
+      // ignore
     }
   }
-  if (!targetSessionId) return false;
-
-  const parsedHistoryId =
-    historyId != null && Number.isFinite(Number(historyId)) && Number(historyId) > 0
-      ? Math.floor(Number(historyId))
-      : null;
-  const cleanCatalog =
-    catalogName && catalogName !== 'General Process' && catalogName !== 'General Process.xml'
-      ? String(catalogName).slice(0, 200)
-      : null;
-
-  const updateFields = {};
-  if (parsedHistoryId) updateFields.history_id = parsedHistoryId;
-  if (cleanCatalog) updateFields.catalog_name = cleanCatalog;
-  if (Object.keys(updateFields).length === 0) return false;
-
-  const { error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .update(updateFields)
-    .eq('id', targetSessionId)
-    .eq('user_id', uid);
-
-  if (error) {
-    console.error('[SERVEX Chat DB] Error vinculando proceso a ClientsSERVEX_Chat_Sessions:', error.code, error.message);
-    return false;
-  }
-
-  notifySidebarSessionsUpdated({
-    action: 'linked',
-    sessionId: targetSessionId,
-    historyId: parsedHistoryId,
-    catalogName: cleanCatalog
-  });
-  return true;
 }
 
-/**
- * Crea una nueva sesión de chat aislada para el usuario autenticado.
- */
-export async function createChatSession({
-  title = 'Nueva conversación con Alysa',
-  catalogName = null,
-  historyId = null,
-  companyName = null,
-  setAsActive = true
-} = {}) {
-  if (Date.now() < _rlsCreateBlockedUntil) {
-    return null;
-  }
-
-  const { client, uid } = await resolveAuthContext();
-  if (!uid) return null;
-
-  const resolvedCompany = companyName || (await getActiveTenantKey()) || `General_Procces_${uid}`;
-  const rawHistoryId = historyId ?? getActiveProcessHistoryIdSync();
-  const parsedHistoryId =
-    rawHistoryId != null && Number.isFinite(Number(rawHistoryId)) && Number(rawHistoryId) > 0
-      ? Math.floor(Number(rawHistoryId))
-      : null;
-
-  const cleanCatalog =
-    catalogName && catalogName !== 'General Process' && catalogName !== 'General Process.xml'
-      ? String(catalogName).slice(0, 200)
-      : null;
-
-  const selectCols =
-    'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at';
-
-  const insertForUid = (targetUid) =>
-    client
-      .from('ClientsSERVEX_Chat_Sessions')
-      .insert([
-        {
-          user_id: targetUid,
-          company_name: String(resolvedCompany),
-          history_id: parsedHistoryId,
-          catalog_name: cleanCatalog,
-          title: String(title || 'Nueva conversación con Alysa').slice(0, 120)
-        }
-      ])
-      .select(selectCols)
-      .single();
-
-  let { data, error } = await insertForUid(uid);
-
-  // Si falla por RLS (42501), forzar refresco de JWT y reintentar 1 vez antes de reportar
-  if (error?.code === '42501') {
-    try {
-      const { data: refreshed } = await client.auth.refreshSession();
-      const freshUid = refreshed?.session?.user?.id;
-      if (freshUid && refreshed?.session?.access_token) {
-        const retryRes = await insertForUid(freshUid);
-        data = retryRes.data;
-        error = retryRes.error;
-      }
-    } catch (_) {}
-  }
-
-  if (error || !data) {
-    if (error?.code === '42501') {
-      // Evitar ráfagas de 403 mientras se aplica la política RLS en Supabase (sql/fix_chat_sessions_rls.sql)
-      _rlsCreateBlockedUntil = Date.now() + 30_000;
-    }
-    console.error(
-      '[SERVEX Chat DB] Error creando sesión en ClientsSERVEX_Chat_Sessions:',
-      error?.code,
-      error?.message,
-      error?.details
-    );
-    return null;
-  }
-
-  _rlsCreateBlockedUntil = 0;
-  if (setAsActive) {
-    setActiveChatSessionIdSync(data.id);
-  }
-  _syncedMapBySession.set(data.id, new Map());
-  const normalized = normalizeSessionRow(data);
-  notifySidebarSessionsUpdated({
-    action: 'created',
-    sessionId: setAsActive ? data.id : null,
-    createdSessionId: data.id,
-    session: normalized
-  });
-  return normalized;
-}
-
-/**
- * Carga TODOS los mensajes y componentes impresos de una sesión específica.
- */
-export async function loadChatSessionMessages(sessionId) {
-  if (!sessionId) return [];
-  const { client, uid } = await resolveAuthContext();
-  if (!uid) return [];
-
-  // Verificar que la sesión exista y pertenezca al usuario actual
-  const { data: sessionRow, error: sessErr } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .select('id')
-    .eq('id', sessionId)
-    .eq('user_id', uid)
-    .maybeSingle();
-
-  if (sessErr) {
-    console.error('[SERVEX Chat DB] Error verificando sesión:', sessErr.code, sessErr.message);
-    return [];
-  }
-  if (!sessionRow?.id) {
-    // La sesión guardada en sessionStorage ya no existe -> limpiar puntero obsoleto
-    if (getActiveChatSessionIdSync() === sessionId) {
-      setActiveChatSessionIdSync(null);
-    }
-    return [];
-  }
-
-  const { data, error } = await client
-    .from('ClientsSERVEX_Chat_Messages')
-    .select('id, seq, sender, role, message_type, content, rendered_payload, storage_pointer, catalog_name, created_at')
-    .eq('session_id', sessionId)
-    .eq('user_id', uid)
-    .order('seq', { ascending: true });
-
-  if (error || !Array.isArray(data)) {
-    console.error('[SERVEX Chat DB] Error cargando mensajes de ClientsSERVEX_Chat_Messages:', error?.code, error?.message);
-    return [];
-  }
-
+async function hydrateMessageRows(sessionId, rows) {
   const syncedMap = new Map();
   const hydratedMessages = await Promise.all(
-    data.map(async (row) => {
-      let payload = row.rendered_payload && typeof row.rendered_payload === 'object' ? { ...row.rendered_payload } : {};
+    (rows || []).map(async (row) => {
+      let payload =
+        row.rendered_payload && typeof row.rendered_payload === 'object' ? { ...row.rendered_payload } : {};
 
-      // Si algún reporte pesado se respaldó en Storage, hidratarlo transparentemente
       if (row.storage_pointer) {
         try {
           const rawJson = await resolveStorageContent(row.storage_pointer);
@@ -579,7 +383,9 @@ export async function loadChatSessionMessages(sessionId) {
               payload = { ...payload, ...fullPayload };
             }
           }
-        } catch (_) {}
+        } catch {
+          // mantener payload inline
+        }
       }
 
       const clientKey = payload._client_msg_id || `db-${row.id}`;
@@ -603,7 +409,6 @@ export async function loadChatSessionMessages(sessionId) {
       };
       delete restoredMsg._client_msg_id;
 
-      // Registrar huella ya sincronizada para evitar re-insertar al abrir la sesión
       const normalizedPayloadForHash = extractRenderedPayload(restoredMsg, clientKey);
       const hash = fastStringHash(
         JSON.stringify({
@@ -621,6 +426,373 @@ export async function loadChatSessionMessages(sessionId) {
   return hydratedMessages;
 }
 
+/**
+ * Lista las conversaciones del usuario autenticado (metadatos livianos para MenuLateral).
+ */
+export async function listChatSessions({ limit = 60, offset = 0 } = {}) {
+  const { client, uid, accessToken } = await resolveAuthContext();
+  if (!uid) return { sessions: [], authenticated: false, error: null };
+
+  if (!shouldUseBackendChatApi()) {
+    const { data, error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .select(SESSION_SELECT_COLS)
+      .eq('user_id', uid)
+      .eq('archived', false)
+      .order('pinned', { ascending: false })
+      .order('updated_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return {
+        sessions: data.map(normalizeSessionRow),
+        authenticated: true,
+        error: null
+      };
+    }
+
+    if (error && isRlsOrPermissionError(error)) {
+      enableBackendChatApiFallback();
+    } else if (!error && Array.isArray(data) && data.length === 0) {
+      // Si RLS carece de política SELECT, Supabase devuelve [] (HTTP 200). Verificar gateway backend una vez.
+      const probe = await backendChatFetch(`?limit=${limit}&offset=${offset}`, { accessToken });
+      if (probe.ok && Array.isArray(probe.data?.sessions)) {
+        if (probe.data.sessions.length > 0) {
+          enableBackendChatApiFallback();
+        }
+        return {
+          sessions: probe.data.sessions.map(normalizeSessionRow),
+          authenticated: true,
+          error: null
+        };
+      }
+      return { sessions: [], authenticated: true, error: null };
+    } else if (error) {
+      console.error('[SERVEX Chat DB] Error listando ClientsSERVEX_Chat_Sessions:', error.code, error.message);
+    }
+  }
+
+  const backRes = await backendChatFetch(`?limit=${limit}&offset=${offset}`, { accessToken });
+  if (backRes.ok && Array.isArray(backRes.data?.sessions)) {
+    return {
+      sessions: backRes.data.sessions.map(normalizeSessionRow),
+      authenticated: true,
+      error: null
+    };
+  }
+
+  return { sessions: [], authenticated: true, error: backRes.data || backRes.error || null };
+}
+
+/**
+ * Obtiene la conversación más reciente (no archivada) del usuario autenticado.
+ */
+export async function getLatestChatSession() {
+  const { sessions } = await listChatSessions({ limit: 1, offset: 0 });
+  return Array.isArray(sessions) && sessions.length > 0 ? sessions[0] : null;
+}
+
+/**
+ * Busca la conversación más reciente vinculada a un proceso específico de `ClientsSERVEX_Process_History`.
+ */
+export async function findChatSessionByHistoryId(historyId) {
+  const parsedId = Number(historyId);
+  if (!Number.isFinite(parsedId) || parsedId <= 0) return null;
+
+  const { client, uid, accessToken } = await resolveAuthContext();
+  if (!uid) return null;
+
+  if (!shouldUseBackendChatApi()) {
+    const { data, error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .select(SESSION_SELECT_COLS)
+      .eq('user_id', uid)
+      .eq('history_id', Math.floor(parsedId))
+      .eq('archived', false)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (!error && data) return normalizeSessionRow(data);
+    if (error && isRlsOrPermissionError(error)) {
+      enableBackendChatApiFallback();
+    }
+  }
+
+  const backRes = await backendChatFetch(`/by-history/${Math.floor(parsedId)}`, { accessToken });
+  if (backRes.ok && backRes.data?.session) {
+    return normalizeSessionRow(backRes.data.session);
+  }
+  return null;
+}
+
+/**
+ * Obtiene los metadatos de una sesión puntual por su UUID (incluyendo `history_id` y `catalog_name`).
+ */
+export async function getChatSessionById(sessionId) {
+  if (!sessionId) return null;
+  const { client, uid, accessToken } = await resolveAuthContext();
+  if (!uid) return null;
+
+  if (!shouldUseBackendChatApi()) {
+    const { data, error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .select(SESSION_SELECT_COLS)
+      .eq('id', sessionId)
+      .eq('user_id', uid)
+      .maybeSingle();
+
+    if (!error && data) return normalizeSessionRow(data);
+    if (error && isRlsOrPermissionError(error)) {
+      enableBackendChatApiFallback();
+    }
+  }
+
+  const backRes = await backendChatFetch(`/${encodeURIComponent(sessionId)}`, { accessToken });
+  if (backRes.ok && backRes.data?.session) {
+    return normalizeSessionRow(backRes.data.session);
+  }
+  return null;
+}
+
+/**
+ * Vincula (o actualiza) el `history_id` y `catalog_name` en `ClientsSERVEX_Chat_Sessions`
+ * cuando el usuario sube un XML o crea un proceso dentro de una conversación ya abierta.
+ */
+export async function linkChatSessionToProcess(sessionId = null, { historyId = null, catalogName = null } = {}) {
+  const { client, uid, accessToken } = await resolveAuthContext();
+  if (!uid) return false;
+
+  let targetSessionId = sessionId || _sessionIdByGeneration.get(_chatGeneration) || getActiveChatSessionIdSync();
+  if (!targetSessionId) {
+    const inFlightCreate = _creatingSessionByGen.get(_chatGeneration);
+    if (inFlightCreate) {
+      try {
+        targetSessionId = await inFlightCreate;
+      } catch {
+        // ignore
+      }
+    }
+  }
+  if (!targetSessionId) return false;
+
+  const parsedHistoryId =
+    historyId != null && Number.isFinite(Number(historyId)) && Number(historyId) > 0
+      ? Math.floor(Number(historyId))
+      : null;
+  const cleanCatalog =
+    catalogName && catalogName !== 'General Process' && catalogName !== 'General Process.xml'
+      ? String(catalogName).slice(0, 200)
+      : null;
+
+  const updateFields = {};
+  if (parsedHistoryId) updateFields.history_id = parsedHistoryId;
+  if (cleanCatalog) updateFields.catalog_name = cleanCatalog;
+  if (Object.keys(updateFields).length === 0) return false;
+
+  let ok = false;
+  if (!shouldUseBackendChatApi()) {
+    const { error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .update(updateFields)
+      .eq('id', targetSessionId)
+      .eq('user_id', uid);
+
+    if (!error) {
+      ok = true;
+    } else if (isRlsOrPermissionError(error)) {
+      enableBackendChatApiFallback();
+    } else {
+      console.error('[SERVEX Chat DB] Error vinculando proceso a ClientsSERVEX_Chat_Sessions:', error.code, error.message);
+      return false;
+    }
+  }
+
+  if (!ok) {
+    const backRes = await backendChatFetch(`/${encodeURIComponent(targetSessionId)}`, {
+      method: 'PATCH',
+      body: updateFields,
+      accessToken
+    });
+    ok = backRes.ok;
+  }
+
+  if (ok) {
+    notifySidebarSessionsUpdated({
+      action: 'linked',
+      sessionId: targetSessionId,
+      historyId: parsedHistoryId,
+      catalogName: cleanCatalog
+    });
+  }
+  return ok;
+}
+
+/**
+ * Crea una nueva sesión de chat aislada para el usuario autenticado.
+ * Intenta Supabase directo y, ante 42501/RLS, conmuta automáticamente al backend autenticado.
+ */
+export async function createChatSession({
+  title = 'Nueva conversación con Alysa',
+  catalogName = null,
+  historyId = null,
+  companyName = null,
+  setAsActive = true
+} = {}) {
+  const { client, uid, accessToken } = await resolveAuthContext();
+  if (!uid) return null;
+
+  const resolvedCompany = companyName || (await getActiveTenantKey()) || `General_Procces_${uid}`;
+  const rawHistoryId = historyId ?? getActiveProcessHistoryIdSync();
+  const parsedHistoryId =
+    rawHistoryId != null && Number.isFinite(Number(rawHistoryId)) && Number(rawHistoryId) > 0
+      ? Math.floor(Number(rawHistoryId))
+      : null;
+
+  const cleanCatalog =
+    catalogName && catalogName !== 'General Process' && catalogName !== 'General Process.xml'
+      ? String(catalogName).slice(0, 200)
+      : null;
+  const cleanTitle = String(title || 'Nueva conversación con Alysa').slice(0, 120);
+
+  let createdRow = null;
+
+  if (!shouldUseBackendChatApi()) {
+    const { data, error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .insert([
+        {
+          user_id: uid,
+          company_name: String(resolvedCompany),
+          history_id: parsedHistoryId,
+          catalog_name: cleanCatalog,
+          title: cleanTitle
+        }
+      ])
+      .select(SESSION_SELECT_COLS)
+      .single();
+
+    if (!error && data) {
+      createdRow = data;
+    } else if (isRlsOrPermissionError(error)) {
+      // Conmutar automáticamente al gateway del backend para no perder ni el primer mensaje
+      enableBackendChatApiFallback();
+    } else {
+      console.error(
+        '[SERVEX Chat DB] Error creando sesión directa en ClientsSERVEX_Chat_Sessions:',
+        error?.code,
+        error?.message
+      );
+    }
+  }
+
+  if (!createdRow) {
+    const backRes = await backendChatFetch('', {
+      method: 'POST',
+      body: {
+        company_name: String(resolvedCompany),
+        history_id: parsedHistoryId,
+        catalog_name: cleanCatalog,
+        title: cleanTitle
+      },
+      accessToken
+    });
+    if (backRes.ok && backRes.data?.session?.id) {
+      createdRow = backRes.data.session;
+    } else {
+      console.error(
+        '[SERVEX Chat DB] Error creando sesión en ClientsSERVEX_Chat_Sessions (backend):',
+        backRes.status,
+        backRes.data?.detail || backRes.error
+      );
+      return null;
+    }
+  }
+
+  if (setAsActive) {
+    setActiveChatSessionIdSync(createdRow.id);
+  }
+  _syncedMapBySession.set(createdRow.id, new Map());
+  const normalized = normalizeSessionRow(createdRow);
+  notifySidebarSessionsUpdated({
+    action: 'created',
+    sessionId: setAsActive ? createdRow.id : null,
+    createdSessionId: createdRow.id,
+    session: normalized
+  });
+  return normalized;
+}
+
+/**
+ * Carga TODOS los mensajes y componentes impresos de una sesión específica.
+ */
+export async function loadChatSessionMessages(sessionId) {
+  if (!sessionId) return [];
+  const { client, uid, accessToken } = await resolveAuthContext();
+  if (!uid) return [];
+
+  if (!shouldUseBackendChatApi()) {
+    const { data: sessionRow, error: sessErr } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .select('id')
+      .eq('id', sessionId)
+      .eq('user_id', uid)
+      .maybeSingle();
+
+    if (!sessErr && sessionRow?.id) {
+      const { data, error } = await client
+        .from('ClientsSERVEX_Chat_Messages')
+        .select('id, seq, sender, role, message_type, content, rendered_payload, storage_pointer, catalog_name, created_at')
+        .eq('session_id', sessionId)
+        .eq('user_id', uid)
+        .order('seq', { ascending: true });
+
+      if (!error && Array.isArray(data)) {
+        if (data.length > 0) {
+          return await hydrateMessageRows(sessionId, data);
+        }
+        // Si RLS ocultó mensajes, verificar backend una vez antes de asumir vacío
+        const probe = await backendChatFetch(`/${encodeURIComponent(sessionId)}/messages`, { accessToken });
+        if (probe.ok && Array.isArray(probe.data?.messages) && probe.data.messages.length > 0) {
+          enableBackendChatApiFallback();
+          return await hydrateMessageRows(sessionId, probe.data.messages);
+        }
+        return await hydrateMessageRows(sessionId, data);
+      }
+
+      if (error && isRlsOrPermissionError(error)) {
+        enableBackendChatApiFallback();
+      }
+    } else if (sessErr && isRlsOrPermissionError(sessErr)) {
+      enableBackendChatApiFallback();
+    } else if (!sessErr && !sessionRow?.id) {
+      // Verificar en backend antes de limpiar puntero por si RLS ocultó la cabecera
+      const probe = await backendChatFetch(`/${encodeURIComponent(sessionId)}/messages`, { accessToken });
+      if (probe.ok && probe.data?.exists) {
+        enableBackendChatApiFallback();
+        return await hydrateMessageRows(sessionId, probe.data.messages || []);
+      }
+      if (getActiveChatSessionIdSync() === sessionId) {
+        setActiveChatSessionIdSync(null);
+      }
+      return [];
+    }
+  }
+
+  const backRes = await backendChatFetch(`/${encodeURIComponent(sessionId)}/messages`, { accessToken });
+  if (!backRes.ok) {
+    console.error('[SERVEX Chat DB] Error cargando mensajes (backend):', backRes.status, backRes.data?.detail);
+    return [];
+  }
+  if (!backRes.data?.exists) {
+    if (getActiveChatSessionIdSync() === sessionId) {
+      setActiveChatSessionIdSync(null);
+    }
+    return [];
+  }
+  return await hydrateMessageRows(sessionId, backRes.data.messages || []);
+}
+
 async function _ensureSessionForGeneration(generation, formattedMessages, cleanCatalog, explicitSessionId) {
   if (explicitSessionId) {
     _sessionIdByGeneration.set(generation, explicitSessionId);
@@ -630,7 +802,6 @@ async function _ensureSessionForGeneration(generation, formattedMessages, cleanC
   const mappedId = _sessionIdByGeneration.get(generation);
   if (mappedId) return mappedId;
 
-  // Si sigue siendo la misma generación activa y ya se creó una sesión, reutilizarla
   if (generation === _chatGeneration) {
     const activeNow = getActiveChatSessionIdSync();
     if (activeNow) {
@@ -639,13 +810,14 @@ async function _ensureSessionForGeneration(generation, formattedMessages, cleanC
     }
   }
 
-  // Si ya hay una creación en vuelo para esta misma generación, esperarla (evita sesiones duplicadas)
   const existingPromise = _creatingSessionByGen.get(generation);
   if (existingPromise) {
     return await existingPromise;
   }
 
-  const firstUserMsg = formattedMessages.find((m) => (m.from === 'user' || m.role === 'user') && (m.text || m.content));
+  const firstUserMsg = formattedMessages.find(
+    (m) => (m.from === 'user' || m.role === 'user') && (m.text || m.content)
+  );
   const initialTitle = firstUserMsg
     ? String(firstUserMsg.text || firstUserMsg.content).replace(/\s+/g, ' ').trim().slice(0, 64)
     : cleanCatalog
@@ -676,9 +848,16 @@ async function _ensureSessionForGeneration(generation, formattedMessages, cleanC
  * Sincroniza de forma incremental (solo mensajes nuevos o modificados) los mensajes
  * del chat actual hacia `ClientsSERVEX_Chat_Sessions` y `ClientsSERVEX_Chat_Messages`.
  */
-async function _executeIncrementalSync(formattedMessages, catalogName = null, generation = _chatGeneration, explicitSessionId = null, allowRetryNewSession = true) {
+async function _executeIncrementalSync(
+  formattedMessages,
+  catalogName = null,
+  generation = _chatGeneration,
+  explicitSessionId = null,
+  allowRetryNewSession = true,
+  { keepalive = false } = {}
+) {
   if (!Array.isArray(formattedMessages) || formattedMessages.length === 0) return null;
-  const { client, uid } = await resolveAuthContext();
+  const { client, uid, accessToken } = await resolveAuthContext();
   if (!uid) return null;
 
   const cleanCatalog =
@@ -696,19 +875,31 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
 
   let syncedMap = _syncedMapBySession.get(sessionId);
   if (!syncedMap) {
-    // Hidratar mapa de claves existentes para esta sesión antes de insertar (previene duplicados tras refresh F5)
     syncedMap = new Map();
-    const { data: existingRows, error: existErr } = await client
-      .from('ClientsSERVEX_Chat_Messages')
-      .select('id, content, rendered_payload')
-      .eq('session_id', sessionId)
-      .eq('user_id', uid);
+    let existingRows = [];
 
-    if (existErr) {
-      console.error('[SERVEX Chat DB] Error leyendo mensajes previos:', existErr.code, existErr.message);
+    if (!shouldUseBackendChatApi()) {
+      const { data, error } = await client
+        .from('ClientsSERVEX_Chat_Messages')
+        .select('id, content, rendered_payload')
+        .eq('session_id', sessionId)
+        .eq('user_id', uid);
+
+      if (!error && Array.isArray(data)) {
+        existingRows = data;
+      } else if (error && isRlsOrPermissionError(error)) {
+        enableBackendChatApiFallback();
+      }
     }
 
-    for (const r of existingRows || []) {
+    if (shouldUseBackendChatApi()) {
+      const backMsgs = await backendChatFetch(`/${encodeURIComponent(sessionId)}/messages`, { accessToken });
+      if (backMsgs.ok && Array.isArray(backMsgs.data?.messages)) {
+        existingRows = backMsgs.data.messages;
+      }
+    }
+
+    for (const r of existingRows) {
       const p = r.rendered_payload && typeof r.rendered_payload === 'object' ? r.rendered_payload : {};
       const k = p._client_msg_id || `db-${r.id}`;
       const h = fastStringHash(JSON.stringify({ content: r.content || '', payload: p }));
@@ -722,14 +913,16 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
 
   for (let idx = 0; idx < formattedMessages.length; idx++) {
     const m = formattedMessages[idx];
-    const sender = m.from === 'user' || m.role === 'user'
-      ? 'user'
-      : m.from === 'tool' || m.role === 'tool'
-        ? 'tool'
-        : m.from === 'system' || m.role === 'system'
-          ? 'system'
-          : 'bot';
-    const role = sender === 'user' ? 'user' : sender === 'tool' ? 'tool' : sender === 'system' ? 'system' : 'assistant';
+    const sender =
+      m.from === 'user' || m.role === 'user'
+        ? 'user'
+        : m.from === 'tool' || m.role === 'tool'
+          ? 'tool'
+          : m.from === 'system' || m.role === 'system'
+            ? 'system'
+            : 'bot';
+    const role =
+      sender === 'user' ? 'user' : sender === 'tool' ? 'tool' : sender === 'system' ? 'system' : 'assistant';
     const clientKey = String(m.id || `msg-${idx}-${sender}`);
     const content = typeof m.text === 'string' ? m.text : typeof m.content === 'string' ? m.content : '';
     const msgType = inferMessageType(m);
@@ -741,10 +934,9 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
     const existing = syncedMap.get(clientKey);
 
     if (existing && existing.hash === sigHash) {
-      continue; // Sin cambios: 0 queries a PostgreSQL
+      continue;
     }
 
-    // Offloading automático si la tarjeta impresa supera 150 KB (ej. comparisonReport masivo)
     if (fullPayloadJson.length > MAX_INLINE_PAYLOAD_BYTES) {
       try {
         const stgPath = `chat_payloads/${uid}/${sessionId}/${clientKey}_${Date.now()}.json`;
@@ -762,7 +954,9 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
             _offloaded: true
           };
         }
-      } catch (_) {}
+      } catch {
+        // continuar con payload inline si Storage no respondió
+      }
     }
 
     const rowData = {
@@ -784,97 +978,181 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
     }
   }
 
+  if (rowsToInsert.length === 0 && rowsToUpdate.length === 0) {
+    return sessionId;
+  }
+
+  const lastMsg = [...formattedMessages]
+    .reverse()
+    .find((m) => (m.text || m.content) && String(m.text || m.content).trim());
+  const previewText = lastMsg
+    ? String(lastMsg.text || lastMsg.content)
+        .replace(/[*#`>_]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 140)
+    : null;
+
+  const sessionHeaderUpdate = {
+    message_count: formattedMessages.length
+  };
+  if (previewText) sessionHeaderUpdate.last_message_preview = previewText;
+  if (cleanCatalog) sessionHeaderUpdate.catalog_name = cleanCatalog;
+  const activeHistId = getActiveProcessHistoryIdSync();
+  if (activeHistId != null && Number.isFinite(Number(activeHistId)) && Number(activeHistId) > 0) {
+    sessionHeaderUpdate.history_id = Math.floor(Number(activeHistId));
+  }
+
   let didMutate = false;
+  let updatedSessionNorm = null;
 
-  if (rowsToInsert.length > 0) {
-    const { data: inserted, error: insErr } = await client
-      .from('ClientsSERVEX_Chat_Messages')
-      .insert(rowsToInsert.map((r) => r.rowData))
-      .select('id, rendered_payload');
+  // Vía 1: Supabase directo (salvo cuando keepalive=true o ya se activó fallback backend)
+  if (!shouldUseBackendChatApi() && !keepalive) {
+    let directBlockedByRls = false;
 
-    if (!insErr && Array.isArray(inserted)) {
-      didMutate = true;
-      inserted.forEach((row, i) => {
-        const meta = rowsToInsert[i];
-        const key = row?.rendered_payload?._client_msg_id || meta?.clientKey;
-        if (key && meta) {
-          syncedMap.set(key, { dbId: row.id, hash: meta.sigHash });
-        }
-      });
-    } else if (insErr) {
-      console.error(
-        '[SERVEX Chat DB] Error insertando en ClientsSERVEX_Chat_Messages:',
-        insErr.code,
-        insErr.message,
-        insErr.details
-      );
-      // Auto-recuperación: si el session_id en caché ya no existía en DB (42501 RLS o 23503 FK), crear sesión fresca y reintentar 1 vez
-      if (allowRetryNewSession && (insErr.code === '42501' || insErr.code === '23503')) {
+    if (rowsToInsert.length > 0) {
+      const { data: inserted, error: insErr } = await client
+        .from('ClientsSERVEX_Chat_Messages')
+        .insert(rowsToInsert.map((r) => r.rowData))
+        .select('id, rendered_payload');
+
+      if (!insErr && Array.isArray(inserted)) {
+        didMutate = true;
+        inserted.forEach((row, i) => {
+          const meta = rowsToInsert[i];
+          const key = row?.rendered_payload?._client_msg_id || meta?.clientKey;
+          if (key && meta) {
+            syncedMap.set(key, { dbId: row.id, hash: meta.sigHash });
+          }
+        });
+      } else if (insErr && isRlsOrPermissionError(insErr)) {
+        enableBackendChatApiFallback();
+        directBlockedByRls = true;
+      } else if (insErr && allowRetryNewSession && insErr.code === '23503') {
         _syncedMapBySession.delete(sessionId);
+        _sessionIdByGeneration.delete(generation);
         if (getActiveChatSessionIdSync() === sessionId) {
           setActiveChatSessionIdSync(null);
         }
         return await _executeIncrementalSync(formattedMessages, catalogName, generation, null, false);
+      } else if (insErr) {
+        console.error('[SERVEX Chat DB] Error insertando en ClientsSERVEX_Chat_Messages:', insErr.code, insErr.message);
+      }
+    }
+
+    if (!directBlockedByRls) {
+      for (const upd of rowsToUpdate) {
+        const { error: updErr } = await client
+          .from('ClientsSERVEX_Chat_Messages')
+          .update({
+            content: upd.rowData.content,
+            rendered_payload: upd.rowData.rendered_payload,
+            storage_pointer: upd.rowData.storage_pointer,
+            message_type: upd.rowData.message_type
+          })
+          .eq('id', upd.dbId)
+          .eq('user_id', uid);
+
+        if (!updErr) {
+          didMutate = true;
+          syncedMap.set(upd.clientKey, { dbId: upd.dbId, hash: upd.sigHash });
+        } else if (isRlsOrPermissionError(updErr)) {
+          enableBackendChatApiFallback();
+          directBlockedByRls = true;
+          break;
+        }
+      }
+    }
+
+    if (!directBlockedByRls && didMutate) {
+      try {
+        const { data: updSess } = await client
+          .from('ClientsSERVEX_Chat_Sessions')
+          .update(sessionHeaderUpdate)
+          .eq('id', sessionId)
+          .eq('user_id', uid)
+          .select(SESSION_SELECT_COLS)
+          .maybeSingle();
+        if (updSess) {
+          updatedSessionNorm = normalizeSessionRow(updSess);
+        }
+      } catch {
+        // la cabecera puede actualizarse también por trigger
       }
     }
   }
 
-  for (const upd of rowsToUpdate) {
-    const { error: updErr } = await client
-      .from('ClientsSERVEX_Chat_Messages')
-      .update({
-        content: upd.rowData.content,
-        rendered_payload: upd.rowData.rendered_payload,
-        storage_pointer: upd.rowData.storage_pointer,
-        message_type: upd.rowData.message_type
-      })
-      .eq('id', upd.dbId)
-      .eq('user_id', uid);
+  // Vía 2: Gateway autenticado del backend (fallback RLS o flush keepalive)
+  if (!didMutate && (shouldUseBackendChatApi() || keepalive)) {
+    const syncBody = {
+      inserts: rowsToInsert.map((r) => ({
+        sender: r.rowData.sender,
+        role: r.rowData.role,
+        message_type: r.rowData.message_type,
+        content: r.rowData.content,
+        rendered_payload: r.rowData.rendered_payload,
+        storage_pointer: r.rowData.storage_pointer,
+        catalog_name: r.rowData.catalog_name
+      })),
+      updates: rowsToUpdate.map((u) => ({
+        id: u.dbId,
+        content: u.rowData.content,
+        rendered_payload: u.rowData.rendered_payload,
+        storage_pointer: u.rowData.storage_pointer,
+        message_type: u.rowData.message_type
+      })),
+      session_update: sessionHeaderUpdate
+    };
 
-    if (!updErr) {
+    const backRes = await backendChatFetch(`/${encodeURIComponent(sessionId)}/sync`, {
+      method: 'POST',
+      body: syncBody,
+      accessToken,
+      keepalive
+    });
+
+    if (backRes.ok) {
       didMutate = true;
-      syncedMap.set(upd.clientKey, { dbId: upd.dbId, hash: upd.sigHash });
-    } else {
-      console.error('[SERVEX Chat DB] Error actualizando mensaje:', updErr.code, updErr.message);
+      const insertedList = Array.isArray(backRes.data?.inserted) ? backRes.data.inserted : [];
+      insertedList.forEach((row, i) => {
+        const meta = rowsToInsert[i];
+        const key = row?.rendered_payload?._client_msg_id || meta?.clientKey;
+        if (key && meta && row?.id) {
+          syncedMap.set(key, { dbId: row.id, hash: meta.sigHash });
+        }
+      });
+      rowsToUpdate.forEach((upd) => {
+        syncedMap.set(upd.clientKey, { dbId: upd.dbId, hash: upd.sigHash });
+      });
+      if (backRes.data?.session) {
+        updatedSessionNorm = normalizeSessionRow(backRes.data.session);
+      }
+    } else if (backRes.status === 404 && allowRetryNewSession) {
+      // Sesión obsoleta -> crear sesión fresca y reintentar 1 vez
+      _syncedMapBySession.delete(sessionId);
+      _sessionIdByGeneration.delete(generation);
+      if (getActiveChatSessionIdSync() === sessionId) {
+        setActiveChatSessionIdSync(null);
+      }
+      return await _executeIncrementalSync(formattedMessages, catalogName, generation, null, false, { keepalive });
+    } else if (!keepalive) {
+      console.error('[SERVEX Chat DB] Error sincronizando mensajes (backend):', backRes.status, backRes.data?.detail);
     }
   }
 
   if (didMutate) {
-    // Mantener cabecera de ClientsSERVEX_Chat_Sessions actualizada (preview, conteo, catálogo y proceso vinculado)
-    try {
-      const lastMsg = [...formattedMessages]
-        .reverse()
-        .find((m) => (m.text || m.content) && String(m.text || m.content).trim());
-      const previewText = lastMsg
-        ? String(lastMsg.text || lastMsg.content)
-            .replace(/[*#`>_]/g, '')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 140)
-        : null;
-
-      const sessionHeaderUpdate = {
-        message_count: formattedMessages.length
-      };
-      if (previewText) sessionHeaderUpdate.last_message_preview = previewText;
-      if (cleanCatalog) sessionHeaderUpdate.catalog_name = cleanCatalog;
-
-      const activeHistId = getActiveProcessHistoryIdSync();
-      if (activeHistId != null && Number.isFinite(Number(activeHistId)) && Number(activeHistId) > 0) {
-        sessionHeaderUpdate.history_id = Math.floor(Number(activeHistId));
-      }
-
-      await client
-        .from('ClientsSERVEX_Chat_Sessions')
-        .update(sessionHeaderUpdate)
-        .eq('id', sessionId)
-        .eq('user_id', uid);
-    } catch (_) {}
-
     notifySidebarSessionsUpdated({
       action: 'synced',
       sessionId: generation === _chatGeneration ? sessionId : null,
-      syncedSessionId: sessionId
+      syncedSessionId: sessionId,
+      session: updatedSessionNorm,
+      sessionPatch: {
+        id: sessionId,
+        messageCount: formattedMessages.length,
+        lastMessagePreview: previewText || '',
+        catalogName: cleanCatalog,
+        updatedAt: new Date().toISOString()
+      }
     });
   }
 
@@ -882,9 +1160,9 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
 }
 
 /**
- * Cola de sincronización por pestaña: inmediata (0ms) cuando se inicia una nueva conversación
- * para que la fila en `ClientsSERVEX_Chat_Sessions` y el primer mensaje se guarden sin perderse
- * ante un F5 rápido o "Nueva conversación", y debounced (120ms) en actualizaciones sucesivas.
+ * Cola de sincronización por pestaña: inmediata (0ms) en el primer mensaje de una conversación
+ * para crear la fila en `ClientsSERVEX_Chat_Sessions` y mostrarla en el menú lateral al instante,
+ * y debounced (120ms) en mensajes sucesivos.
  */
 export function scheduleSyncChatSession(formattedMessages, catalogName = null) {
   if (typeof window === 'undefined' || !Array.isArray(formattedMessages) || formattedMessages.length === 0) {
@@ -918,7 +1196,6 @@ export function scheduleSyncChatSession(formattedMessages, catalogName = null) {
     _inFlightSyncs.set(taskKey, next);
   };
 
-  // Si aún no existe sesión creada para esta generación, persistir inmediatamente (0ms)
   if (!capturedSessionId && !_inFlightSyncs.has(taskKey)) {
     runSync();
     return;
@@ -937,9 +1214,9 @@ export function scheduleSyncChatSession(formattedMessages, catalogName = null) {
 
 /**
  * Fuerza el guardado inmediato de cualquier mensaje pendiente en cola antes de
- * cambiar de chat, iniciar un "Nuevo chat" o reiniciar el espacio de trabajo.
+ * cambiar de chat, iniciar un "Nuevo chat", cerrar la pestaña o refrescar (F5).
  */
-export async function flushPendingChatSync() {
+export async function flushPendingChatSync({ keepalive = false } = {}) {
   const entries = Array.from(_pendingSyncTasks.entries());
   _pendingSyncTasks.clear();
 
@@ -954,7 +1231,9 @@ export async function flushPendingChatSync() {
           task.messages,
           task.catalogName,
           task.generation,
-          _sessionIdByGeneration.get(task.generation) || task.explicitSessionId
+          _sessionIdByGeneration.get(task.generation) || task.explicitSessionId,
+          true,
+          { keepalive }
         )
       )
       .catch((err) => {
@@ -978,50 +1257,95 @@ export async function flushPendingChatSync() {
 }
 
 export async function renameChatSession(sessionId, newTitle) {
-  const { client, uid } = await resolveAuthContext();
+  const { client, uid, accessToken } = await resolveAuthContext();
   if (!uid || !sessionId || !String(newTitle || '').trim()) return false;
   const cleanTitle = String(newTitle).trim().slice(0, 120);
-  const { error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .update({ title: cleanTitle })
-    .eq('id', sessionId)
-    .eq('user_id', uid);
 
-  if (!error) {
+  let ok = false;
+  if (!shouldUseBackendChatApi()) {
+    const { error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .update({ title: cleanTitle })
+      .eq('id', sessionId)
+      .eq('user_id', uid);
+
+    if (!error) ok = true;
+    else if (isRlsOrPermissionError(error)) enableBackendChatApiFallback();
+  }
+
+  if (!ok) {
+    const backRes = await backendChatFetch(`/${encodeURIComponent(sessionId)}`, {
+      method: 'PATCH',
+      body: { title: cleanTitle },
+      accessToken
+    });
+    ok = backRes.ok;
+  }
+
+  if (ok) {
     notifySidebarSessionsUpdated({ action: 'renamed', sessionId, title: cleanTitle });
     return true;
   }
-  console.error('[SERVEX Chat DB] Error renombrando sesión:', error.code, error.message);
   return false;
 }
 
 export async function togglePinChatSession(sessionId, pinned) {
-  const { client, uid } = await resolveAuthContext();
+  const { client, uid, accessToken } = await resolveAuthContext();
   if (!uid || !sessionId) return false;
-  const { error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .update({ pinned: Boolean(pinned) })
-    .eq('id', sessionId)
-    .eq('user_id', uid);
 
-  if (!error) {
+  let ok = false;
+  if (!shouldUseBackendChatApi()) {
+    const { error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .update({ pinned: Boolean(pinned) })
+      .eq('id', sessionId)
+      .eq('user_id', uid);
+
+    if (!error) ok = true;
+    else if (isRlsOrPermissionError(error)) enableBackendChatApiFallback();
+  }
+
+  if (!ok) {
+    const backRes = await backendChatFetch(`/${encodeURIComponent(sessionId)}`, {
+      method: 'PATCH',
+      body: { pinned: Boolean(pinned) },
+      accessToken
+    });
+    ok = backRes.ok;
+  }
+
+  if (ok) {
     notifySidebarSessionsUpdated({ action: 'pinned', sessionId, pinned: Boolean(pinned) });
     return true;
   }
-  console.error('[SERVEX Chat DB] Error fijando sesión:', error.code, error.message);
   return false;
 }
 
 export async function deleteChatSession(sessionId) {
-  const { client, uid } = await resolveAuthContext();
+  const { client, uid, accessToken } = await resolveAuthContext();
   if (!uid || !sessionId) return false;
-  const { error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .delete()
-    .eq('id', sessionId)
-    .eq('user_id', uid);
 
-  if (!error) {
+  let ok = false;
+  if (!shouldUseBackendChatApi()) {
+    const { error } = await client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .delete()
+      .eq('id', sessionId)
+      .eq('user_id', uid);
+
+    if (!error) ok = true;
+    else if (isRlsOrPermissionError(error)) enableBackendChatApiFallback();
+  }
+
+  if (!ok) {
+    const backRes = await backendChatFetch(`/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+      accessToken
+    });
+    ok = backRes.ok;
+  }
+
+  if (ok) {
     _syncedMapBySession.delete(sessionId);
     if (getActiveChatSessionIdSync() === sessionId) {
       setActiveChatSessionIdSync(null, { bumpGeneration: true });
@@ -1029,6 +1353,5 @@ export async function deleteChatSession(sessionId) {
     notifySidebarSessionsUpdated({ action: 'deleted', sessionId });
     return true;
   }
-  console.error('[SERVEX Chat DB] Error eliminando sesión:', error.code, error.message);
   return false;
 }

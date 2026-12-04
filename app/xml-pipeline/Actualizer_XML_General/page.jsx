@@ -77,8 +77,8 @@ export default function MenuInicial() {
   const [isLoadingChats, setIsLoadingChats] = useState(false);
   const router = useRouter();
 
-  const refreshChatSessions = useCallback(async () => {
-    setIsLoadingChats(true);
+  const refreshChatSessions = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setIsLoadingChats(true);
     try {
       const { sessions, authenticated } = await listChatSessions({ limit: 60 });
       setIsChatAuthenticated(Boolean(authenticated));
@@ -98,31 +98,53 @@ export default function MenuInicial() {
     } catch (_) {
       // Mantener estado previo si hay error temporal de red
     } finally {
-      setIsLoadingChats(false);
+      if (!silent) setIsLoadingChats(false);
     }
   }, []);
 
   useEffect(() => {
     refreshChatSessions();
     const onSessionsUpdated = (e) => {
-      if (e?.detail?.sessionId) {
-        setActiveChatSessionId(e.detail.sessionId);
+      const detail = e?.detail || {};
+      if (detail.sessionId) {
+        setActiveChatSessionId(detail.sessionId);
       }
-      refreshChatSessions();
+
+      // Inserción o actualización optimista inmediata en el menú lateral (desde el primer "hola", sin parpadeo)
+      if (detail.action === 'created' && detail.session?.id) {
+        setIsChatAuthenticated(true);
+        setChatSessions((prev) => {
+          const list = Array.isArray(prev) ? prev : [];
+          const withoutDup = list.filter((s) => s.id !== detail.session.id);
+          return [detail.session, ...withoutDup];
+        });
+      } else if (detail.action === 'synced' && (detail.session?.id || detail.sessionPatch?.id)) {
+        const patch = detail.session || detail.sessionPatch;
+        setChatSessions((prev) => {
+          const list = Array.isArray(prev) ? prev : [];
+          const exists = list.some((s) => s.id === patch.id);
+          if (!exists) return detail.session ? [detail.session, ...list] : list;
+          return list.map((s) => (s.id === patch.id ? { ...s, ...patch } : s));
+        });
+      } else if (detail.action === 'deleted' && detail.sessionId) {
+        setChatSessions((prev) => (Array.isArray(prev) ? prev.filter((s) => s.id !== detail.sessionId) : []));
+      }
+
+      refreshChatSessions({ silent: true });
     };
     const onPageHide = () => {
-      flushPendingChatSync().catch(() => {});
+      flushPendingChatSync({ keepalive: true }).catch(() => {});
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        flushPendingChatSync().catch(() => {});
+        flushPendingChatSync({ keepalive: true }).catch(() => {});
       }
     };
     window.addEventListener('chatSessionsUpdated', onSessionsUpdated);
     window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVisibilityChange);
     const { data: authSub } = supabase.auth.onAuthStateChange(() => {
-      refreshChatSessions();
+      refreshChatSessions({ silent: true });
     });
     return () => {
       window.removeEventListener('chatSessionsUpdated', onSessionsUpdated);
@@ -204,8 +226,8 @@ export default function MenuInicial() {
       );
     }
 
-    // Refrescar lista del menú lateral para que la conversación recién guardada aparezca de inmediato
-    refreshChatSessions().catch(() => {});
+    // Refrescar lista del menú lateral en silencio para que la conversación recién guardada aparezca de inmediato
+    refreshChatSessions({ silent: true }).catch(() => {});
 
     // Limpiar mesa de trabajo activa (respaldando primero cualquier borrador en ClientsSERVEX_Process_History)
     await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
