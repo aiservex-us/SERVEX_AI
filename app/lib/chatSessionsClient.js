@@ -25,8 +25,8 @@ const MAX_INLINE_PAYLOAD_BYTES = 150_000;
 
 // Cachés en memoria por pestaña para sincronización incremental sin duplicar filas
 const _syncedMapBySession = new Map(); // sessionId -> Map(clientMsgKey -> { dbId, hash })
-const _pendingSyncTimers = new Map();  // sessionId -> timeoutId
-const _inFlightSyncs = new Map();      // sessionId -> Promise
+const _pendingSyncTasks = new Map();   // timerKey -> { timerId, messages, catalogName, explicitSessionId }
+const _inFlightSyncs = new Map();      // timerKey -> Promise
 
 async function resolveAuthenticatedUserId() {
   const syncUid = getActiveUserIdSync();
@@ -336,7 +336,7 @@ export async function loadChatSessionMessages(sessionId) {
  * Sincroniza de forma incremental (solo mensajes nuevos o modificados) los mensajes
  * del chat actual hacia `ClientsSERVEX_Chat_Sessions` y `ClientsSERVEX_Chat_Messages`.
  */
-async function _executeIncrementalSync(formattedMessages, catalogName = null) {
+async function _executeIncrementalSync(formattedMessages, catalogName = null, explicitSessionId = undefined) {
   if (!Array.isArray(formattedMessages) || formattedMessages.length === 0) return null;
   const uid = await resolveAuthenticatedUserId();
   if (!uid) return null;
@@ -346,7 +346,7 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null) {
       ? catalogName
       : null;
 
-  let sessionId = getActiveChatSessionIdSync();
+  let sessionId = explicitSessionId !== undefined ? explicitSessionId : getActiveChatSessionIdSync();
   if (!sessionId) {
     const firstUserMsg = formattedMessages.find((m) => m.from === 'user' && (m.text || m.content));
     const initialTitle = firstUserMsg
@@ -492,25 +492,65 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null) {
 
 /**
  * Cola debounced (350ms) por pestaña para sincronizar conversaciones sin ráfagas de escrituras.
+ * Captura el `sessionId` exacto en el instante en que ocurre el cambio para evitar cruces
+ * si el usuario presiona "Nuevo chat" o cambia de conversación inmediatamente después.
  */
 export function scheduleSyncChatSession(formattedMessages, catalogName = null) {
   if (typeof window === 'undefined' || !Array.isArray(formattedMessages) || formattedMessages.length === 0) {
     return;
   }
-  const timerKey = getActiveChatSessionIdSync() || '__new_session__';
-  if (_pendingSyncTimers.has(timerKey)) {
-    clearTimeout(_pendingSyncTimers.get(timerKey));
+  const capturedSessionId = getActiveChatSessionIdSync();
+  const timerKey = capturedSessionId || '__new_session__';
+  const prevTask = _pendingSyncTasks.get(timerKey);
+  if (prevTask?.timerId) {
+    clearTimeout(prevTask.timerId);
   }
-  const t = setTimeout(() => {
-    _pendingSyncTimers.delete(timerKey);
+  const snapshotMsgs = formattedMessages.slice();
+  const timerId = setTimeout(() => {
+    _pendingSyncTasks.delete(timerKey);
     const prev = _inFlightSyncs.get(timerKey) || Promise.resolve();
     const next = prev
       .catch(() => {})
-      .then(() => _executeIncrementalSync(formattedMessages, catalogName))
+      .then(() => _executeIncrementalSync(snapshotMsgs, catalogName, capturedSessionId))
       .catch(() => {});
     _inFlightSyncs.set(timerKey, next);
   }, 350);
-  _pendingSyncTimers.set(timerKey, t);
+
+  _pendingSyncTasks.set(timerKey, {
+    timerId,
+    messages: snapshotMsgs,
+    catalogName,
+    explicitSessionId: capturedSessionId
+  });
+}
+
+/**
+ * Fuerza el guardado inmediato de cualquier mensaje pendiente en cola antes de
+ * cambiar de chat, iniciar un "Nuevo chat" o reiniciar el espacio de trabajo.
+ */
+export async function flushPendingChatSync() {
+  const entries = Array.from(_pendingSyncTasks.entries());
+  _pendingSyncTasks.clear();
+
+  const promises = [];
+  for (const [timerKey, task] of entries) {
+    if (task?.timerId) clearTimeout(task.timerId);
+    const prev = _inFlightSyncs.get(timerKey) || Promise.resolve();
+    const next = prev
+      .catch(() => {})
+      .then(() => _executeIncrementalSync(task.messages, task.catalogName, task.explicitSessionId))
+      .catch(() => {});
+    _inFlightSyncs.set(timerKey, next);
+    promises.push(next);
+  }
+
+  for (const inflight of _inFlightSyncs.values()) {
+    promises.push(inflight.catch(() => {}));
+  }
+
+  if (promises.length > 0) {
+    await Promise.allSettled(promises);
+  }
 }
 
 export async function renameChatSession(sessionId, newTitle) {

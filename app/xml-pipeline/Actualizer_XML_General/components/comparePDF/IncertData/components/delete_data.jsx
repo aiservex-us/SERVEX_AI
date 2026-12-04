@@ -22,6 +22,7 @@ import {
   getAuthHeaders,
   setActiveProcessHistoryIdSync
 } from '@/app/lib/supabaseClient';
+import { flushPendingChatSync, setActiveChatSessionIdSync } from '@/app/lib/chatSessionsClient';
 import { resetClientTracking } from '@/app/lib/trackingClient';
 
 export const purgeTenantDataBeacon = (currentTenant = 'General_Procces') => {
@@ -85,6 +86,9 @@ export const purgeTenantData = async (currentTenant = 'General_Procces') => {
   resetClientTracking(effectiveTenant);
 
   // Desvincular el puntero del proceso activo en historial para que el próximo catálogo cree una nueva fila en ClientsSERVEX_Process_History
+  // Preservar los chats guardados en ClientsSERVEX_Chat_Sessions y desvincular para que el próximo chat cree una fila nueva
+  await flushPendingChatSync().catch(() => {});
+  setActiveChatSessionIdSync(null);
   setActiveProcessHistoryIdSync(null);
 
   // Limpiar almacenamiento local inmediatamente de forma sincrónica

@@ -5,13 +5,13 @@ import { useRouter } from 'next/navigation';
 import { supabase, getCurrentUser, ensureGeneralProcessBaseRecord, getActiveTenantKey, getActiveTenantKeySync, getAuthHeaders } from '../../lib/supabaseClient.js';
 import {
   listChatSessions,
-  createChatSession,
   loadChatSessionMessages,
   renameChatSession,
   togglePinChatSession,
   deleteChatSession,
   getActiveChatSessionIdSync,
-  setActiveChatSessionIdSync
+  setActiveChatSessionIdSync,
+  flushPendingChatSync
 } from '../../lib/chatSessionsClient.js';
 import { X, AlertCircle, Sparkles, Settings, RotateCcw, LogOut } from 'lucide-react';
 import TeamsAgentChat from './components/comparePDF/REPORT/components/AI_contact.jsx';
@@ -106,6 +106,8 @@ export default function MenuInicial() {
 
   const handleSelectConversation = useCallback(async (conv) => {
     if (!conv?.id) return;
+    // Asegurar que la conversación anterior quede 100% guardada antes de abrir otra
+    await flushPendingChatSync();
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
     setIsXmlViewerOpen(false);
@@ -128,27 +130,22 @@ export default function MenuInicial() {
   }, []);
 
   const handleNewChatSession = useCallback(async () => {
+    // Guardar cualquier mensaje pendiente del chat anterior antes de abrir un chat nuevo limpio
+    // La nueva fila en ClientsSERVEX_Chat_Sessions se crea automáticamente con el primer mensaje (cero filas vacías)
+    await flushPendingChatSync();
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
     setIsXmlViewerOpen(false);
     setActive('reporting');
 
-    const created = await createChatSession({
-      title: 'Nueva conversación con Alysa'
-    });
-    const newId = created?.id || null;
-    setActiveChatSessionId(newId);
-    setActiveChatSessionIdSync(newId);
-
-    if (created) {
-      setChatSessions((prev) => (Array.isArray(prev) ? [created, ...prev.filter((c) => c.id !== created.id)] : [created]));
-    }
+    setActiveChatSessionId(null);
+    setActiveChatSessionIdSync(null);
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('loadChatSession', {
           detail: {
-            sessionId: newId,
+            sessionId: null,
             messages: [],
             catalogName: ''
           }
