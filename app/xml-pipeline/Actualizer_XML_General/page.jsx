@@ -24,6 +24,7 @@ import {
   isExplicitNewChatIntentSync,
   flushPendingChatSync
 } from '../../lib/chatSessionsClient.js';
+import { clearLocalChatDraft } from '../../lib/chatStorageClient.js';
 import { X, AlertCircle, Sparkles, Settings, RotateCcw, LogOut } from 'lucide-react';
 import TeamsAgentChat from './components/comparePDF/REPORT/components/AI_contact.jsx';
 import AnimatedChatBackground from './components/AnimatedChatBackground.jsx';
@@ -181,6 +182,7 @@ export default function MenuInicial() {
     // Guardar cualquier mensaje pendiente y borrador de proceso anterior antes de abrir un chat nuevo limpio
     // La nueva fila en ClientsSERVEX_Chat_Sessions se crea automáticamente con el primer mensaje (cero filas vacías)
     await flushPendingChatSync();
+    clearLocalChatDraft();
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
     setIsXmlViewerOpen(false);
@@ -202,9 +204,12 @@ export default function MenuInicial() {
       );
     }
 
+    // Refrescar lista del menú lateral para que la conversación recién guardada aparezca de inmediato
+    refreshChatSessions().catch(() => {});
+
     // Limpiar mesa de trabajo activa (respaldando primero cualquier borrador en ClientsSERVEX_Process_History)
     await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
-  }, []);
+  }, [refreshChatSessions]);
 
   const handleRenameConversation = useCallback(async (sessionId, newTitle) => {
     setChatSessions((prev) =>

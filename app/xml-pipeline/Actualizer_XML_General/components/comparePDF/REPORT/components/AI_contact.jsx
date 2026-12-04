@@ -2026,17 +2026,22 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
   // Carga de historial desde ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages y precalentamiento único
   useEffect(() => {
+    let isCancelled = false;
+    let hasHydratedHistory = false;
     const tKey = getActiveTenantKeySync();
     // 0. Disparo único de precalentamiento (warmup) del backend y Groq
     const warmupHeaders = getAuthHeaders();
     fetch(`${apiURL}/api/v1/${encodeURIComponent(tKey)}/agent/warmup`, { method: 'POST', headers: warmupHeaders }).catch(() => null);
 
     const fetchHistory = async () => {
+      if (isCancelled || hasHydratedHistory) return;
       try {
         const resolvedKey = await getActiveTenantKey();
         const { history: dbHistory, catalogName: dbCat, historyId: sessionHistoryId } = await loadGeneralProcessChat();
+        if (isCancelled) return;
 
         if (Array.isArray(dbHistory) && dbHistory.length > 0) {
+          hasHydratedHistory = true;
           isHydratingSessionRef.current = true;
           setMessages(dbHistory);
           if (dbCat) {
@@ -2077,6 +2082,18 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       }
     };
     fetchHistory();
+
+    // Si tras refrescar (F5) la sesión de Supabase Auth termina de hidratarse unos ms después, recuperar el historial
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!isCancelled && !hasHydratedHistory && session?.user?.id) {
+        fetchHistory();
+      }
+    });
+
+    return () => {
+      isCancelled = true;
+      authSub?.subscription?.unsubscribe?.();
+    };
   }, [apiURL]);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
@@ -2559,14 +2576,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       timestamp: new Date().toISOString(),
       catalog: activeCatalogRef.current || 'General Process.xml'
     };
-    setMessages(prev => {
-      const nextList = [...prev, userMsg];
-      // Persistir de forma diferida en segundo plano (400ms) para asignar el 100% de prioridad de red al despacho inmediato de la consulta al LLM
-      setTimeout(() => {
-        saveGeneralProcessChat(nextList, activeCatalogRef.current || 'General Process.xml');
-      }, 400);
-      return nextList;
-    });
+    setMessages(prev => [...prev, userMsg]);
     setInput("");
     setShowSlashMenu(false);
     setIsLoading(true);

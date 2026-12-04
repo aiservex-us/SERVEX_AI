@@ -29,6 +29,7 @@ const _syncedMapBySession = new Map(); // sessionId -> Map(clientMsgKey -> { dbI
 const _pendingSyncTasks = new Map();   // genKey -> { timerId, messages, catalogName, generation, explicitSessionId }
 const _inFlightSyncs = new Map();      // genKey -> Promise
 const _creatingSessionByGen = new Map(); // generation -> Promise<sessionId|null>
+const _sessionIdByGeneration = new Map(); // generation -> sessionId (persiste incluso si _chatGeneration avanza)
 
 let _chatGeneration = 1;
 let _didWarnUnauthenticated = false;
@@ -143,6 +144,9 @@ export function getActiveChatSessionIdSync() {
 export function setActiveChatSessionIdSync(sessionId, { bumpGeneration = false, explicitNewChat = false } = {}) {
   if (bumpGeneration) {
     _chatGeneration += 1;
+  }
+  if (sessionId) {
+    _sessionIdByGeneration.set(_chatGeneration, String(sessionId));
   }
   if (typeof window === 'undefined') return;
   try {
@@ -436,7 +440,8 @@ export async function createChatSession({
   title = 'Nueva conversación con Alysa',
   catalogName = null,
   historyId = null,
-  companyName = null
+  companyName = null,
+  setAsActive = true
 } = {}) {
   if (Date.now() < _rlsCreateBlockedUntil) {
     return null;
@@ -505,10 +510,17 @@ export async function createChatSession({
   }
 
   _rlsCreateBlockedUntil = 0;
-  setActiveChatSessionIdSync(data.id);
+  if (setAsActive) {
+    setActiveChatSessionIdSync(data.id);
+  }
   _syncedMapBySession.set(data.id, new Map());
   const normalized = normalizeSessionRow(data);
-  notifySidebarSessionsUpdated({ action: 'created', sessionId: data.id, session: normalized });
+  notifySidebarSessionsUpdated({
+    action: 'created',
+    sessionId: setAsActive ? data.id : null,
+    createdSessionId: data.id,
+    session: normalized
+  });
   return normalized;
 }
 
@@ -610,12 +622,21 @@ export async function loadChatSessionMessages(sessionId) {
 }
 
 async function _ensureSessionForGeneration(generation, formattedMessages, cleanCatalog, explicitSessionId) {
-  if (explicitSessionId) return explicitSessionId;
+  if (explicitSessionId) {
+    _sessionIdByGeneration.set(generation, explicitSessionId);
+    return explicitSessionId;
+  }
+
+  const mappedId = _sessionIdByGeneration.get(generation);
+  if (mappedId) return mappedId;
 
   // Si sigue siendo la misma generación activa y ya se creó una sesión, reutilizarla
   if (generation === _chatGeneration) {
     const activeNow = getActiveChatSessionIdSync();
-    if (activeNow) return activeNow;
+    if (activeNow) {
+      _sessionIdByGeneration.set(generation, activeNow);
+      return activeNow;
+    }
   }
 
   // Si ya hay una creación en vuelo para esta misma generación, esperarla (evita sesiones duplicadas)
@@ -633,9 +654,16 @@ async function _ensureSessionForGeneration(generation, formattedMessages, cleanC
 
   const creationPromise = createChatSession({
     title: initialTitle,
-    catalogName: cleanCatalog
+    catalogName: cleanCatalog,
+    setAsActive: generation === _chatGeneration
   })
-    .then((created) => created?.id || null)
+    .then((created) => {
+      const id = created?.id || null;
+      if (id) {
+        _sessionIdByGeneration.set(generation, id);
+      }
+      return id;
+    })
     .finally(() => {
       _creatingSessionByGen.delete(generation);
     });
@@ -843,39 +871,60 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
         .eq('user_id', uid);
     } catch (_) {}
 
-    notifySidebarSessionsUpdated({ action: 'synced', sessionId });
+    notifySidebarSessionsUpdated({
+      action: 'synced',
+      sessionId: generation === _chatGeneration ? sessionId : null,
+      syncedSessionId: sessionId
+    });
   }
 
   return sessionId;
 }
 
 /**
- * Cola debounced (350ms) por pestaña para sincronizar conversaciones sin ráfagas de escrituras.
- * Agrupa por generación de sesión para evitar duplicados cuando los primeros mensajes llegan rápido.
+ * Cola de sincronización por pestaña: inmediata (0ms) cuando se inicia una nueva conversación
+ * para que la fila en `ClientsSERVEX_Chat_Sessions` y el primer mensaje se guarden sin perderse
+ * ante un F5 rápido o "Nueva conversación", y debounced (120ms) en actualizaciones sucesivas.
  */
 export function scheduleSyncChatSession(formattedMessages, catalogName = null) {
   if (typeof window === 'undefined' || !Array.isArray(formattedMessages) || formattedMessages.length === 0) {
     return;
   }
   const generation = _chatGeneration;
-  const capturedSessionId = getActiveChatSessionIdSync();
+  const capturedSessionId = _sessionIdByGeneration.get(generation) || getActiveChatSessionIdSync();
   const taskKey = `gen_${generation}`;
   const prevTask = _pendingSyncTasks.get(taskKey);
   if (prevTask?.timerId) {
     clearTimeout(prevTask.timerId);
   }
   const snapshotMsgs = formattedMessages.slice();
-  const timerId = setTimeout(() => {
+
+  const runSync = () => {
     _pendingSyncTasks.delete(taskKey);
     const prev = _inFlightSyncs.get(taskKey) || Promise.resolve();
     const next = prev
       .catch(() => {})
-      .then(() => _executeIncrementalSync(snapshotMsgs, catalogName, generation, capturedSessionId))
+      .then(() =>
+        _executeIncrementalSync(
+          snapshotMsgs,
+          catalogName,
+          generation,
+          _sessionIdByGeneration.get(generation) || capturedSessionId
+        )
+      )
       .catch((err) => {
         console.error('[SERVEX Chat DB] Error inesperado en sincronización incremental:', err);
       });
     _inFlightSyncs.set(taskKey, next);
-  }, 350);
+  };
+
+  // Si aún no existe sesión creada para esta generación, persistir inmediatamente (0ms)
+  if (!capturedSessionId && !_inFlightSyncs.has(taskKey)) {
+    runSync();
+    return;
+  }
+
+  const timerId = setTimeout(runSync, 120);
 
   _pendingSyncTasks.set(taskKey, {
     timerId,
@@ -905,7 +954,7 @@ export async function flushPendingChatSync() {
           task.messages,
           task.catalogName,
           task.generation,
-          task.explicitSessionId
+          _sessionIdByGeneration.get(task.generation) || task.explicitSessionId
         )
       )
       .catch((err) => {
@@ -913,6 +962,10 @@ export async function flushPendingChatSync() {
       });
     _inFlightSyncs.set(taskKey, next);
     promises.push(next);
+  }
+
+  for (const creating of _creatingSessionByGen.values()) {
+    promises.push(creating.catch(() => {}));
   }
 
   for (const inflight of _inFlightSyncs.values()) {

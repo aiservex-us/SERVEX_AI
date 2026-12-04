@@ -44,29 +44,34 @@ if (typeof window !== 'undefined') {
 export function getActiveUserIdSync() {
   if (_cachedTenantUserId) return _cachedTenantUserId;
   if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem('sb-worker-session');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const uid = parsed?.user?.id || parsed?.currentSession?.user?.id || parsed?.session?.user?.id || null;
-      if (uid) {
-        _cachedTenantUserId = uid;
-        return uid;
+  for (const key of ['sb-worker-session', 'sb-customer-session']) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const uid = parsed?.user?.id || parsed?.currentSession?.user?.id || parsed?.session?.user?.id || null;
+        if (uid) {
+          _cachedTenantUserId = uid;
+          return uid;
+        }
       }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  }
   return null;
 }
 
 export function getActiveAccessTokenSync() {
   if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem('sb-worker-session');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return parsed?.access_token || parsed?.currentSession?.access_token || parsed?.session?.access_token || null;
-    }
-  } catch (_) {}
+  for (const key of ['sb-worker-session', 'sb-customer-session']) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const tok = parsed?.access_token || parsed?.currentSession?.access_token || parsed?.session?.access_token || null;
+        if (tok) return tok;
+      }
+    } catch (_) {}
+  }
   return null;
 }
 

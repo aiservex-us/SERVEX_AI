@@ -1,5 +1,5 @@
-import { supabase, getActiveTenantKey, getActiveUserIdSync } from './supabaseClient';
-import { vaultSet, vaultGet } from './localVault';
+import { supabase, getActiveTenantKey, getActiveTenantKeySync, getActiveUserIdSync } from './supabaseClient';
+import { vaultSet, vaultGet, vaultDelete } from './localVault';
 import {
   scheduleSyncChatSession,
   getActiveChatSessionIdSync,
@@ -8,6 +8,14 @@ import {
   getLatestChatSession,
   loadChatSessionMessages
 } from './chatSessionsClient';
+
+export function clearLocalChatDraft() {
+  if (typeof window === 'undefined') return;
+  try {
+    const tKey = getActiveTenantKeySync();
+    vaultDelete(`chat_draft_${tKey}`).catch(() => {});
+  } catch (_) {}
+}
 
 function stripChatEmojis(str) {
   if (!str || typeof str !== 'string') return str || '';
@@ -132,19 +140,23 @@ export async function saveGeneralProcessChat(messages, catalogName = 'General Pr
     // 1. Persistencia incremental en tiempo real hacia ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages
     scheduleSyncChatSession(formattedChat, catalogName);
 
-    // 2. Respaldo local aislado por sessionId (nunca global compartido entre chats distintos)
+    // 2. Respaldo local aislado: por sessionId cuando existe, o borrador temporal por tenant antes de que Supabase devuelva el UUID
     if (typeof window !== 'undefined') {
       const activeSid = getActiveChatSessionIdSync();
-      if (activeSid) {
-        try {
-          const cachePayload = JSON.stringify({
-            sessionId: activeSid,
-            history: formattedChat,
-            catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
-          });
+      const tKey = getActiveTenantKeySync();
+      try {
+        const cachePayload = JSON.stringify({
+          sessionId: activeSid || null,
+          history: formattedChat,
+          catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
+        });
+        if (activeSid) {
           vaultSet(`chat_session_${activeSid}`, cachePayload).catch(() => {});
-        } catch (_) {}
-      }
+          vaultDelete(`chat_draft_${tKey}`).catch(() => {});
+        } else {
+          vaultSet(`chat_draft_${tKey}`, cachePayload).catch(() => {});
+        }
+      } catch (_) {}
     }
   } catch (err) {
     console.warn('[-] Advertencia persistiendo conversación en ClientsSERVEX_Chat_Sessions:', err);
@@ -206,6 +218,27 @@ export async function loadGeneralProcessChat() {
         historyId: latestSession.historyId ?? null,
         isLegacyFallback: false
       };
+    }
+
+    // 2.5 Recuperar borrador local pendiente si el usuario refrescó antes de que terminara de crearse la sesión remota
+    if (typeof window !== 'undefined') {
+      try {
+        const tKey = getActiveTenantKeySync();
+        const rawDraft = await vaultGet(`chat_draft_${tKey}`);
+        if (rawDraft) {
+          const parsedDraft = JSON.parse(rawDraft);
+          if (Array.isArray(parsedDraft?.history) && parsedDraft.history.length > 0) {
+            scheduleSyncChatSession(parsedDraft.history, parsedDraft.catalogName || null);
+            return {
+              history: parsedDraft.history,
+              catalogName: parsedDraft.catalogName || '',
+              sessionId: null,
+              historyId: null,
+              isLegacyFallback: false
+            };
+          }
+        }
+      } catch (_) {}
     }
 
     // 3. Fallback legacy (solo lectura) únicamente si el usuario no tiene ninguna sesión creada en ClientsSERVEX_Chat_Sessions
