@@ -102,17 +102,39 @@ function safeJsonClone(obj) {
   }
 }
 
+const NEW_CHAT_SENTINEL = '__NEW_CHAT__';
+
+export function isExplicitNewChatIntentSync() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const tKey = getActiveTenantKeySync();
+    return sessionStorage.getItem(`servex_active_chat_session_${tKey}`) === NEW_CHAT_SENTINEL;
+  } catch (_) {
+    return false;
+  }
+}
+
 export function getActiveChatSessionIdSync() {
   if (typeof window === 'undefined') return null;
   try {
     const tKey = getActiveTenantKeySync();
-    return sessionStorage.getItem(`servex_active_chat_session_${tKey}`) || null;
+    const tabVal = sessionStorage.getItem(`servex_active_chat_session_${tKey}`);
+    if (tabVal === NEW_CHAT_SENTINEL) return null;
+    if (tabVal) return tabVal;
+
+    // Respaldo al abrir nueva pestaña: restaurar última sesión activa del mismo tenant/usuario
+    const persisted = localStorage.getItem(`servex_last_chat_session_${tKey}`);
+    if (persisted && persisted !== NEW_CHAT_SENTINEL) {
+      sessionStorage.setItem(`servex_active_chat_session_${tKey}`, persisted);
+      return persisted;
+    }
+    return null;
   } catch (_) {
     return null;
   }
 }
 
-export function setActiveChatSessionIdSync(sessionId, { bumpGeneration = false } = {}) {
+export function setActiveChatSessionIdSync(sessionId, { bumpGeneration = false, explicitNewChat = false } = {}) {
   if (bumpGeneration) {
     _chatGeneration += 1;
   }
@@ -120,9 +142,14 @@ export function setActiveChatSessionIdSync(sessionId, { bumpGeneration = false }
   try {
     const tKey = getActiveTenantKeySync();
     if (sessionId) {
-      sessionStorage.setItem(`servex_active_chat_session_${tKey}`, String(sessionId));
+      const cleanId = String(sessionId);
+      sessionStorage.setItem(`servex_active_chat_session_${tKey}`, cleanId);
+      localStorage.setItem(`servex_last_chat_session_${tKey}`, cleanId);
+    } else if (explicitNewChat) {
+      sessionStorage.setItem(`servex_active_chat_session_${tKey}`, NEW_CHAT_SENTINEL);
     } else {
       sessionStorage.removeItem(`servex_active_chat_session_${tKey}`);
+      localStorage.removeItem(`servex_last_chat_session_${tKey}`);
     }
   } catch (_) {}
 }
@@ -272,6 +299,128 @@ export async function listChatSessions({ limit = 60, offset = 0 } = {}) {
     authenticated: true,
     error: null
   };
+}
+
+/**
+ * Obtiene la conversación más reciente (no archivada) del usuario autenticado.
+ */
+export async function getLatestChatSession() {
+  const { client, uid } = await resolveAuthContext();
+  if (!uid) return null;
+
+  const { data, error } = await client
+    .from('ClientsSERVEX_Chat_Sessions')
+    .select(
+      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
+    )
+    .eq('user_id', uid)
+    .eq('archived', false)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return normalizeSessionRow(data);
+}
+
+/**
+ * Busca la conversación más reciente vinculada a un proceso específico de `ClientsSERVEX_Process_History`.
+ */
+export async function findChatSessionByHistoryId(historyId) {
+  const parsedId = Number(historyId);
+  if (!Number.isFinite(parsedId) || parsedId <= 0) return null;
+
+  const { client, uid } = await resolveAuthContext();
+  if (!uid) return null;
+
+  const { data, error } = await client
+    .from('ClientsSERVEX_Chat_Sessions')
+    .select(
+      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
+    )
+    .eq('user_id', uid)
+    .eq('history_id', Math.floor(parsedId))
+    .eq('archived', false)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return normalizeSessionRow(data);
+}
+
+/**
+ * Obtiene los metadatos de una sesión puntual por su UUID (incluyendo `history_id` y `catalog_name`).
+ */
+export async function getChatSessionById(sessionId) {
+  if (!sessionId) return null;
+  const { client, uid } = await resolveAuthContext();
+  if (!uid) return null;
+
+  const { data, error } = await client
+    .from('ClientsSERVEX_Chat_Sessions')
+    .select(
+      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
+    )
+    .eq('id', sessionId)
+    .eq('user_id', uid)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return normalizeSessionRow(data);
+}
+
+/**
+ * Vincula (o actualiza) el `history_id` y `catalog_name` en `ClientsSERVEX_Chat_Sessions`
+ * cuando el usuario sube un XML o crea un proceso dentro de una conversación ya abierta.
+ */
+export async function linkChatSessionToProcess(sessionId = null, { historyId = null, catalogName = null } = {}) {
+  const { client, uid } = await resolveAuthContext();
+  if (!uid) return false;
+
+  let targetSessionId = sessionId || getActiveChatSessionIdSync();
+  if (!targetSessionId) {
+    const inFlightCreate = _creatingSessionByGen.get(_chatGeneration);
+    if (inFlightCreate) {
+      try {
+        targetSessionId = await inFlightCreate;
+      } catch (_) {}
+    }
+  }
+  if (!targetSessionId) return false;
+
+  const parsedHistoryId =
+    historyId != null && Number.isFinite(Number(historyId)) && Number(historyId) > 0
+      ? Math.floor(Number(historyId))
+      : null;
+  const cleanCatalog =
+    catalogName && catalogName !== 'General Process' && catalogName !== 'General Process.xml'
+      ? String(catalogName).slice(0, 200)
+      : null;
+
+  const updateFields = {};
+  if (parsedHistoryId) updateFields.history_id = parsedHistoryId;
+  if (cleanCatalog) updateFields.catalog_name = cleanCatalog;
+  if (Object.keys(updateFields).length === 0) return false;
+
+  const { error } = await client
+    .from('ClientsSERVEX_Chat_Sessions')
+    .update(updateFields)
+    .eq('id', targetSessionId)
+    .eq('user_id', uid);
+
+  if (error) {
+    console.error('[SERVEX Chat DB] Error vinculando proceso a ClientsSERVEX_Chat_Sessions:', error.code, error.message);
+    return false;
+  }
+
+  notifySidebarSessionsUpdated({
+    action: 'linked',
+    sessionId: targetSessionId,
+    historyId: parsedHistoryId,
+    catalogName: cleanCatalog
+  });
+  return true;
 }
 
 /**
@@ -631,6 +780,37 @@ async function _executeIncrementalSync(formattedMessages, catalogName = null, ge
   }
 
   if (didMutate) {
+    // Mantener cabecera de ClientsSERVEX_Chat_Sessions actualizada (preview, conteo, catálogo y proceso vinculado)
+    try {
+      const lastMsg = [...formattedMessages]
+        .reverse()
+        .find((m) => (m.text || m.content) && String(m.text || m.content).trim());
+      const previewText = lastMsg
+        ? String(lastMsg.text || lastMsg.content)
+            .replace(/[*#`>_]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 140)
+        : null;
+
+      const sessionHeaderUpdate = {
+        message_count: formattedMessages.length
+      };
+      if (previewText) sessionHeaderUpdate.last_message_preview = previewText;
+      if (cleanCatalog) sessionHeaderUpdate.catalog_name = cleanCatalog;
+
+      const activeHistId = getActiveProcessHistoryIdSync();
+      if (activeHistId != null && Number.isFinite(Number(activeHistId)) && Number(activeHistId) > 0) {
+        sessionHeaderUpdate.history_id = Math.floor(Number(activeHistId));
+      }
+
+      await client
+        .from('ClientsSERVEX_Chat_Sessions')
+        .update(sessionHeaderUpdate)
+        .eq('id', sessionId)
+        .eq('user_id', uid);
+    } catch (_) {}
+
     notifySidebarSessionsUpdated({ action: 'synced', sessionId });
   }
 

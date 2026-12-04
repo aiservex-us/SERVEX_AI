@@ -13,6 +13,8 @@ import {
   ensureGeneralProcessBaseRecord,
   getActiveTenantKey,
   getActiveTenantKeySync,
+  getActiveProcessHistoryIdSync,
+  restoreProcessHistoryToWorkspace,
   getAuthHeaders
 } from '@/app/lib/supabaseClient';
 import {
@@ -34,7 +36,7 @@ import AiAuditExplanationCard from './AiAuditExplanationCard.jsx';
 import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
-import { getActiveChatSessionIdSync, loadChatSessionMessages } from '@/app/lib/chatSessionsClient';
+import { linkChatSessionToProcess } from '@/app/lib/chatSessionsClient';
 import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 import {
   applySharedFeatureIsolationOnDom,
@@ -1777,32 +1779,52 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     return () => window.removeEventListener('catalogCsvNewUpdated', handleCsvNewUpdate);
   }, []);
 
-  // Sincronización inmediata al montar otro catálogo desde la Biblioteca (Historial de Procesos & Catálogos)
+  // Sincronización inmediata al montar otro catálogo o limpiar el espacio de trabajo (Menú Lateral / Biblioteca)
   useEffect(() => {
     const handleActiveCatalogChanged = async (e) => {
       try {
-        const { fileName, chatHistory } = e.detail || {};
+        const { fileName, chatHistory, isNewEmptyWorkspace, skipChatHydration } = e.detail || {};
         if (typeof window !== 'undefined') {
           try {
             delete window.__LATEST_CERTIFIED_XML__;
           } catch (_) {}
         }
+
+        const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'xml-pipeline';
+
+        setDbCsvRaw(null);
+        setDbCsvNewRaw(null);
+        setDbXmlRaw(null);
+
+        if (isNewEmptyWorkspace) {
+          setActiveCatalogName('');
+          activeCatalogRef.current = '';
+          lastComparisonReportRef.current = null;
+          pendingComparisonDataRef.current = null;
+          setUnlockedPhase(1);
+          try {
+            localStorage.setItem('alysa_phase_' + modName, '1');
+          } catch (_) {}
+          return;
+        }
+
         if (fileName) {
           setActiveCatalogName(fileName);
           activeCatalogRef.current = fileName;
         }
-        setDbCsvRaw(null);
-        setDbCsvNewRaw(null);
-        setDbXmlRaw(null);
-        if (Array.isArray(chatHistory)) {
+
+        if (!skipChatHydration && Array.isArray(chatHistory)) {
+          isHydratingSessionRef.current = true;
           setMessages(chatHistory);
+          setTimeout(() => {
+            isHydratingSessionRef.current = false;
+          }, 250);
         }
 
-        const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'xml-pipeline';
         const tenantKey = await getActiveTenantKey();
         const { data } = await supabase
           .from('ClientsSERVEX_General_Procces')
-          .select('file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, xml_actualizer_raw, audit_summary_markdown1, general_procces_chat')
+          .select('file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, xml_actualizer_raw, audit_summary_markdown1')
           .eq('company_name', tenantKey)
           .order('id', { ascending: false })
           .limit(1)
@@ -1813,9 +1835,6 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         if (resolvedName) {
           setActiveCatalogName(resolvedName);
           activeCatalogRef.current = resolvedName;
-        }
-        if (!Array.isArray(chatHistory) && Array.isArray(data.general_procces_chat)) {
-          setMessages(data.general_procces_chat);
         }
         if (data.csv_raw && String(data.csv_raw).trim()) setDbCsvRaw(data.csv_raw);
         const editOrNew = (data.csv_new_raw && String(data.csv_new_raw).trim()) || (data.csv_edit_raw && String(data.csv_edit_raw).trim());
@@ -1982,10 +2001,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       isHydratingSessionRef.current = true;
       const safeMsgs = Array.isArray(loadedMsgs) ? loadedMsgs : [];
       setMessages(safeMsgs);
-      if (loadedCat) {
-        setActiveCatalogName(loadedCat);
-        activeCatalogRef.current = loadedCat;
-      }
+      const nextCat = loadedCat ? String(loadedCat) : '';
+      setActiveCatalogName(nextCat);
+      activeCatalogRef.current = nextCat;
       // Restaurar referencias de reporte comparativo si existen en el chat cargado
       lastComparisonReportRef.current = null;
       pendingComparisonDataRef.current = null;
@@ -2006,47 +2024,28 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     return () => window.removeEventListener('loadChatSession', handleLoadChatSession);
   }, []);
 
-  // Carga de historial y precalentamiento prioritario
+  // Carga de historial desde ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages y precalentamiento único
   useEffect(() => {
     const tKey = getActiveTenantKeySync();
-    // 0. Disparo proactivo de precalentamiento (warmup) del backend y Groq en paralelo desde el milisegundo 1
+    // 0. Disparo único de precalentamiento (warmup) del backend y Groq
     const warmupHeaders = getAuthHeaders();
     fetch(`${apiURL}/api/v1/${encodeURIComponent(tKey)}/agent/warmup`, { method: 'POST', headers: warmupHeaders }).catch(() => null);
-    fetch(`${apiURL}/api/v1/${encodeURIComponent(tKey)}/agent/history?warmup=1`, { headers: warmupHeaders }).catch(() => null);
 
     const fetchHistory = async () => {
       try {
-        // 0.5 Si esta pestaña ya tiene una sesión activa en ClientsSERVEX_Chat_Sessions, hidratarla con fidelidad total
-        const activeSid = getActiveChatSessionIdSync();
-        if (activeSid) {
-          const sessionMsgs = await loadChatSessionMessages(activeSid);
-          if (Array.isArray(sessionMsgs) && sessionMsgs.length > 0) {
-            isHydratingSessionRef.current = true;
-            setMessages(sessionMsgs);
-            for (let i = sessionMsgs.length - 1; i >= 0; i--) {
-              if (sessionMsgs[i]?.comparisonReport) {
-                lastComparisonReportRef.current = sessionMsgs[i].comparisonReport;
-                if (!sessionMsgs[i].isXmlInjected) {
-                  pendingComparisonDataRef.current = sessionMsgs[i].comparisonReport;
-                }
-                break;
-              }
-            }
-            setTimeout(() => { isHydratingSessionRef.current = false; }, 250);
-            return;
-          }
-        }
-
         const resolvedKey = await getActiveTenantKey();
-        // 1. Cargar directamente desde Supabase 'ClientsSERVEX_General_Procces.general_procces_chat' del usuario actual
-        const { history: dbHistory, catalogName: dbCat } = await loadGeneralProcessChat();
-        if (dbHistory && dbHistory.length > 0) {
+        const { history: dbHistory, catalogName: dbCat, historyId: sessionHistoryId } = await loadGeneralProcessChat();
+
+        if (Array.isArray(dbHistory) && dbHistory.length > 0) {
+          isHydratingSessionRef.current = true;
           setMessages(dbHistory);
           if (dbCat) {
             setActiveCatalogName(dbCat);
             activeCatalogRef.current = dbCat;
           }
           // Restaurar referencias de reporte comparativo si existen en el historial cargado
+          lastComparisonReportRef.current = null;
+          pendingComparisonDataRef.current = null;
           for (let i = dbHistory.length - 1; i >= 0; i--) {
             if (dbHistory[i]?.comparisonReport) {
               lastComparisonReportRef.current = dbHistory[i].comparisonReport;
@@ -2056,22 +2055,23 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               break;
             }
           }
+          setTimeout(() => {
+            isHydratingSessionRef.current = false;
+          }, 250);
+
+          // Si la sesión restaurada tiene un proceso histórico vinculado distinto al montado actualmente, sincronizar mesa de trabajo
+          const activeHistId = getActiveProcessHistoryIdSync();
+          if (sessionHistoryId && Number(activeHistId) !== Number(sessionHistoryId)) {
+            restoreProcessHistoryToWorkspace(sessionHistoryId, {
+              targetView: 'chat',
+              skipChatHydration: true
+            }).catch(() => {});
+          }
           return;
         }
 
-        // Si la BD no tenía historial o estaba vacía, asegurar registro base de inmediato
-        ensureGeneralProcessBaseRecord(resolvedKey).catch(() => { });
-
-        // 2. Si no había en BD o estaba vacía, consultar backend como fallback
-        const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(resolvedKey)}/agent/history`, {
-          headers: getAuthHeaders()
-        }).catch(() => null);
-        if (!res || !res.ok) return;
-        const data = await res.json().catch(() => null);
-        if (data && data.status === "success" && data.history && Array.isArray(data.history) && data.history.length > 0) {
-          setMessages(data.history);
-          saveGeneralProcessChat(data.history, activeCatalogRef.current || 'General Process.xml');
-        }
+        // Asegurar registro base de la mesa de trabajo si aún no existe
+        ensureGeneralProcessBaseRecord(resolvedKey).catch(() => {});
       } catch (e) {
         // Silenciosamente ignorar si el backend está offline
       }
@@ -3130,6 +3130,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         await upsertGeneralProcessRecord(payloadContext, tenantKey);
 
         // Checkpoint Hito 1 (No-bloqueante, solo URLs y resumen compacto en ClientsSERVEX_Process_History)
+        // y vínculo inmediato de la sesión activa de chat con el history_id recién creado
         saveProcessHistoryCheckpoint(
           {
             isNewProcess: true,
@@ -3143,7 +3144,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             xml_structure_context: structureToStore
           },
           tenantKey
-        ).catch(() => { });
+        )
+          .then((savedHist) => {
+            if (savedHist?.id) {
+              linkChatSessionToProcess(null, {
+                historyId: savedHist.id,
+                catalogName: file.name
+              }).catch(() => {});
+            }
+          })
+          .catch(() => { });
       } catch (saveContextErr) {
         console.warn('[-] Advertencia persistiendo contexto y matriz base en Supabase:', saveContextErr);
       }

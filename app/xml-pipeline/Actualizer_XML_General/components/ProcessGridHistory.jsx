@@ -31,14 +31,17 @@ import {
   getActiveTenantKey,
   getBaseTenantKey,
   getActiveUserIdSync,
-  upsertGeneralProcessRecord,
   setActiveProcessHistoryIdSync,
   getActiveProcessHistoryIdSync,
   resolveStorageContent,
-  flushCurrentWorkspaceDraftToHistory,
-  invalidateBackendSessionCache
+  restoreProcessHistoryToWorkspace
 } from '@/app/lib/supabaseClient';
-import { vaultDelete } from '@/app/lib/localVault';
+import {
+  flushPendingChatSync,
+  findChatSessionByHistoryId,
+  loadChatSessionMessages,
+  setActiveChatSessionIdSync
+} from '@/app/lib/chatSessionsClient';
 
 const CATALOG_TOPO_PRESETS = [
   { originX: -28.5, originZ: 14.2, morphOffset: 1.2, elevation: 0.65, tilt: 85, scale: 0.78, direction: 'left' },
@@ -494,86 +497,65 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
   );
 
   // Montaje seguro (Checkout) de cualquier catálogo de la Biblioteca hacia la mesa de trabajo activa (ClientsSERVEX_General_Procces)
+  // y sincronización con su conversación real en ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages
   const handleRestoreProcessToWorkspace = async (proc, targetView = 'chat') => {
     if (!proc?.raw || restoringId) return;
     setRestoringId(proc.id);
     try {
-      const tenantKey = await getActiveTenantKey();
+      await flushPendingChatSync();
 
-      // 1. Respaldo preventivo del catálogo que estaba activo antes de cambiar (evita perder borradores sin comparar)
-      if (!proc.isCurrentActive) {
-        await flushCurrentWorkspaceDraftToHistory(proc.id);
-      }
+      // 1. Montar el proceso seleccionado desde ClientsSERVEX_Process_History (respaldando borradores previos e invalidando RAM backend)
+      await restoreProcessHistoryToWorkspace(proc.id, {
+        targetView,
+        skipChatHydration: true,
+        preloadedRow: proc.raw
+      });
 
-      // 2. Cargar punteros ligeros del catálogo seleccionado desde ClientsSERVEX_Process_History
-      let rec = proc.raw;
-      if (!rec.isLiveFallback) {
-        const { data: fullRow } = await supabase
-          .from('ClientsSERVEX_Process_History')
-          .select(
-            'file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client, general_procces_chat'
-          )
-          .eq('id', proc.id)
-          .maybeSingle();
-        if (fullRow) {
-          rec = { ...rec, ...fullRow };
+      // 2. Buscar y cargar la conversación vinculada a este proceso en ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages
+      const linkedSession = await findChatSessionByHistoryId(proc.id);
+      if (linkedSession?.id) {
+        setActiveChatSessionIdSync(linkedSession.id, { bumpGeneration: true });
+        const sessionMsgs = await loadChatSessionMessages(linkedSession.id);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('loadChatSession', {
+              detail: {
+                sessionId: linkedSession.id,
+                messages: Array.isArray(sessionMsgs) ? sessionMsgs : [],
+                catalogName: linkedSession.catalogName || proc.fileName || '',
+                historyId: proc.id
+              }
+            })
+          );
+          window.dispatchEvent(
+            new CustomEvent('chatSessionsUpdated', {
+              detail: { action: 'selected', sessionId: linkedSession.id }
+            })
+          );
+        }
+      } else {
+        // Proceso sin conversación previa en ClientsSERVEX_Chat_Sessions: abrir chat limpio listo para este catálogo
+        setActiveChatSessionIdSync(null, { bumpGeneration: true, explicitNewChat: true });
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('loadChatSession', {
+              detail: {
+                sessionId: null,
+                messages: [],
+                catalogName: proc.fileName || '',
+                historyId: proc.id
+              }
+            })
+          );
+          window.dispatchEvent(
+            new CustomEvent('chatSessionsUpdated', {
+              detail: { action: 'cleared', sessionId: null }
+            })
+          );
         }
       }
 
-      setActiveProcessHistoryIdSync(proc.id);
-
-      // 3. Montar explícitamente todos los campos (con fallback a null / csv_raw para no arrastrar columnas del catálogo anterior)
-      await upsertGeneralProcessRecord(
-        {
-          company_name: tenantKey,
-          file_name: rec.file_name || null,
-          xml_name: rec.xml_name || null,
-          xml_raw: rec.xml_raw || null,
-          XM_CET_import: rec.XM_CET_import || rec.xml_raw || null,
-          csv_raw: rec.csv_raw || null,
-          csv_new_raw: rec.csv_new_raw || null,
-          csv_edit_raw: rec.csv_edit_raw || rec.csv_raw || null,
-          CSV_final: rec.CSV_final || null,
-          xml_actualizer_raw: rec.xml_actualizer_raw || null,
-          xml_structure_context: rec.xml_structure_context || null,
-          audit_report_json: rec.audit_report_json || null,
-          audit_summary_markdown1: rec.audit_summary_markdown1 || null,
-          seguimiento_client: rec.seguimiento_client || null,
-          general_procces_chat: Array.isArray(rec.general_procces_chat) ? rec.general_procces_chat : []
-        },
-        tenantKey
-      );
-
-      // 4. Invalidar caché en RAM del backend Python (sin borrar DB) y limpiar caché local del catálogo anterior
-      await invalidateBackendSessionCache(tenantKey);
-
-      if (typeof window !== 'undefined') {
-        vaultDelete(`csv_edit_raw_${tenantKey}`).catch(() => {});
-        vaultDelete(`chat_history_${tenantKey}`).catch(() => {});
-        try {
-          delete window.__LATEST_CERTIFIED_XML__;
-          sessionStorage.removeItem('csv_raw');
-          sessionStorage.removeItem('csv_new_raw');
-          sessionStorage.removeItem('csv_edit_raw');
-          sessionStorage.removeItem('xml_actualizer_raw');
-          sessionStorage.removeItem(`general_procces_chat_${tenantKey}`);
-          localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
-          localStorage.removeItem(`chat_history_${tenantKey}`);
-        } catch (_) {}
-
-        window.dispatchEvent(
-          new CustomEvent('activeCatalogChanged', {
-            detail: {
-              historyId: proc.id,
-              fileName: proc.fileName,
-              targetView,
-              chatHistory: Array.isArray(rec.general_procces_chat) ? rec.general_procces_chat : null
-            }
-          })
-        );
-      }
-
-      // 5. Cerrar modal y navegar directo a la herramienta solicitada
+      // 3. Cerrar modal y navegar directo a la herramienta solicitada
       setSelectedProcessId(null);
       if (targetView === 'editor') {
         if (typeof window !== 'undefined') {

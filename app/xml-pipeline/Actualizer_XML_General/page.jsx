@@ -2,15 +2,26 @@
 import dynamic from 'next/dynamic';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase, getCurrentUser, ensureGeneralProcessBaseRecord, getActiveTenantKey, getActiveTenantKeySync, getAuthHeaders } from '../../lib/supabaseClient.js';
+import {
+  supabase,
+  getCurrentUser,
+  ensureGeneralProcessBaseRecord,
+  getActiveTenantKey,
+  getActiveTenantKeySync,
+  getActiveProcessHistoryIdSync,
+  restoreProcessHistoryToWorkspace,
+  resetActiveWorkspaceForNewChat
+} from '../../lib/supabaseClient.js';
 import {
   listChatSessions,
   loadChatSessionMessages,
+  getChatSessionById,
   renameChatSession,
   togglePinChatSession,
   deleteChatSession,
   getActiveChatSessionIdSync,
   setActiveChatSessionIdSync,
+  isExplicitNewChatIntentSync,
   flushPendingChatSync
 } from '../../lib/chatSessionsClient.js';
 import { X, AlertCircle, Sparkles, Settings, RotateCcw, LogOut } from 'lucide-react';
@@ -75,8 +86,10 @@ export default function MenuInicial() {
         const currentSid = getActiveChatSessionIdSync();
         if (currentSid && sessions.some((s) => s.id === currentSid)) {
           setActiveChatSessionId(currentSid);
-        } else if (!currentSid && sessions.length > 0) {
+        } else if (!currentSid && !isExplicitNewChatIntentSync() && sessions.length > 0) {
           setActiveChatSessionId(sessions[0].id);
+        } else if (isExplicitNewChatIntentSync()) {
+          setActiveChatSessionId(null);
         }
       } else {
         setChatSessions([]);
@@ -120,7 +133,7 @@ export default function MenuInicial() {
 
   const handleSelectConversation = useCallback(async (conv) => {
     if (!conv?.id) return;
-    // Asegurar que la conversación anterior quede 100% guardada antes de abrir otra
+    // 1. Asegurar que la conversación anterior quede 100% guardada antes de abrir otra
     await flushPendingChatSync();
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
@@ -129,22 +142,43 @@ export default function MenuInicial() {
     setActiveChatSessionId(conv.id);
     setActiveChatSessionIdSync(conv.id, { bumpGeneration: true });
 
-    const loadedMessages = await loadChatSessionMessages(conv.id);
+    // 2. Cargar en paralelo los mensajes de ClientsSERVEX_Chat_Messages y los metadatos actualizados de la sesión (history_id)
+    const [freshMeta, loadedMessages] = await Promise.all([
+      getChatSessionById(conv.id),
+      loadChatSessionMessages(conv.id)
+    ]);
+    const resolvedHistoryId = freshMeta?.historyId ?? conv.historyId ?? null;
+    const resolvedCatalogName = freshMeta?.catalogName || conv.catalogName || '';
+
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('loadChatSession', {
           detail: {
             sessionId: conv.id,
             messages: loadedMessages,
-            catalogName: conv.catalogName || ''
+            catalogName: resolvedCatalogName,
+            historyId: resolvedHistoryId
           }
         })
       );
     }
+
+    // 3. Montar el proceso/catálogo exacto vinculado a esta conversación (o limpiar mesa si es un chat sin proceso)
+    const activeHistId = getActiveProcessHistoryIdSync();
+    if (resolvedHistoryId) {
+      if (Number(activeHistId) !== Number(resolvedHistoryId)) {
+        await restoreProcessHistoryToWorkspace(resolvedHistoryId, {
+          targetView: 'chat',
+          skipChatHydration: true
+        });
+      }
+    } else if (activeHistId) {
+      await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
+    }
   }, []);
 
   const handleNewChatSession = useCallback(async () => {
-    // Guardar cualquier mensaje pendiente del chat anterior antes de abrir un chat nuevo limpio
+    // Guardar cualquier mensaje pendiente y borrador de proceso anterior antes de abrir un chat nuevo limpio
     // La nueva fila en ClientsSERVEX_Chat_Sessions se crea automáticamente con el primer mensaje (cero filas vacías)
     await flushPendingChatSync();
     setIsProcessGridOpen(false);
@@ -153,7 +187,7 @@ export default function MenuInicial() {
     setActive('reporting');
 
     setActiveChatSessionId(null);
-    setActiveChatSessionIdSync(null, { bumpGeneration: true });
+    setActiveChatSessionIdSync(null, { bumpGeneration: true, explicitNewChat: true });
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
@@ -161,11 +195,15 @@ export default function MenuInicial() {
           detail: {
             sessionId: null,
             messages: [],
-            catalogName: ''
+            catalogName: '',
+            historyId: null
           }
         })
       );
     }
+
+    // Limpiar mesa de trabajo activa (respaldando primero cualquier borrador en ClientsSERVEX_Process_History)
+    await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
   }, []);
 
   const handleRenameConversation = useCallback(async (sessionId, newTitle) => {
@@ -188,28 +226,25 @@ export default function MenuInicial() {
     await deleteChatSession(sessionId);
     if (wasActive) {
       setActiveChatSessionId(null);
+      setActiveChatSessionIdSync(null, { bumpGeneration: true, explicitNewChat: true });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('loadChatSession', {
-            detail: { sessionId: null, messages: [], catalogName: '' }
+            detail: { sessionId: null, messages: [], catalogName: '', historyId: null }
           })
         );
       }
+      await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
     }
   }, [activeChatSessionId]);
 
-  // Asegurar estructura base aislada por usuario en Supabase y disparar precalentamiento del backend al ingresar
+  // Asegurar estructura base aislada por usuario en Supabase al ingresar (el warmup único lo gestiona AI_contact)
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const tKey = await getActiveTenantKey();
       if (!cancelled) setActiveTenant(tKey);
       ensureGeneralProcessBaseRecord(tKey).catch(() => {});
-      const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://servex-ai-back.onrender.com';
-      fetch(`${backendUrl}/api/v1/${encodeURIComponent(tKey)}/agent/warmup`, {
-        method: 'POST',
-        headers: getAuthHeaders()
-      }).catch(() => {});
     })();
     return () => { cancelled = true; };
   }, []);

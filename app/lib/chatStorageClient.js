@@ -1,6 +1,13 @@
-import { supabase, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getActiveUserIdSync } from './supabaseClient';
+import { supabase, getActiveTenantKey, getActiveUserIdSync } from './supabaseClient';
 import { vaultSet, vaultGet } from './localVault';
-import { scheduleSyncChatSession } from './chatSessionsClient';
+import {
+  scheduleSyncChatSession,
+  getActiveChatSessionIdSync,
+  isExplicitNewChatIntentSync,
+  getChatSessionById,
+  getLatestChatSession,
+  loadChatSessionMessages
+} from './chatSessionsClient';
 
 function stripChatEmojis(str) {
   if (!str || typeof str !== 'string') return str || '';
@@ -109,130 +116,109 @@ export function formatChatForStorage(messages, catalogName = 'General Process') 
 }
 
 /**
- * Persiste de forma inmediata e inmutable el chat en la columna 'general_procces_chat'
- * de la tabla 'ClientsSERVEX_General_Procces' en Supabase y en caché local sincrónico
- * para que un refresh de página restaure el 100% de los componentes al instante.
+ * Persiste los mensajes y componentes impresos exclusivamente en las tablas dedicadas
+ * `ClientsSERVEX_Chat_Sessions` + `ClientsSERVEX_Chat_Messages` (aisladas por conversación
+ * y protegidas por RLS `auth.uid() = user_id`), con respaldo local aislado por sessionId.
+ *
+ * Ya NO escribe ni sobreescribe `ClientsSERVEX_General_Procces.general_procces_chat`
+ * para evitar que una columna plana global pise o trunque conversaciones independientes.
  */
 export async function saveGeneralProcessChat(messages, catalogName = 'General Process') {
   try {
-    if (!messages || !Array.isArray(messages)) return;
+    if (!messages || !Array.isArray(messages) || messages.length === 0) return;
     const formattedChat = formatChatForStorage(messages, catalogName);
-    const syncTenant = getActiveTenantKeySync();
+    if (formattedChat.length === 0) return;
 
-    // Persistencia incremental en tiempo real hacia ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages (RLS auth.uid() = user_id)
+    // 1. Persistencia incremental en tiempo real hacia ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages
     scheduleSyncChatSession(formattedChat, catalogName);
 
-    // Respaldo rápido: IndexedDB para historiales grandes (>250 KB) y sessionStorage/localStorage solo para cargas ligeras
+    // 2. Respaldo local aislado por sessionId (nunca global compartido entre chats distintos)
     if (typeof window !== 'undefined') {
-      try {
-        const cachePayload = JSON.stringify({
-          history: formattedChat,
-          catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
-        });
-        vaultSet(`chat_history_${syncTenant}`, cachePayload).catch(() => {});
-        if (cachePayload.length < 250_000) {
-          sessionStorage.setItem(`general_procces_chat_${syncTenant}`, cachePayload);
-          localStorage.setItem(`chat_history_${syncTenant}`, cachePayload);
-        } else {
-          sessionStorage.removeItem(`general_procces_chat_${syncTenant}`);
-          localStorage.removeItem(`chat_history_${syncTenant}`);
+      const activeSid = getActiveChatSessionIdSync();
+      if (activeSid) {
+        try {
+          const cachePayload = JSON.stringify({
+            sessionId: activeSid,
+            history: formattedChat,
+            catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
+          });
+          vaultSet(`chat_session_${activeSid}`, cachePayload).catch(() => {});
+        } catch (_) {}
+      }
+    }
+  } catch (err) {
+    console.warn('[-] Advertencia persistiendo conversación en ClientsSERVEX_Chat_Sessions:', err);
+  }
+}
+
+/**
+ * Carga la conversación activa desde `ClientsSERVEX_Chat_Sessions` + `ClientsSERVEX_Chat_Messages`.
+ * - Respeta cuando el usuario abrió explícitamente un "Nuevo chat" limpio.
+ * - Si hay `activeSessionId`, hidrata esa sesión exacta y devuelve su `historyId` vinculado.
+ * - Si no hay puntero local (ej. pestaña nueva), recupera la última sesión del usuario en `ClientsSERVEX_Chat_Sessions`.
+ * - Solo si el usuario aún no tiene ninguna sesión en `ClientsSERVEX_Chat_Sessions`, hace fallback de solo lectura
+ *   a la columna legacy `ClientsSERVEX_General_Procces.general_procces_chat`.
+ */
+export async function loadGeneralProcessChat() {
+  if (isExplicitNewChatIntentSync()) {
+    return { history: [], catalogName: '', sessionId: null, historyId: null, isLegacyFallback: false };
+  }
+
+  try {
+    // 1. Intentar hidratar sesión activa en ClientsSERVEX_Chat_Sessions
+    const activeSid = getActiveChatSessionIdSync();
+    if (activeSid) {
+      const [sessionMeta, sessionMsgs] = await Promise.all([
+        getChatSessionById(activeSid),
+        loadChatSessionMessages(activeSid)
+      ]);
+      if (sessionMeta?.id) {
+        let bestMsgs = Array.isArray(sessionMsgs) ? sessionMsgs : [];
+        if (bestMsgs.length === 0 && typeof window !== 'undefined') {
+          try {
+            const rawLocal = await vaultGet(`chat_session_${activeSid}`);
+            if (rawLocal) {
+              const parsed = JSON.parse(rawLocal);
+              if (Array.isArray(parsed?.history) && parsed.history.length > 0) {
+                bestMsgs = parsed.history;
+              }
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
+        return {
+          history: bestMsgs,
+          catalogName: sessionMeta.catalogName || '',
+          sessionId: sessionMeta.id,
+          historyId: sessionMeta.historyId ?? null,
+          isLegacyFallback: false
+        };
+      }
     }
 
-    const tenantKey = await getActiveTenantKey();
-    if (typeof window !== 'undefined' && tenantKey !== syncTenant) {
-      try {
-        const cachePayload = JSON.stringify({
-          history: formattedChat,
-          catalogName: catalogName && catalogName !== 'General Process' ? catalogName : ''
-        });
-        vaultSet(`chat_history_${tenantKey}`, cachePayload).catch(() => {});
-        if (cachePayload.length < 250_000) {
-          sessionStorage.setItem(`general_procces_chat_${tenantKey}`, cachePayload);
-          localStorage.setItem(`chat_history_${tenantKey}`, cachePayload);
-        }
-      } catch (_) {}
+    // 2. Sin puntero local válido: cargar la conversación más reciente del usuario desde ClientsSERVEX_Chat_Sessions
+    const latestSession = await getLatestChatSession();
+    if (latestSession?.id) {
+      const latestMsgs = await loadChatSessionMessages(latestSession.id);
+      return {
+        history: Array.isArray(latestMsgs) ? latestMsgs : [],
+        catalogName: latestSession.catalogName || '',
+        sessionId: latestSession.id,
+        historyId: latestSession.historyId ?? null,
+        isLegacyFallback: false
+      };
     }
 
+    // 3. Fallback legacy (solo lectura) únicamente si el usuario no tiene ninguna sesión creada en ClientsSERVEX_Chat_Sessions
     let uid = getActiveUserIdSync();
     if (!uid) {
       const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
       uid = sessionData?.session?.user?.id || null;
     }
-
-    const payload = {
-      company_name: tenantKey,
-      general_procces_chat: formattedChat
-    };
-    if (uid) payload.user_id = uid;
-    if (catalogName && catalogName !== 'General Process') {
-      payload.file_name = catalogName;
-      payload.xml_name = catalogName.replace(/\.xml$/i, '');
+    if (!uid) {
+      return { history: [], catalogName: '', sessionId: null, historyId: null, isLegacyFallback: false };
     }
 
-    const updateObj = { general_procces_chat: formattedChat };
-    if (payload.file_name) {
-      updateObj.file_name = payload.file_name;
-      updateObj.xml_name = payload.xml_name;
-    }
-    const { data: updatedRows, error } = await supabase
-      .from('ClientsSERVEX_General_Procces')
-      .update(updateObj)
-      .eq('company_name', tenantKey)
-      .select('id');
-
-    if (error || !updatedRows || updatedRows.length === 0) {
-      await upsertGeneralProcessRecord(payload, tenantKey);
-    }
-  } catch (err) {
-    console.warn('[-] Advertencia persistiendo general_procces_chat en Supabase:', err);
-  }
-}
-
-/**
- * Obtiene el historial de chat almacenado en 'general_procces_chat' para el usuario/tenant actual,
- * combinando respaldo sincrónico de sesión y base de datos para preservar todos los componentes al refrescar.
- */
-export async function loadGeneralProcessChat() {
-  let localHistory = [];
-  let localCatalogName = '';
-  const syncTenant = getActiveTenantKeySync();
-
-  if (typeof window !== 'undefined') {
-    try {
-      const rawLocal =
-        sessionStorage.getItem(`general_procces_chat_${syncTenant}`) ||
-        localStorage.getItem(`chat_history_${syncTenant}`) ||
-        (await vaultGet(`chat_history_${syncTenant}`));
-      if (rawLocal) {
-        const parsed = JSON.parse(rawLocal);
-        if (Array.isArray(parsed?.history)) {
-          localHistory = parsed.history;
-          localCatalogName = parsed.catalogName || '';
-        }
-      }
-    } catch (_) {}
-  }
-
-  try {
     const tenantKey = await getActiveTenantKey();
-    if (typeof window !== 'undefined' && tenantKey !== syncTenant && localHistory.length === 0) {
-      try {
-        const rawLocal =
-          sessionStorage.getItem(`general_procces_chat_${tenantKey}`) ||
-          localStorage.getItem(`chat_history_${tenantKey}`) ||
-          (await vaultGet(`chat_history_${tenantKey}`));
-        if (rawLocal) {
-          const parsed = JSON.parse(rawLocal);
-          if (Array.isArray(parsed?.history)) {
-            localHistory = parsed.history;
-            localCatalogName = parsed.catalogName || '';
-          }
-        }
-      } catch (_) {}
-    }
-
     const { data, error } = await supabase
       .from('ClientsSERVEX_General_Procces')
       .select('general_procces_chat, file_name, xml_name')
@@ -240,7 +226,7 @@ export async function loadGeneralProcessChat() {
       .maybeSingle();
 
     if (error || !data) {
-      return { history: localHistory, catalogName: localCatalogName };
+      return { history: [], catalogName: '', sessionId: null, historyId: null, isLegacyFallback: false };
     }
 
     let dbHistory = [];
@@ -254,15 +240,15 @@ export async function loadGeneralProcessChat() {
       dbHistory = data.general_procces_chat.messages;
     }
 
-    const catalogName = data.file_name || data.xml_name || localCatalogName || '';
-    // Si el respaldo local de esta sesión tiene más componentes recientes que la BD (por refresh inmediato), priorizar el más completo
-    const bestHistory = localHistory.length > dbHistory.length ? localHistory : dbHistory;
-    if (localHistory.length > dbHistory.length && bestHistory.length > 0) {
-      saveGeneralProcessChat(bestHistory, catalogName || 'General Process.xml').catch(() => {});
-    }
-    return { history: bestHistory, catalogName };
+    return {
+      history: dbHistory,
+      catalogName: data.file_name || data.xml_name || '',
+      sessionId: null,
+      historyId: null,
+      isLegacyFallback: dbHistory.length > 0
+    };
   } catch (err) {
-    console.warn('[-] Advertencia cargando general_procces_chat:', err);
-    return { history: localHistory, catalogName: localCatalogName };
+    console.warn('[-] Advertencia cargando conversación desde ClientsSERVEX_Chat_Sessions:', err);
+    return { history: [], catalogName: '', sessionId: null, historyId: null, isLegacyFallback: false };
   }
 }
