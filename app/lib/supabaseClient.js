@@ -1,5 +1,6 @@
 // app/lib/supabaseClient.js
 import { createClient } from '@supabase/supabase-js';
+import { vaultDelete } from './localVault';
 
 //
 // =======================
@@ -1121,6 +1122,189 @@ export async function flushCurrentWorkspaceDraftToHistory(excludeHistoryId = nul
   } catch (err) {
     console.warn('[-] Advertencia en flushCurrentWorkspaceDraftToHistory:', err);
     return null;
+  }
+}
+
+/**
+ * Limpia cachés locales de archivos de catálogo (sin tocar sesiones de chat en Supabase).
+ */
+function clearLocalCatalogWorkspaceCaches(tenantKey) {
+  if (typeof window === 'undefined') return;
+  vaultDelete(`csv_edit_raw_${tenantKey}`).catch(() => {});
+  try {
+    delete window.__LATEST_CERTIFIED_XML__;
+    sessionStorage.removeItem('csv_raw');
+    sessionStorage.removeItem('csv_new_raw');
+    sessionStorage.removeItem('csv_edit_raw');
+    sessionStorage.removeItem('xml_actualizer_raw');
+    sessionStorage.removeItem('pending_comparison_changes');
+    localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
+    localStorage.removeItem('csv_edit_raw_General_Procces');
+  } catch (_) {}
+}
+
+/**
+ * Monta (checkout) un proceso histórico específico de `ClientsSERVEX_Process_History`
+ * sobre la mesa de trabajo activa (`ClientsSERVEX_General_Procces`), preservando
+ * cualquier borrador pendiente del catálogo anterior e invalidando la RAM del backend.
+ *
+ * Nunca sobreescribe ni depende de `general_procces_chat`: los chats viven en
+ * `ClientsSERVEX_Chat_Sessions` + `ClientsSERVEX_Chat_Messages`.
+ */
+export async function restoreProcessHistoryToWorkspace(historyId, options = {}) {
+  try {
+    const parsedId = Number(historyId);
+    if (!Number.isFinite(parsedId) || parsedId <= 0) return null;
+
+    const {
+      targetView = 'chat',
+      skipChatHydration = true,
+      preloadedRow = null
+    } = options;
+
+    const tenantKey = await getActiveTenantKey();
+    const currentActiveId = getActiveProcessHistoryIdSync();
+
+    // 1. Respaldo preventivo del borrador del catálogo anterior (si es distinto)
+    if (currentActiveId && Number(currentActiveId) !== parsedId) {
+      await flushCurrentWorkspaceDraftToHistory(parsedId);
+    }
+
+    // 2. Obtener punteros ligeros del proceso objetivo en ClientsSERVEX_Process_History
+    let rec = preloadedRow ? { ...preloadedRow } : null;
+    if (!rec || !rec.isLiveFallback) {
+      let userId = getActiveUserIdSync();
+      if (!userId) {
+        try {
+          const { data: sData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
+          userId = sData?.session?.user?.id || null;
+        } catch (_) {}
+      }
+
+      let q = supabase
+        .from('ClientsSERVEX_Process_History')
+        .select(
+          'id, file_name, xml_name, xml_raw, XM_CET_import, csv_raw, csv_new_raw, csv_edit_raw, CSV_final, xml_actualizer_raw, xml_structure_context, audit_report_json, audit_summary_markdown1, seguimiento_client'
+        )
+        .eq('id', parsedId);
+      if (userId) {
+        q = q.eq('user_id', userId);
+      }
+
+      const { data: fullRow, error: fetchErr } = await q.maybeSingle();
+      if (fetchErr || !fullRow) {
+        if (!rec) return null;
+      } else {
+        rec = rec ? { ...rec, ...fullRow } : fullRow;
+      }
+    }
+
+    setActiveProcessHistoryIdSync(parsedId);
+
+    // 3. Montar explícitamente todas las columnas del catálogo activo en ClientsSERVEX_General_Procces
+    await upsertGeneralProcessRecord(
+      {
+        company_name: tenantKey,
+        file_name: rec.file_name || null,
+        xml_name: rec.xml_name || null,
+        xml_raw: rec.xml_raw || null,
+        XM_CET_import: rec.XM_CET_import || rec.xml_raw || null,
+        csv_raw: rec.csv_raw || null,
+        csv_new_raw: rec.csv_new_raw || null,
+        csv_edit_raw: rec.csv_edit_raw || rec.csv_raw || null,
+        CSV_final: rec.CSV_final || null,
+        xml_actualizer_raw: rec.xml_actualizer_raw || null,
+        xml_structure_context: rec.xml_structure_context || null,
+        audit_report_json: rec.audit_report_json || null,
+        audit_summary_markdown1: rec.audit_summary_markdown1 || null,
+        seguimiento_client: rec.seguimiento_client || null
+      },
+      tenantKey
+    );
+
+    // 4. Invalidar caché en RAM del backend (sin borrar BD) y limpiar cachés locales del catálogo anterior
+    await invalidateBackendSessionCache(tenantKey);
+    clearLocalCatalogWorkspaceCaches(tenantKey);
+
+    const resolvedName = rec.file_name || (rec.xml_name ? `${rec.xml_name}.xml` : '');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('activeCatalogChanged', {
+          detail: {
+            historyId: parsedId,
+            fileName: resolvedName,
+            targetView,
+            skipChatHydration
+          }
+        })
+      );
+    }
+
+    return { historyId: parsedId, fileName: resolvedName, record: rec };
+  } catch (err) {
+    console.warn('[-] Advertencia en restoreProcessHistoryToWorkspace:', err);
+    return null;
+  }
+}
+
+/**
+ * Limpia la mesa de trabajo activa (`ClientsSERVEX_General_Procces`) para iniciar un
+ * "Nuevo chat" o abrir una conversación sin proceso asociado, respaldando primero
+ * cualquier borrador activo en `ClientsSERVEX_Process_History` sin borrar historial ni chats.
+ */
+export async function resetActiveWorkspaceForNewChat(options = {}) {
+  try {
+    const { skipChatHydration = true } = options;
+    const tenantKey = await getActiveTenantKey();
+
+    // 1. Preservar en ClientsSERVEX_Process_History cualquier edición viva antes de limpiar la mesa
+    await flushCurrentWorkspaceDraftToHistory();
+
+    // 2. Desvincular puntero activo (el próximo XML creará un nuevo proceso independiente)
+    setActiveProcessHistoryIdSync(null);
+
+    // 3. Dejar la mesa de trabajo activa en estado limpio sin borrar registros históricos
+    await upsertGeneralProcessRecord(
+      {
+        company_name: tenantKey,
+        file_name: null,
+        xml_name: null,
+        xml_raw: null,
+        XM_CET_import: null,
+        csv_raw: null,
+        csv_new_raw: null,
+        csv_edit_raw: null,
+        CSV_final: null,
+        xml_actualizer_raw: null,
+        xml_structure_context: null,
+        audit_report_json: null,
+        audit_summary_markdown1: null,
+        seguimiento_client: null
+      },
+      tenantKey
+    );
+
+    // 4. Invalidar caché en RAM del backend y limpiar cachés locales de archivos
+    await invalidateBackendSessionCache(tenantKey);
+    clearLocalCatalogWorkspaceCaches(tenantKey);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('activeCatalogChanged', {
+          detail: {
+            historyId: null,
+            fileName: '',
+            isNewEmptyWorkspace: true,
+            skipChatHydration
+          }
+        })
+      );
+    }
+
+    return true;
+  } catch (err) {
+    console.warn('[-] Advertencia en resetActiveWorkspaceForNewChat:', err);
+    return false;
   }
 }
 
