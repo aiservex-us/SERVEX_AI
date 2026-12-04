@@ -32,6 +32,7 @@ const _creatingSessionByGen = new Map(); // generation -> Promise<sessionId|null
 
 let _chatGeneration = 1;
 let _didWarnUnauthenticated = false;
+let _rlsCreateBlockedUntil = 0;
 
 /**
  * Resuelve el cliente Supabase autenticado y el `user_id` REAL con JWT válido
@@ -58,6 +59,11 @@ async function resolveAuthContext() {
             session = refreshed.session;
           }
         } catch (_) {}
+      }
+
+      // Nunca usar un JWT ya caducado si refreshSession() no pudo renovarlo
+      if (session?.expires_at && session.expires_at <= Math.floor(Date.now() / 1000)) {
+        continue;
       }
 
       if (session?.access_token && session?.user?.id) {
@@ -432,6 +438,10 @@ export async function createChatSession({
   historyId = null,
   companyName = null
 } = {}) {
+  if (Date.now() < _rlsCreateBlockedUntil) {
+    return null;
+  }
+
   const { client, uid } = await resolveAuthContext();
   if (!uid) return null;
 
@@ -447,23 +457,44 @@ export async function createChatSession({
       ? String(catalogName).slice(0, 200)
       : null;
 
-  const { data, error } = await client
-    .from('ClientsSERVEX_Chat_Sessions')
-    .insert([
-      {
-        user_id: uid,
-        company_name: String(resolvedCompany),
-        history_id: parsedHistoryId,
-        catalog_name: cleanCatalog,
-        title: String(title || 'Nueva conversación con Alysa').slice(0, 120)
+  const selectCols =
+    'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at';
+
+  const insertForUid = (targetUid) =>
+    client
+      .from('ClientsSERVEX_Chat_Sessions')
+      .insert([
+        {
+          user_id: targetUid,
+          company_name: String(resolvedCompany),
+          history_id: parsedHistoryId,
+          catalog_name: cleanCatalog,
+          title: String(title || 'Nueva conversación con Alysa').slice(0, 120)
+        }
+      ])
+      .select(selectCols)
+      .single();
+
+  let { data, error } = await insertForUid(uid);
+
+  // Si falla por RLS (42501), forzar refresco de JWT y reintentar 1 vez antes de reportar
+  if (error?.code === '42501') {
+    try {
+      const { data: refreshed } = await client.auth.refreshSession();
+      const freshUid = refreshed?.session?.user?.id;
+      if (freshUid && refreshed?.session?.access_token) {
+        const retryRes = await insertForUid(freshUid);
+        data = retryRes.data;
+        error = retryRes.error;
       }
-    ])
-    .select(
-      'id, company_name, history_id, catalog_name, title, pinned, archived, message_count, last_message_preview, created_at, updated_at'
-    )
-    .single();
+    } catch (_) {}
+  }
 
   if (error || !data) {
+    if (error?.code === '42501') {
+      // Evitar ráfagas de 403 mientras se aplica la política RLS en Supabase (sql/fix_chat_sessions_rls.sql)
+      _rlsCreateBlockedUntil = Date.now() + 30_000;
+    }
     console.error(
       '[SERVEX Chat DB] Error creando sesión en ClientsSERVEX_Chat_Sessions:',
       error?.code,
@@ -473,6 +504,7 @@ export async function createChatSession({
     return null;
   }
 
+  _rlsCreateBlockedUntil = 0;
   setActiveChatSessionIdSync(data.id);
   _syncedMapBySession.set(data.id, new Map());
   const normalized = normalizeSessionRow(data);
