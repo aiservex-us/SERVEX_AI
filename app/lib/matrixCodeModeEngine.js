@@ -84,6 +84,13 @@ function parseNumericPrice(val) {
   return Number.isNaN(num) ? 0 : num;
 }
 
+function detectExplicitZeroIntent(clauseText = '') {
+  if (!clauseText || typeof clauseText !== 'string') return false;
+  return /\b(incluy\w*\s+(?:los?\s+|las?\s+)?(?:de\s+|en\s+)?\$?\s*0|tambi[eé]n\s+(?:a\s+)?(?:los?\s+|las?\s+)?(?:de\s+|en\s+)?\$?\s*0|(?:productos?|modelos?|skus?|casillas?|celdas?|precios?|opciones?)\s+(?:que\s+est[aá]n\s+)?(?:en|de|con)\s+\$?\s*0(?:\.00)?|(?:los|las)\s+que\s+(?:est[aá]n|tienen|tengan)\s+(?:en\s+|precio\s+)?\$?\s*0(?:\.00)?|(?:productos?|modelos?|skus?)\s+sin\s+precio|en\s+cero|de\s+cero|valor\s+cero|includ\w*\s+zero\w*|even\s+zero\w*|zero[\s-]priced?)\b/i.test(
+    clauseText
+  );
+}
+
 /**
  * Resuelve las columnas de opción comercial mencionadas en un fragmento de texto.
  * Prioriza coincidencia exacta del nombre completo de la columna (ej. "-GR (Per grommet hole...)").
@@ -364,7 +371,26 @@ function rowMatchesCriteria(row, criteria, deletedSkusSet) {
  * - Si dice "en esa opción" o menciona una opción comercial (ej. `-FG`) como objetivo del cambio, modifica esa columna de opción.
  */
 function resolveTargetColumnsForMutation(clauseText, criteria, previousOptionCols = [], headers = []) {
-  const mentionsListPrice = /\b(list\s*price|precio\s*base|precio\s*de\s*lista)\b/i.test(clauseText);
+  const basePriceCols = (headers || []).filter((h) => isBasePriceColumn(h));
+  const optionCols = (headers || []).filter((h) => !BASE_HEADERS.includes(h) && !isBasePriceColumn(h) && !h.startsWith('_'));
+
+  const mentionsAllOptions =
+    /\b(todas?\s+las?\s+opciones(?:\s+de\s+precio)?|opciones\s+de\s+precio|precios?\s+de\s+opci[oó]n\w*|option\s+prices?|all\s+options|todos?\s+los?\s+recargos)\b/i.test(
+      clauseText
+    );
+  const mentionsAllBasePrices = /\b(todos?\s+los?\s+precios?\s+base|precios?\s+base|all\s+base\s+prices?|base\s+prices?)\b/i.test(
+    clauseText
+  );
+  const mentionsAllCols =
+    !mentionsAllBasePrices &&
+    !mentionsAllOptions &&
+    /\b(toda\s+la\s+(?:tabla|matriz)|todas?\s+las?\s+columnas(?:\s+de\s+precio)?|todos?\s+los?\s+precios\s+y\s+opciones|(?:precio\s+)?base\s+y\s+opciones|list\s*price\s+y\s+(?:las\s+|todas\s+las\s+)?opciones|(?:actualiz\w*|sub[aei]\w*|aument\w*|increment\w*|baj[ae]\w*|reduc\w*|cambi\w*|ajust\w*|aplic\w*)\s+(?:el\s+valor\s+de\s+|los\s+precios?\s+de\s+|a\s+)?todo\b|(?:el\s+valor\s+de\s+todo|precios?\s+de\s+todo|a\s+todo\s+(?:un\s+)?[+-]?\d|todo\s+(?:a\s+)?(?:un\s+)?[+-]?\d)|todos?\s+los?\s+precios|all\s+columns|all\s+prices|(?:update|increase|raise|lower|adjust)\s+(?:everything|all\s+prices))\b/i.test(
+      clauseText
+    );
+  if (mentionsAllCols) {
+    return Array.from(new Set([...(basePriceCols.length > 0 ? basePriceCols : ['List Price']), ...optionCols]));
+  }
+  const mentionsListPrice = /\b(list\s*price|precio\s*base|precios\s*base|precio\s*de\s*lista)\b/i.test(clauseText);
   const mentionsThatOption = /\b(en\s+esa\s+opci[oó]n|a\s+esa\s+opci[oó]n|in\s+that\s+option|to\s+that\s+option|en\s+ese\s+recargo)\b/i.test(
     clauseText
   );
@@ -380,6 +406,14 @@ function resolveTargetColumnsForMutation(clauseText, criteria, previousOptionCol
 
   if (criteria.requiredOptionCols && criteria.requiredOptionCols.length > 0 && !mentionsListPrice) {
     return criteria.requiredOptionCols;
+  }
+
+  if (mentionsAllOptions && !mentionsListPrice && optionCols.length > 0) {
+    return optionCols;
+  }
+
+  if (mentionsAllBasePrices && basePriceCols.length > 0) {
+    return basePriceCols;
   }
 
   // Verificar si menciona alguna otra columna de precio base adicional
@@ -485,7 +519,8 @@ export function compileMatrixCodeModePlan(promptText, headers = [], catalogFacet
         criteria: baseCriteria,
         excludeCriteria: mergedExceptionCriteria,
         targetCols,
-        mutation: mainMutation
+        mutation: mainMutation,
+        includeZeros: detectExplicitZeroIntent(mainClause)
       });
 
       // Paso 1B: Si la excepción incluye su propia acción (ej. "(a esos súbeles solo 3%)"), agregarla como paso independiente
@@ -503,7 +538,8 @@ export function compileMatrixCodeModePlan(promptText, headers = [], catalogFacet
           criteria: mergedExceptionCriteria,
           excludeCriteria: null,
           targetCols: excTargetCols,
-          mutation: excMutation
+          mutation: excMutation,
+          includeZeros: detectExplicitZeroIntent(exceptionFull)
         });
       }
     } else {
@@ -523,7 +559,8 @@ export function compileMatrixCodeModePlan(promptText, headers = [], catalogFacet
         criteria,
         excludeCriteria: null,
         targetCols,
-        mutation
+        mutation,
+        includeZeros: detectExplicitZeroIntent(block)
       });
     }
   }
@@ -572,10 +609,12 @@ export function executeMatrixCodeModePlan({
   const modifiedColumnsSet = new Set();
   const mcpTraces = [];
   const stepSummaries = [];
+  let totalProtectedZeroCells = 0;
+  const globalProtectedZeroSkus = new Set();
 
   plan.steps.forEach((step, sIdx) => {
     const stepStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const { criteria, excludeCriteria, targetCols, mutation } = step;
+    const { criteria, excludeCriteria, targetCols, mutation, includeZeros = false } = step;
 
     const hasExplicitSelector =
       criteria.families.length > 0 ||
@@ -587,6 +626,7 @@ export function executeMatrixCodeModePlan({
 
     const stepAffectedSkus = [];
     const stepSampleDiffs = [];
+    let stepProtectedZeros = 0;
 
     for (let i = 0; i < workingRows.length; i++) {
       const evalRow = originalRowsSnapshot[i];
@@ -609,22 +649,33 @@ export function executeMatrixCodeModePlan({
       let rowChanged = false;
       for (const colName of targetCols) {
         const currentNum = parseNumericPrice(row[colName]);
-        // Para opciones comerciales (no List Price), solo modificar si el SKU realmente tiene esa opción activa (> 0)
-        const isOptionCol = !BASE_HEADERS.includes(colName) && !isBasePriceColumn(colName);
-        if (isOptionCol && currentNum <= 0) {
-          continue;
+        // Protección estricta de celdas en $0 (Option Price y List Price):
+        // Permanecen en $0 a menos que el usuario indique explícitamente productos/casillas en 0 (`includeZeros`).
+        if (currentNum <= 0) {
+          if (mutation.mode === 'percent' || !includeZeros) {
+            stepProtectedZeros += 1;
+            totalProtectedZeroCells += 1;
+            globalProtectedZeroSkus.add(sku);
+            continue;
+          }
+          if (mutation.mode === 'add' && mutation.value <= 0) {
+            stepProtectedZeros += 1;
+            totalProtectedZeroCells += 1;
+            globalProtectedZeroSkus.add(sku);
+            continue;
+          }
         }
         let updatedNum = currentNum;
 
         if (mutation.mode === 'percent') {
-          if (currentNum <= 0) continue;
           updatedNum = Math.round(currentNum * (1 + mutation.value / 100) * 100) / 100;
         } else if (mutation.mode === 'add') {
-          if (currentNum <= 0 && mutation.value <= 0) continue;
           updatedNum = Math.round((currentNum + mutation.value) * 100) / 100;
         } else if (mutation.mode === 'set') {
           updatedNum = Math.round(mutation.value * 100) / 100;
         }
+
+        if (updatedNum < 0) updatedNum = 0;
 
         if (updatedNum !== currentNum) {
           row[colName] = updatedNum > 0 ? updatedNum : '';
@@ -727,11 +778,20 @@ export function executeMatrixCodeModePlan({
     );
   });
 
+  if (totalProtectedZeroCells > 0) {
+    markdownLines.push('');
+    markdownLines.push(
+      `**\`$0\` Cell Protection:** Preserved **${totalProtectedZeroCells} \`$0\` cells** intact across **${globalProtectedZeroSkus.size} SKUs** without activating zero-priced surcharges. Specify exact SKUs (or *"including zero"*) to edit \`$0\` items.`
+    );
+  }
+
   return {
     nextRows: workingRows,
     affectedSkus: allAffectedList,
     modifiedColumns: allModifiedCols,
     primaryTargetCol: allModifiedCols.length === 1 ? allModifiedCols[0] : null,
+    protectedZeroCells: totalProtectedZeroCells,
+    protectedZeroSkusCount: globalProtectedZeroSkus.size,
     mcpTraces,
     replyMarkdown: markdownLines.join('\n'),
     totalLatency

@@ -1109,6 +1109,24 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       });
   }, [editRows, searchTerm, filterMode, deletedSkus, baseRowMap, diffMetrics.modifiedSkuSet, mcpActiveSkuFilter]);
 
+  const visibleFilteredSkusRef = useRef([]);
+  const hasAnyUiFilterRef = useRef(false);
+  useEffect(() => {
+    const anyFilter = Boolean(
+      (mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0) ||
+        searchTerm.trim().length > 0 ||
+        filterMode !== 'all' ||
+        selectedFamilyFilter ||
+        selectedTypologyFilter
+    );
+    hasAnyUiFilterRef.current = anyFilter;
+    visibleFilteredSkusRef.current = anyFilter
+      ? filteredRows
+          .map(({ row }) => String(row['Model #'] || '').trim())
+          .filter((sku) => sku && !deletedSkus.has(sku))
+      : [];
+  }, [filteredRows, mcpActiveSkuFilter, searchTerm, filterMode, selectedFamilyFilter, selectedTypologyFilter, deletedSkus]);
+
   // Columnas visibles en la tabla: cuando hay una opción filtrada, se muestran solo las columnas base + esa opción
   const tableHeaders = useMemo(() => {
     if (!mcpActiveSkuFilter?.targetCol) {
@@ -1181,10 +1199,13 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         if (!explicitToolCall) {
           const codeModePlan = compileMatrixCodeModePlan(query, headersRef.current, catalogFacets);
           if (codeModePlan && codeModePlan.steps.length > 0 && codeModePlan.isComplexCodeMode) {
+            const visibleSkusNow = hasAnyUiFilterRef.current ? visibleFilteredSkusRef.current : [];
             const activeSet =
-              mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0
-                ? mcpActiveSkuFilter.skuSet
-                : null;
+              visibleSkusNow.length > 0
+                ? new Set(visibleSkusNow)
+                : mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0
+                  ? mcpActiveSkuFilter.skuSet
+                  : null;
             const codeModeResult = executeMatrixCodeModePlan({
               plan: codeModePlan,
               editRows: editRowsRef.current,
@@ -1248,7 +1269,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         // Determinar si el usuario está iniciando una NUEVA búsqueda/filtro global vs. editando la selección actual
         const isEditOrFollowUpIntent =
-          /\b(sube|subele|subeles|subir|incrementa|aumenta|baja|bajale|reduce|descuenta|fija|pon|ponle|cambia|ajusta|aplica|actualiza|quita|elimina|increase|decrease|set\s+to|add|subtract|a\s+estos|a\s+esos|de\s+estos|sobre\s+estos|de\s+los\s+filtrados|here|these|those)\b/i.test(
+          /\b(sube|subele|subeles|subir|incrementa|aumenta|baja|bajale|reduce|descuenta|fija|pon|ponle|cambia|ajusta|aplica|actualiza|quita|elimina|increase|decrease|set\s+to|add|subtract|a\s+estos|a\s+esos|de\s+estos|sobre\s+estos|en\s+los\s+productos\s+filtrados|de\s+los\s+filtrados|productos\s+filtrados|actualiza\s+todo|sube\s+todo|aumenta\s+todo|here|these|those)\b/i.test(
             qLower
           ) || /([+-]?\s*\d+(?:\.\d+)?\s*%)|([+-]\s*\$?\s*\d+)/.test(qLower);
 
@@ -1261,14 +1282,19 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               qLower
             ));
 
-        // Si el usuario hace una nueva consulta/búsqueda global, NO restringir el backend al filtro anterior
+        // Si el usuario hace una nueva consulta/búsqueda global, NO restringir el backend al filtro anterior.
+        // Si tiene CUALQUIER filtro activo en pantalla (MCP, familia, tipología, buscador o pestaña) y está editando,
+        // enviar los SKUs exactamente visibles en pantalla para que la edición respete su filtro sin cerrarlo.
+        const currentVisibleFiltered = hasAnyUiFilterRef.current ? visibleFilteredSkusRef.current : [];
         const activeSkusToSend = isNewGlobalQuery
           ? []
-          : mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0
-            ? Array.from(mcpActiveSkuFilter.skuSet)
-            : lastFilteredSkusRef.current && lastFilteredSkusRef.current.length > 0
-              ? lastFilteredSkusRef.current
-              : [];
+          : currentVisibleFiltered.length > 0
+            ? currentVisibleFiltered
+            : mcpActiveSkuFilter?.skuSet && mcpActiveSkuFilter.skuSet.size > 0
+              ? Array.from(mcpActiveSkuFilter.skuSet)
+              : lastFilteredSkusRef.current && lastFilteredSkusRef.current.length > 0
+                ? lastFilteredSkusRef.current
+                : [];
 
         const activeTargetColToSend =
           targetColOverride ||
@@ -1413,7 +1439,9 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             const stepMode = stepRes.mode || 'percent';
             const stepVal = stepRes.value;
             if (stepSkus.length > 0 && stepVal !== undefined && stepVal !== null) {
-              handleApplyBulkUpdate(stepSkus, stepCols, stepMode, stepVal, stepCols);
+              handleApplyBulkUpdate(stepSkus, stepCols, stepMode, stepVal, stepCols, {
+                includeZeros: Boolean(stepRes.include_zeros)
+              });
             }
           });
         } else if (batchTrace || data?.applied_batch_update) {
@@ -1431,7 +1459,14 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             batchTrace?.value !== undefined ? batchTrace.value : batchInfo.value;
 
           if (targetSkus.length > 0 && targetVal !== undefined && targetVal !== null) {
-            handleApplyBulkUpdate(targetSkus, targetCols && targetCols.length > 0 ? targetCols : targetCol, targetMode, targetVal, targetCols);
+            handleApplyBulkUpdate(
+              targetSkus,
+              targetCols && targetCols.length > 0 ? targetCols : targetCol,
+              targetMode,
+              targetVal,
+              targetCols,
+              { includeZeros: Boolean(batchTrace?.include_zeros || batchInfo?.include_zeros) }
+            );
           }
         }
 
@@ -1455,6 +1490,12 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             ].includes(primaryFilter.tool)
         );
 
+        const multiColumnsModified = Boolean(
+          (Array.isArray(codeModeTrace?.columns_modified) && codeModeTrace.columns_modified.length > 1) ||
+            (Array.isArray(data?.applied_batch_update?.columns_modified) &&
+              data.applied_batch_update.columns_modified.length > 1)
+        );
+
         if (data?.clear_active_filter) {
           setMcpActiveSkuFilter(null);
           setSelectedTypologyFilter('');
@@ -1475,7 +1516,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               : `${matchedSkus.length} SKUs`);
           setMcpActiveSkuFilter({
             label: filterTag,
-            targetCol: resolvedTargetCol,
+            targetCol: multiColumnsModified ? null : resolvedTargetCol,
             skuSet: new Set(matchedSkus)
           });
           if (naturalTypoMatch) {
@@ -1485,6 +1526,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             setSelectedTypologyFilter('');
             setSelectedFamilyFilter('');
           }
+        } else if (multiColumnsModified && mcpActiveSkuFilter?.skuSet?.size > 0 && mcpActiveSkuFilter?.targetCol) {
+          // Si se actualizaron múltiples columnas (List Price + Option Price) sobre el filtro activo,
+          // conservar el mismo conjunto de SKUs filtrados y mostrar todas las columnas para ver todos los cambios
+          setMcpActiveSkuFilter((prev) => (prev ? { ...prev, targetCol: null } : prev));
         } else if (
           /\b(mostrar\s+todos|ver\s+todos|quitar\s+filtro|limpiar\s+filtro|show\s+all|clear\s+filter)\b/i.test(qLower)
         ) {
@@ -2027,7 +2072,15 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   };
 
   // Aplicar ajuste masivo sobre las filas filtradas actualmente o sobre un lote de SKUs específico (soporta una o múltiples columnas)
-  const handleApplyBulkUpdate = (overrideSkus = null, overrideCol = null, overrideMode = null, overrideVal = null, overrideCols = null) => {
+  const handleApplyBulkUpdate = (
+    overrideSkus = null,
+    overrideCol = null,
+    overrideMode = null,
+    overrideVal = null,
+    overrideCols = null,
+    options = {}
+  ) => {
+    const includeZeros = Boolean(options?.includeZeros);
     let targetColsList = null;
     if (Array.isArray(overrideCols) && overrideCols.length > 0) {
       targetColsList = overrideCols;
@@ -2066,6 +2119,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
     if (targetIndices.size === 0) return false;
 
+    const allowZeroEdit = includeZeros || (targetIndices.size === 1 && activeMode !== 'percent');
     const currentList = editRowsRef.current;
     const next = currentList.map((row, idx) => {
       if (!targetIndices.has(idx)) return row;
@@ -2075,19 +2129,26 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       const updatedRow = { ...row };
       targetColsList.forEach((colName) => {
         const currentRaw = row[colName];
-        const currentNum = parseFloat(currentRaw || '0') || 0;
-        let updatedNum = currentNum;
+        const cleanedNum = parseFloat(String(currentRaw ?? '').replace(/[^0-9.-]/g, ''));
+        const currentNum = Number.isNaN(cleanedNum) ? 0 : cleanedNum;
 
+        // Protección estricta de celdas en $0 (Option Price y List Price):
+        // Permanecen en $0 salvo que el usuario apunte a 1 SKU concreto o active `includeZeros`.
+        if (currentNum <= 0) {
+          if (activeMode === 'percent' || !allowZeroEdit) return;
+          if (activeMode === 'add' && numVal <= 0) return;
+        }
+
+        let updatedNum = currentNum;
         if (activeMode === 'percent') {
-          if (currentNum <= 0) return;
           updatedNum = Math.round(currentNum * (1 + numVal / 100) * 100) / 100;
         } else if (activeMode === 'add') {
-          if (currentNum <= 0 && numVal <= 0) return;
           updatedNum = Math.round((currentNum + numVal) * 100) / 100;
         } else if (activeMode === 'set') {
           updatedNum = Math.round(numVal * 100) / 100;
         }
 
+        if (updatedNum < 0) updatedNum = 0;
         updatedRow[colName] = updatedNum > 0 ? updatedNum : '';
       });
 
