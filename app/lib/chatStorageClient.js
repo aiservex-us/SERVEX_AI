@@ -1,5 +1,6 @@
 import { supabase, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getActiveUserIdSync } from './supabaseClient';
 import { vaultSet, vaultGet } from './localVault';
+import { scheduleSyncChatSession } from './chatSessionsClient';
 
 function stripChatEmojis(str) {
   if (!str || typeof str !== 'string') return str || '';
@@ -115,6 +116,9 @@ export async function saveGeneralProcessChat(messages, catalogName = 'General Pr
     if (!messages || !Array.isArray(messages)) return;
     const formattedChat = formatChatForStorage(messages, catalogName);
     const syncTenant = getActiveTenantKeySync();
+
+    // Persistencia incremental en tiempo real hacia ClientsSERVEX_Chat_Sessions + ClientsSERVEX_Chat_Messages (RLS auth.uid() = user_id)
+    scheduleSyncChatSession(formattedChat, catalogName);
 
     // Respaldo rápido: IndexedDB para historiales grandes (>250 KB) y sessionStorage/localStorage solo para cargas ligeras
     if (typeof window !== 'undefined') {

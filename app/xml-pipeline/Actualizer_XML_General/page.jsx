@@ -1,8 +1,18 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase, getCurrentUser, ensureGeneralProcessBaseRecord, getActiveTenantKey, getActiveTenantKeySync, getAuthHeaders } from '../../lib/supabaseClient.js';
+import {
+  listChatSessions,
+  createChatSession,
+  loadChatSessionMessages,
+  renameChatSession,
+  togglePinChatSession,
+  deleteChatSession,
+  getActiveChatSessionIdSync,
+  setActiveChatSessionIdSync
+} from '../../lib/chatSessionsClient.js';
 import { X, AlertCircle, Sparkles, Settings, RotateCcw, LogOut } from 'lucide-react';
 import TeamsAgentChat from './components/comparePDF/REPORT/components/AI_contact.jsx';
 import AnimatedChatBackground from './components/AnimatedChatBackground.jsx';
@@ -49,7 +59,133 @@ export default function MenuInicial() {
     return true;
   });
   const [activeTenant, setActiveTenant] = useState(() => getActiveTenantKeySync());
+  const [chatSessions, setChatSessions] = useState(null); // null = fallback local si no hay login; [] = autenticado sin chats aún
+  const [activeChatSessionId, setActiveChatSessionId] = useState(() => getActiveChatSessionIdSync());
+  const [isLoadingChats, setIsLoadingChats] = useState(false);
   const router = useRouter();
+
+  const refreshChatSessions = useCallback(async () => {
+    setIsLoadingChats(true);
+    try {
+      const { sessions, authenticated } = await listChatSessions({ limit: 60 });
+      if (authenticated) {
+        setChatSessions(sessions);
+        const currentSid = getActiveChatSessionIdSync();
+        if (currentSid && sessions.some((s) => s.id === currentSid)) {
+          setActiveChatSessionId(currentSid);
+        } else if (!currentSid && sessions.length > 0) {
+          setActiveChatSessionId(sessions[0].id);
+        }
+      } else {
+        setChatSessions(null);
+      }
+    } catch (_) {
+      // Mantener estado previo si hay error temporal de red
+    } finally {
+      setIsLoadingChats(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshChatSessions();
+    const onSessionsUpdated = (e) => {
+      if (e?.detail?.sessionId) {
+        setActiveChatSessionId(e.detail.sessionId);
+      }
+      refreshChatSessions();
+    };
+    window.addEventListener('chatSessionsUpdated', onSessionsUpdated);
+    const { data: authSub } = supabase.auth.onAuthStateChange(() => {
+      refreshChatSessions();
+    });
+    return () => {
+      window.removeEventListener('chatSessionsUpdated', onSessionsUpdated);
+      authSub?.subscription?.unsubscribe?.();
+    };
+  }, [refreshChatSessions]);
+
+  const handleSelectConversation = useCallback(async (conv) => {
+    if (!conv?.id) return;
+    setIsProcessGridOpen(false);
+    setIsCatalogEditorOpen(false);
+    setIsXmlViewerOpen(false);
+    setActive('reporting');
+    setActiveChatSessionId(conv.id);
+    setActiveChatSessionIdSync(conv.id);
+
+    const loadedMessages = await loadChatSessionMessages(conv.id);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('loadChatSession', {
+          detail: {
+            sessionId: conv.id,
+            messages: loadedMessages,
+            catalogName: conv.catalogName || ''
+          }
+        })
+      );
+    }
+  }, []);
+
+  const handleNewChatSession = useCallback(async () => {
+    setIsProcessGridOpen(false);
+    setIsCatalogEditorOpen(false);
+    setIsXmlViewerOpen(false);
+    setActive('reporting');
+
+    const created = await createChatSession({
+      title: 'Nueva conversación con Alysa'
+    });
+    const newId = created?.id || null;
+    setActiveChatSessionId(newId);
+    setActiveChatSessionIdSync(newId);
+
+    if (created) {
+      setChatSessions((prev) => (Array.isArray(prev) ? [created, ...prev.filter((c) => c.id !== created.id)] : [created]));
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('loadChatSession', {
+          detail: {
+            sessionId: newId,
+            messages: [],
+            catalogName: ''
+          }
+        })
+      );
+    }
+  }, []);
+
+  const handleRenameConversation = useCallback(async (sessionId, newTitle) => {
+    setChatSessions((prev) =>
+      Array.isArray(prev) ? prev.map((c) => (c.id === sessionId ? { ...c, title: newTitle } : c)) : prev
+    );
+    await renameChatSession(sessionId, newTitle);
+  }, []);
+
+  const handlePinConversation = useCallback(async (sessionId, pinned) => {
+    setChatSessions((prev) =>
+      Array.isArray(prev) ? prev.map((c) => (c.id === sessionId ? { ...c, pinned } : c)) : prev
+    );
+    await togglePinChatSession(sessionId, pinned);
+  }, []);
+
+  const handleDeleteConversation = useCallback(async (sessionId) => {
+    setChatSessions((prev) => (Array.isArray(prev) ? prev.filter((c) => c.id !== sessionId) : prev));
+    const wasActive = activeChatSessionId === sessionId;
+    await deleteChatSession(sessionId);
+    if (wasActive) {
+      setActiveChatSessionId(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('loadChatSession', {
+            detail: { sessionId: null, messages: [], catalogName: '' }
+          })
+        );
+      }
+    }
+  }, [activeChatSessionId]);
 
   // Asegurar estructura base aislada por usuario en Supabase y disparar precalentamiento del backend al ingresar
   useEffect(() => {
@@ -491,6 +627,14 @@ export default function MenuInicial() {
           }}
           isDarkMode={isDarkMode}
           onToggleTheme={handleToggleTheme}
+          conversations={chatSessions}
+          activeConversationId={activeChatSessionId}
+          isLoadingConversations={isLoadingChats}
+          onSelectConversation={handleSelectConversation}
+          onNewChat={handleNewChatSession}
+          onRenameConversation={handleRenameConversation}
+          onPinConversation={handlePinConversation}
+          onDeleteConversation={handleDeleteConversation}
         />
         {/* CONTENEDOR UNIFICADO: CHAT COMPLETO O EDITOR DE MATRIZ */}
         <div className="flex flex-1 h-full w-full min-w-0 p-0 bg-transparent">

@@ -34,6 +34,7 @@ import AiAuditExplanationCard from './AiAuditExplanationCard.jsx';
 import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
+import { getActiveChatSessionIdSync, loadChatSessionMessages } from '@/app/lib/chatSessionsClient';
 import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 import {
   applySharedFeatureIsolationOnDom,
@@ -1973,6 +1974,38 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     };
   }, []);
 
+  // Restaurar cualquier conversación guardada al seleccionarla desde el Menú Lateral (estilo Gemini)
+  const isHydratingSessionRef = useRef(false);
+  useEffect(() => {
+    const handleLoadChatSession = (e) => {
+      const { messages: loadedMsgs, catalogName: loadedCat } = e.detail || {};
+      isHydratingSessionRef.current = true;
+      const safeMsgs = Array.isArray(loadedMsgs) ? loadedMsgs : [];
+      setMessages(safeMsgs);
+      if (loadedCat) {
+        setActiveCatalogName(loadedCat);
+        activeCatalogRef.current = loadedCat;
+      }
+      // Restaurar referencias de reporte comparativo si existen en el chat cargado
+      lastComparisonReportRef.current = null;
+      pendingComparisonDataRef.current = null;
+      for (let i = safeMsgs.length - 1; i >= 0; i--) {
+        if (safeMsgs[i]?.comparisonReport) {
+          lastComparisonReportRef.current = safeMsgs[i].comparisonReport;
+          if (!safeMsgs[i].isXmlInjected) {
+            pendingComparisonDataRef.current = safeMsgs[i].comparisonReport;
+          }
+          break;
+        }
+      }
+      setTimeout(() => {
+        isHydratingSessionRef.current = false;
+      }, 250);
+    };
+    window.addEventListener('loadChatSession', handleLoadChatSession);
+    return () => window.removeEventListener('loadChatSession', handleLoadChatSession);
+  }, []);
+
   // Carga de historial y precalentamiento prioritario
   useEffect(() => {
     const tKey = getActiveTenantKeySync();
@@ -1983,6 +2016,27 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
     const fetchHistory = async () => {
       try {
+        // 0.5 Si esta pestaña ya tiene una sesión activa en ClientsSERVEX_Chat_Sessions, hidratarla con fidelidad total
+        const activeSid = getActiveChatSessionIdSync();
+        if (activeSid) {
+          const sessionMsgs = await loadChatSessionMessages(activeSid);
+          if (Array.isArray(sessionMsgs) && sessionMsgs.length > 0) {
+            isHydratingSessionRef.current = true;
+            setMessages(sessionMsgs);
+            for (let i = sessionMsgs.length - 1; i >= 0; i--) {
+              if (sessionMsgs[i]?.comparisonReport) {
+                lastComparisonReportRef.current = sessionMsgs[i].comparisonReport;
+                if (!sessionMsgs[i].isXmlInjected) {
+                  pendingComparisonDataRef.current = sessionMsgs[i].comparisonReport;
+                }
+                break;
+              }
+            }
+            setTimeout(() => { isHydratingSessionRef.current = false; }, 250);
+            return;
+          }
+        }
+
         const resolvedKey = await getActiveTenantKey();
         // 1. Cargar directamente desde Supabase 'ClientsSERVEX_General_Procces.general_procces_chat' del usuario actual
         const { history: dbHistory, catalogName: dbCat } = await loadGeneralProcessChat();
@@ -2211,6 +2265,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
   // Persistencia automática de todos los mensajes, reportes, tablas y componentes del chat ante cualquier cambio
   useEffect(() => {
+    if (isHydratingSessionRef.current) return;
     if (!Array.isArray(messages) || messages.length === 0) return;
     saveGeneralProcessChat(messages, activeCatalogRef.current || 'General Process.xml');
   }, [messages]);

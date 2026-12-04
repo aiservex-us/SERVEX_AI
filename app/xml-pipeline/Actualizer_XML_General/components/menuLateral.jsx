@@ -263,6 +263,7 @@ export default function MenuLateral({
   // Props opcionales futuras para conectar persistencia multi-usuario/multi-catálogo sin tocar la UI
   conversations: externalConversations = null,
   activeConversationId: externalActiveConvId = null,
+  isLoadingConversations = false,
   onSelectConversation = null,
   onNewChat = null,
   onDeleteConversation = null,
@@ -519,7 +520,18 @@ export default function MenuLateral({
 
       {/* Lista scrollable de chats agrupados */}
       <div className="flex-1 overflow-y-auto hide-scrollbar px-2 space-y-3 pb-2">
-        {groupedConversations.length === 0 ? (
+        {isLoadingConversations ? (
+          <div className="px-2 py-3 space-y-2">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className={`h-9 rounded-lg animate-pulse ${
+                  isDarkMode ? 'bg-white/[0.06]' : 'bg-black/[0.05]'
+                }`}
+              />
+            ))}
+          </div>
+        ) : groupedConversations.length === 0 ? (
           <div className="px-2 py-6 text-center">
             <p className={`text-[11.5px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
               {searchQuery ? 'Sin coincidencias para tu búsqueda.' : 'Aún no hay conversaciones guardadas.'}
