@@ -795,10 +795,10 @@ export default function MenuLateral({
                 <button
                   type="button"
                   onClick={() => window.open('https://axglynne.com', '_blank', 'noopener,noreferrer')}
-                  title="AXGLYNNE Ecosystem"
-                  className="flex items-center gap-3 bg-transparent border-0 p-0 text-left group focus:outline-none cursor-pointer"
+                  title="ALYSA · SERVEXCOPILOT"
+                  className="flex items-center gap-2.5 bg-transparent border-0 p-0 text-left group focus:outline-none cursor-pointer"
                 >
-                  <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">
+                  <div className="relative w-9 h-9 shrink-0 flex items-center justify-center">
                     <span
                       aria-hidden="true"
                       className={`pointer-events-none absolute -inset-1.5 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 blur-md ${isDarkMode
@@ -814,9 +814,9 @@ export default function MenuLateral({
                     />
                   </div>
                   <div className="flex flex-col leading-none">
-                    <span className="text-[13px] font-bold tracking-[0.22em] uppercase">GLYNNE</span>
-                    <span className={`text-[9px] font-mono tracking-[0.15em] uppercase mt-1.5 ${isDarkMode ? 'text-zinc-400/90' : 'text-slate-500'}`}>
-                      SERVEX · COPILOT
+                    <span className="text-[13px] font-bold tracking-[0.22em] uppercase">ALYSA</span>
+                    <span className={`text-[9px] font-mono tracking-[0.14em] uppercase mt-0.5 ${isDarkMode ? 'text-zinc-400/90' : 'text-slate-500'}`}>
+                      SERVEXCOPILOT
                     </span>
                   </div>
                 </button>
@@ -924,11 +924,11 @@ export default function MenuLateral({
             <button
               type="button"
               onClick={() => window.open('https://axglynne.com', '_blank', 'noopener,noreferrer')}
-              title="AXGLYNNE Ecosystem"
-              className={`flex items-center ${isExpanded ? 'gap-3 min-w-0' : 'justify-center'} bg-transparent border-0 p-0 text-left group focus:outline-none cursor-pointer`}
+              title="ALYSA · SERVEXCOPILOT"
+              className={`flex items-center ${isExpanded ? 'gap-2.5 min-w-0' : 'justify-center'} bg-transparent border-0 p-0 text-left group focus:outline-none cursor-pointer`}
             >
               <span
-                className={`relative w-11 h-11 shrink-0 flex items-center justify-center transition-all duration-300 ease-out ${isDarkMode
+                className={`relative w-9 h-9 shrink-0 flex items-center justify-center transition-all duration-300 ease-out ${isDarkMode
                     ? 'text-white/95 group-hover:text-white'
                     : 'text-[#18181b]/95 group-hover:text-[#18181b]'
                   }`}
@@ -954,13 +954,13 @@ export default function MenuLateral({
                     className={`text-[13px] font-bold tracking-[0.22em] uppercase truncate transition-colors duration-200 ${isDarkMode ? 'text-white' : 'text-[#18181b]'
                       }`}
                   >
-                    GLYNNE
+                    ALYSA
                   </span>
                   <span
-                    className={`text-[9px] font-mono tracking-[0.15em] uppercase truncate mt-1.5 transition-colors duration-200 ${isDarkMode ? 'text-zinc-400/90 group-hover:text-zinc-300' : 'text-slate-500 group-hover:text-slate-700'
+                    className={`text-[9px] font-mono tracking-[0.14em] uppercase truncate mt-0.5 transition-colors duration-200 ${isDarkMode ? 'text-zinc-400/90 group-hover:text-zinc-300' : 'text-slate-500 group-hover:text-slate-700'
                       }`}
                   >
-                    SERVEX · COPILOT
+                    SERVEXCOPILOT
                   </span>
                 </div>
               )}
