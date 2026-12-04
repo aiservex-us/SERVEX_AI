@@ -59,7 +59,8 @@ export default function MenuInicial() {
     return true;
   });
   const [activeTenant, setActiveTenant] = useState(() => getActiveTenantKeySync());
-  const [chatSessions, setChatSessions] = useState(null); // null = fallback local si no hay login; [] = autenticado sin chats aún
+  const [chatSessions, setChatSessions] = useState([]); // Lista real desde ClientsSERVEX_Chat_Sessions
+  const [isChatAuthenticated, setIsChatAuthenticated] = useState(null); // null = verificando, false = sin login, true = autenticado
   const [activeChatSessionId, setActiveChatSessionId] = useState(() => getActiveChatSessionIdSync());
   const [isLoadingChats, setIsLoadingChats] = useState(false);
   const router = useRouter();
@@ -68,6 +69,7 @@ export default function MenuInicial() {
     setIsLoadingChats(true);
     try {
       const { sessions, authenticated } = await listChatSessions({ limit: 60 });
+      setIsChatAuthenticated(Boolean(authenticated));
       if (authenticated) {
         setChatSessions(sessions);
         const currentSid = getActiveChatSessionIdSync();
@@ -77,7 +79,7 @@ export default function MenuInicial() {
           setActiveChatSessionId(sessions[0].id);
         }
       } else {
-        setChatSessions(null);
+        setChatSessions([]);
       }
     } catch (_) {
       // Mantener estado previo si hay error temporal de red
@@ -94,12 +96,24 @@ export default function MenuInicial() {
       }
       refreshChatSessions();
     };
+    const onPageHide = () => {
+      flushPendingChatSync().catch(() => {});
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingChatSync().catch(() => {});
+      }
+    };
     window.addEventListener('chatSessionsUpdated', onSessionsUpdated);
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const { data: authSub } = supabase.auth.onAuthStateChange(() => {
       refreshChatSessions();
     });
     return () => {
       window.removeEventListener('chatSessionsUpdated', onSessionsUpdated);
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       authSub?.subscription?.unsubscribe?.();
     };
   }, [refreshChatSessions]);
@@ -113,7 +127,7 @@ export default function MenuInicial() {
     setIsXmlViewerOpen(false);
     setActive('reporting');
     setActiveChatSessionId(conv.id);
-    setActiveChatSessionIdSync(conv.id);
+    setActiveChatSessionIdSync(conv.id, { bumpGeneration: true });
 
     const loadedMessages = await loadChatSessionMessages(conv.id);
     if (typeof window !== 'undefined') {
@@ -139,7 +153,7 @@ export default function MenuInicial() {
     setActive('reporting');
 
     setActiveChatSessionId(null);
-    setActiveChatSessionIdSync(null);
+    setActiveChatSessionIdSync(null, { bumpGeneration: true });
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
@@ -627,6 +641,7 @@ export default function MenuInicial() {
           conversations={chatSessions}
           activeConversationId={activeChatSessionId}
           isLoadingConversations={isLoadingChats}
+          isAuthenticated={isChatAuthenticated}
           onSelectConversation={handleSelectConversation}
           onNewChat={handleNewChatSession}
           onRenameConversation={handleRenameConversation}

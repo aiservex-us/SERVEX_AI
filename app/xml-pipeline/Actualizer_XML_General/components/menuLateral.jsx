@@ -264,6 +264,7 @@ export default function MenuLateral({
   conversations: externalConversations = null,
   activeConversationId: externalActiveConvId = null,
   isLoadingConversations = false,
+  isAuthenticated = null,
   onSelectConversation = null,
   onNewChat = null,
   onDeleteConversation = null,
@@ -520,7 +521,24 @@ export default function MenuLateral({
 
       {/* Lista scrollable de chats agrupados */}
       <div className="flex-1 overflow-y-auto hide-scrollbar px-2 space-y-3 pb-2">
-        {isLoadingConversations ? (
+        {isAuthenticated === false ? (
+          <div className="px-2.5 py-4 text-center space-y-2.5">
+            <p className={`text-[11.5px] leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Inicia sesión con tu cuenta para guardar y consultar tus conversaciones en Supabase.
+            </p>
+            <button
+              type="button"
+              onClick={() => router.push('/login')}
+              className={`w-full py-1.5 px-3 rounded-lg text-[11.5px] font-medium transition-colors cursor-pointer border ${
+                isDarkMode
+                  ? 'bg-white/[0.08] hover:bg-white/[0.14] text-white border-white/15'
+                  : 'bg-[#18181b] hover:bg-[#18181b]/90 text-white border-[#18181b]'
+              }`}
+            >
+              Iniciar sesión
+            </button>
+          </div>
+        ) : isLoadingConversations ? (
           <div className="px-2 py-3 space-y-2">
             {[1, 2, 3].map((n) => (
               <div

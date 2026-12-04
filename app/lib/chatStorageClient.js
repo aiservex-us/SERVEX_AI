@@ -42,7 +42,9 @@ export function formatChatForStorage(messages, catalogName = 'General Process') 
           m.xmlDownloadAvailable ||
           m.showDownloadCard ||
           m.toolId ||
-          m.staged_result)
+          m.staged_result ||
+          m.inspection_report ||
+          m.catalog_data)
     )
     .map((m, idx) => {
       const isUser = m.from === 'user' || m.role === 'user';

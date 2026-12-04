@@ -88,7 +88,7 @@ export const purgeTenantData = async (currentTenant = 'General_Procces') => {
   // Desvincular el puntero del proceso activo en historial para que el próximo catálogo cree una nueva fila en ClientsSERVEX_Process_History
   // Preservar los chats guardados en ClientsSERVEX_Chat_Sessions y desvincular para que el próximo chat cree una fila nueva
   await flushPendingChatSync().catch(() => {});
-  setActiveChatSessionIdSync(null);
+  setActiveChatSessionIdSync(null, { bumpGeneration: true });
   setActiveProcessHistoryIdSync(null);
 
   // Limpiar almacenamiento local inmediatamente de forma sincrónica
