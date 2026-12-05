@@ -699,7 +699,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         let dbRecord = null;
         const { data: rowMatch } = await supabase
           .from('ClientsSERVEX_General_Procces')
-          .select('csv_raw, csv_edit_raw, xml_name, file_name, XM_CET_import, xml_raw')
+          .select('csv_raw, csv_edit_raw, csv_new_raw, xml_name, file_name, XM_CET_import, xml_raw')
           .eq('company_name', tenantKey)
           .order('id', { ascending: false })
           .limit(1)
@@ -714,9 +714,30 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           if (dbRecord.csv_raw && String(dbRecord.csv_raw).trim()) {
             rawBaseCsv = await resolveStorageContent(dbRecord.csv_raw);
           }
-          if (dbRecord.csv_edit_raw && String(dbRecord.csv_edit_raw).trim()) {
-            rawEditCsv = await resolveStorageContent(dbRecord.csv_edit_raw);
+          const dbEditSource =
+            (dbRecord.csv_edit_raw && String(dbRecord.csv_edit_raw).trim() ? dbRecord.csv_edit_raw : '') ||
+            (dbRecord.csv_new_raw && String(dbRecord.csv_new_raw).trim() ? dbRecord.csv_new_raw : '');
+          if (dbEditSource) {
+            rawEditCsv = await resolveStorageContent(dbEditSource);
             hasEditInDb = true;
+          } else {
+            // Respaldo: si el registro activo no tiene borrador, verificar el historial vinculado de la biblioteca
+            const activeHistId = getActiveProcessHistoryIdSync();
+            if (activeHistId) {
+              const { data: histRow } = await supabase
+                .from('ClientsSERVEX_Process_History')
+                .select('csv_edit_raw, csv_new_raw')
+                .eq('id', activeHistId)
+                .maybeSingle();
+
+              const histEditSource =
+                (histRow?.csv_edit_raw && String(histRow.csv_edit_raw).trim() ? histRow.csv_edit_raw : '') ||
+                (histRow?.csv_new_raw && String(histRow.csv_new_raw).trim() ? histRow.csv_new_raw : '');
+              if (histEditSource) {
+                rawEditCsv = await resolveStorageContent(histEditSource);
+                hasEditInDb = true;
+              }
+            }
           }
           if (!rawBaseCsv && !rawEditCsv && (dbRecord.XM_CET_import || dbRecord.xml_raw)) {
             const rawXml = await resolveStorageContent(dbRecord.XM_CET_import || dbRecord.xml_raw);
@@ -740,15 +761,17 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       } catch (_) {}
 
       if (!rawBaseCsv && typeof window !== 'undefined') {
-        rawBaseCsv = sessionStorage.getItem('csv_raw') || '';
+        const localBase = sessionStorage.getItem('csv_raw') || '';
+        rawBaseCsv = localBase ? await resolveStorageContent(localBase) : '';
       }
       if (!rawEditCsv && typeof window !== 'undefined') {
         const tKeySync = getActiveTenantKeySync();
-        rawEditCsv =
+        const localEdit =
           sessionStorage.getItem('csv_edit_raw') ||
           localStorage.getItem(`csv_edit_raw_${tKeySync}`) ||
           (await vaultGet(`csv_edit_raw_${tKeySync}`)) ||
           '';
+        rawEditCsv = localEdit ? await resolveStorageContent(localEdit) : '';
       }
 
       if (!rawBaseCsv && rawEditCsv) {

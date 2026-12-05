@@ -12,12 +12,10 @@ import {
   Copy,
   Check,
   Search,
-  Download,
   ChevronLeft,
   ChevronRight,
   Filter
 } from 'lucide-react';
-import Papa from 'papaparse';
 
 /**
  * Componente AiAnomalyReportCard
@@ -210,31 +208,6 @@ export default function AiAnomalyReportCard({
     }
   };
 
-  const handleDownloadAnomaliesCsv = () => {
-    if (!anomalies.length) return;
-    const csvData = anomalies.map(a => ({
-      'Model #': a.model_id,
-      'Severity': a.severity,
-      'Type': a.type,
-      'Title': a.title,
-      'Field / Option': a.column_name,
-      'Old Value': a.old_value,
-      'New Value': a.new_value,
-      'Variation %': a.pct_change !== null ? `${a.pct_change}%` : '---',
-      'Description': a.description
-    }));
-    const csv = Papa.unparse(csvData, { delimiter: ';' });
-    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Catalog_Anomalies_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
@@ -254,20 +227,6 @@ export default function AiAnomalyReportCard({
               Automatic identification of extreme price jumps, $0 values, empty cells, and potential typographical errors across the updated matrix.
             </p>
           </div>
-
-          {anomalies.length > 0 && (
-            <button
-              onClick={handleDownloadAnomaliesCsv}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border transition-all cursor-pointer shadow-2xs ${isDarkMode
-                ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
-                : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
-                }`}
-              title="Download anomalies and inconsistencies list in CSV"
-            >
-              <Download size={13} />
-              <span>Export Anomalies (.csv)</span>
-            </button>
-          )}
         </div>
 
         {/* Barra divisoria con badge */}

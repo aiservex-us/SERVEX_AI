@@ -511,7 +511,7 @@ function AiCatalogIngestionReport({
       {/* ── CONCLUSIÓN Y BARRA DE ACCIÓN RÁPIDA DE LA IA ── */}
       <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-lg border space-y-3 transition-colors`}>
         <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
-          The master catalog is ready in memory and registered in <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Historial de Procesos &amp; Catálogos</strong>. You can query products directly in this chat, or open <code className="font-mono text-[12px]">/exportCETcsv</code> for the matrix preview and complementary Excel download:
+          The master catalog is ready in memory and registered in <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Historial de Procesos &amp; Catálogos</strong>. You can query products directly in this chat or preview the XML catalog in matrix format:
         </p>
 
         {/* Barra de Acción Rápida: únicamente /exportCETcsv */}
@@ -522,7 +522,7 @@ function AiCatalogIngestionReport({
             className={`px-3 py-1.5 rounded-md ${isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white font-bold' : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b] font-bold'} border shadow-2xs flex items-center gap-1.5 text-xs transition-all hover:scale-[1.02] cursor-pointer`}
           >
             <Download size={13} />
-            <span>/exportCETcsv (Preview &amp; Complementary Excel)</span>
+            <span>Preview XML in Matrix</span>
           </button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { supabase, resolveXmlContent, uploadToCatalogsStorage, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getAuthHeaders } from '@/app/lib/supabaseClient';
+import { supabase, resolveXmlContent, resolveStorageContent, uploadToCatalogsStorage, upsertGeneralProcessRecord, getActiveTenantKey, getActiveTenantKeySync, getActiveProcessHistoryIdSync, getAuthHeaders } from '@/app/lib/supabaseClient';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   RefreshCw, 
@@ -711,7 +711,6 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
         if (typeof window !== 'undefined') {
           try {
             sessionStorage.setItem('csv_raw', csvString);
-            sessionStorage.setItem('csv_edit_raw', csvString);
           } catch (_) {}
           window.dispatchEvent(new CustomEvent('catalogMatrixUpdated', {
             detail: { headers, csvRaw: csvString }
@@ -731,14 +730,36 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
           }).catch(() => {});
         } catch (_) {}
 
-        await upsertGeneralProcessRecord(
-          {
+        // Preservar intacto cualquier csv_edit_raw o csv_new_raw ya guardado en la sesión/biblioteca
+        let hasExistingEdits = false;
+        let hasExistingBase = false;
+        try {
+          const { data: existingRow } = await supabase
+            .from('ClientsSERVEX_General_Procces')
+            .select('csv_raw, csv_edit_raw, csv_new_raw')
+            .eq('company_name', tenantKey)
+            .order('id', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          hasExistingBase = !!(existingRow?.csv_raw && String(existingRow.csv_raw).trim());
+          hasExistingEdits = !!(
+            (existingRow?.csv_edit_raw && String(existingRow.csv_edit_raw).trim()) ||
+            (existingRow?.csv_new_raw && String(existingRow.csv_new_raw).trim())
+          );
+        } catch (_) {}
+
+        if (!hasExistingBase) {
+          const payload = {
             company_name: tenantKey,
-            csv_raw: csvString,
-            csv_edit_raw: csvString
-          },
-          tenantKey
-        );
+            csv_raw: csvString
+          };
+          // Solo inicializar csv_edit_raw si no existen cambios previos guardados
+          if (!hasExistingEdits) {
+            payload.csv_edit_raw = csvString;
+          }
+          await upsertGeneralProcessRecord(payload, tenantKey);
+        }
       }
     } catch (err) {
       console.warn('⚠️ Error guardando csv_raw de la matriz:', err);
@@ -825,47 +846,74 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
         { total_products: rowsToSave.length, target_column: 'csv_edit_raw' }
       );
 
-      // Consultar en ClientsSERVEX_General_Procces si ya existe csv_raw / csv_edit_raw para este usuario/tenant
+      // Consultar la fila activa más reciente en ClientsSERVEX_General_Procces (y respaldo en ClientsSERVEX_Process_History)
+      // para preservar exactamente los mismos cambios que carga la Biblioteca de Catálogos
       const tenantKey = await getActiveTenantKey();
-      let editCsvToUse = csv;
+      let resolvedBaseCsv = csv;
+      let resolvedEditCsv = '';
+
       try {
         const { data: existingRow } = await supabase
           .from('ClientsSERVEX_General_Procces')
-          .select('csv_raw, csv_edit_raw')
+          .select('id, csv_raw, csv_edit_raw, csv_new_raw')
           .eq('company_name', tenantKey)
+          .order('id', { ascending: false })
+          .limit(1)
           .maybeSingle();
 
-        const baseCsvToStore = (existingRow?.csv_raw && String(existingRow.csv_raw).trim())
-          ? existingRow.csv_raw
-          : csv;
+        const rawBaseRef = existingRow?.csv_raw && String(existingRow.csv_raw).trim() ? existingRow.csv_raw : '';
+        let rawEditRef =
+          (existingRow?.csv_edit_raw && String(existingRow.csv_edit_raw).trim() ? existingRow.csv_edit_raw : '') ||
+          (existingRow?.csv_new_raw && String(existingRow.csv_new_raw).trim() ? existingRow.csv_new_raw : '');
 
-        const hasExistingEditInDb = !!(existingRow?.csv_edit_raw && String(existingRow.csv_edit_raw).trim());
-        editCsvToUse = hasExistingEditInDb ? existingRow.csv_edit_raw : baseCsvToStore;
+        // Si en la sesión activa no hay borrador, revisar el historial activo de la biblioteca
+        if (!rawEditRef) {
+          const activeHistId = getActiveProcessHistoryIdSync();
+          if (activeHistId) {
+            const { data: histRow } = await supabase
+              .from('ClientsSERVEX_Process_History')
+              .select('csv_edit_raw, csv_new_raw, csv_raw')
+              .eq('id', activeHistId)
+              .maybeSingle();
 
-        // Copiar de forma exacta y directa csv_raw -> csv_edit_raw en la fila del tenant
-        await supabase
-          .from('ClientsSERVEX_General_Procces')
-          .update({
-            csv_raw: baseCsvToStore,
-            csv_edit_raw: editCsvToUse
-          })
-          .eq('company_name', tenantKey);
+            if (histRow) {
+              rawEditRef =
+                (histRow.csv_edit_raw && String(histRow.csv_edit_raw).trim() ? histRow.csv_edit_raw : '') ||
+                (histRow.csv_new_raw && String(histRow.csv_new_raw).trim() ? histRow.csv_new_raw : '');
+            }
+          }
+        }
+
+        if (rawBaseRef) {
+          const resolved = await resolveStorageContent(rawBaseRef);
+          if (resolved && resolved.trim()) resolvedBaseCsv = resolved;
+        }
+        if (rawEditRef) {
+          const resolved = await resolveStorageContent(rawEditRef);
+          if (resolved && resolved.trim()) resolvedEditCsv = resolved;
+        }
+
+        // Solo inicializar en DB si falta csv_raw o si realmente no existe ningún borrador previo
+        if (!rawBaseRef || !rawEditRef) {
+          const initPayload = { company_name: tenantKey };
+          if (!rawBaseRef) initPayload.csv_raw = csv;
+          if (!rawEditRef) initPayload.csv_edit_raw = resolvedBaseCsv;
+          await upsertGeneralProcessRecord(initPayload, tenantKey);
+        }
       } catch (dbErr) {
-        console.warn('⚠️ Error copiando csv_raw a csv_edit_raw en Supabase:', dbErr);
+        console.warn('⚠️ Error sincronizando matriz antes de abrir el editor:', dbErr);
       }
 
       if (typeof window !== 'undefined') {
         try {
-          sessionStorage.setItem('csv_raw', csv);
-          sessionStorage.setItem('csv_edit_raw', editCsvToUse);
-          localStorage.setItem(`csv_edit_raw_${tenantKey}`, editCsvToUse);
+          sessionStorage.setItem('csv_raw', resolvedBaseCsv);
+          if (resolvedEditCsv) {
+            sessionStorage.setItem('csv_edit_raw', resolvedEditCsv);
+            localStorage.setItem(`csv_edit_raw_${tenantKey}`, resolvedEditCsv);
+          }
         } catch (_) {}
 
-        window.dispatchEvent(
-          new CustomEvent('openCatalogEditor', {
-            detail: { csvRaw: csv, csvEditRaw: editCsvToUse }
-          })
-        );
+        window.dispatchEvent(new CustomEvent('openCatalogEditor'));
       }
     } catch (err) {
       console.error('Error al abrir el Editor de Catálogo:', err);

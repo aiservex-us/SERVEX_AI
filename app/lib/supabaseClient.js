@@ -1216,7 +1216,7 @@ export async function restoreProcessHistoryToWorkspace(historyId, options = {}) 
         XM_CET_import: rec.XM_CET_import || rec.xml_raw || null,
         csv_raw: rec.csv_raw || null,
         csv_new_raw: rec.csv_new_raw || null,
-        csv_edit_raw: rec.csv_edit_raw || rec.csv_raw || null,
+        csv_edit_raw: rec.csv_edit_raw || rec.csv_new_raw || rec.csv_raw || null,
         CSV_final: rec.CSV_final || null,
         xml_actualizer_raw: rec.xml_actualizer_raw || null,
         xml_structure_context: rec.xml_structure_context || null,

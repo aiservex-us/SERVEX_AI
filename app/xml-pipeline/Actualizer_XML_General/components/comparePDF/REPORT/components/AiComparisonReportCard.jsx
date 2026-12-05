@@ -8,7 +8,6 @@ import {
   PlusCircle,
   MinusCircle,
   Search,
-  Download,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -19,7 +18,6 @@ import {
   FileCode2,
   AlertCircle
 } from 'lucide-react';
-import Papa from 'papaparse';
 
 /**
  * Componente AiComparisonReportCard
@@ -110,28 +108,6 @@ export default function AiComparisonReportCard({
     return '---';
   };
 
-  // Descarga de las diferencias en CSV
-  const handleDownloadDiffCsv = () => {
-    if (!changes.length) return;
-    const csvData = changes.map(c => ({
-      'Model #': c.model_id,
-      'Field / Option': c.column_name || c.original_column_name,
-      'Old Value': c.old_value,
-      'New Value': c.new_value,
-      'Impact %': getImpact(c)
-    }));
-    const csv = Papa.unparse(csvData, { delimiter: ';' });
-    const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Catalog_Audit_Diffs_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
@@ -203,21 +179,8 @@ export default function AiComparisonReportCard({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleDownloadDiffCsv}
-              disabled={!changes.length}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs ${isDarkMode
-                ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
-                : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
-                }`}
-              title="Download only detected differences in CSV"
-            >
-              <Download size={13} />
-              <span>Export Discrepancies (.csv)</span>
-            </button>
-
-            {changes.length > 0 && !isXmlInjected && onInjectXml && (
+          {changes.length > 0 && !isXmlInjected && onInjectXml && (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={onInjectXml}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border transition-all cursor-pointer shadow-2xs ${isDarkMode
@@ -229,8 +192,8 @@ export default function AiComparisonReportCard({
                 <FileCode2 size={13} />
                 <span>Inject into XML ({changes.length})</span>
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Separador tipo sub-barra de sección */}
