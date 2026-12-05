@@ -242,9 +242,6 @@ export default function AiAnomalyReportCard({
               ? 'bg-white/10 text-zinc-100 border border-white/20'
               : 'bg-slate-100 text-slate-800 border border-slate-300'
             }`}>
-            {criticalCount > 0 && (
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-rose-500/80 mr-1 shrink-0" />
-            )}
             {anomalies.length === 0 ? '100% Safe Catalog' : `${anomalies.length} Unusual Cases`}
           </span>
         </div>
@@ -267,11 +264,11 @@ export default function AiAnomalyReportCard({
             <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Critical Risk
             </span>
-            <span className={`text-base font-mono font-extrabold mt-0.5 inline-flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-              <span>{criticalCount}</span>
-              {criticalCount > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500/80 inline-block" title="Critical issues detected" />
-              )}
+            <span className={`text-base font-mono font-extrabold mt-0.5 block ${criticalCount > 0
+              ? isDarkMode ? 'text-rose-400' : 'text-rose-600'
+              : isDarkMode ? 'text-white' : 'text-slate-900'
+              }`}>
+              {criticalCount}
             </span>
             <span className={`text-[9px] font-medium block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               $0 prices or drops &gt; 40%
@@ -333,7 +330,7 @@ export default function AiAnomalyReportCard({
                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border-slate-200'
                   }`}
               >
-                <AlertTriangle size={11} className={criticalCount > 0 ? 'text-rose-400/80' : 'opacity-70'} />
+                <AlertTriangle size={11} className="opacity-70" />
                 <span>Critical ({criticalCount})</span>
               </button>
 
@@ -395,28 +392,21 @@ export default function AiAnomalyReportCard({
                 return (
                   <div
                     key={`${anom.model_id}-${anom.column_name}-${idx}`}
-                    className={`p-3 rounded-lg border transition-all shadow-2xs ${isCrit
-                      ? isDarkMode
-                        ? 'bg-white/[0.03] border-white/15 hover:border-white/25 border-l-2 border-l-rose-500/80'
-                        : 'bg-white border-slate-200 hover:border-slate-400 border-l-2 border-l-rose-500/80'
-                      : isDarkMode
-                        ? 'bg-white/[0.03] border-white/10 hover:border-white/25'
-                        : 'bg-white border-slate-200 hover:border-slate-400'
+                    className={`p-3 rounded-lg border transition-all shadow-2xs ${isDarkMode
+                      ? 'bg-[#09090b]/45 backdrop-blur-md border-white/10 hover:border-white/25'
+                      : 'bg-white/80 backdrop-blur-md border-slate-200 hover:border-slate-300'
                       }`}
                   >
                     <div className={`flex flex-wrap items-center justify-between gap-2 border-b pb-2 ${isDarkMode ? 'border-white/10' : 'border-slate-100'}`}>
                       <div className="flex items-center gap-2">
-                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase border tracking-wider inline-flex items-center ${isCrit
+                        <span className={`text-[10px] font-mono font-bold uppercase tracking-wider ${isCrit
                           ? isDarkMode
-                            ? 'bg-white/10 text-zinc-100 border-white/20'
-                            : 'bg-slate-100 text-slate-800 border-slate-300'
+                            ? 'text-rose-400'
+                            : 'text-rose-600'
                           : isDarkMode
-                            ? 'bg-white/5 text-zinc-300 border-white/15'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                            ? 'text-zinc-400'
+                            : 'text-slate-500'
                           }`}>
-                          {isCrit && (
-                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-rose-500/80 mr-1.5 shrink-0" />
-                          )}
                           {isCrit ? 'Critical' : 'Warning'}
                         </span>
                         <h4 className={`text-[11.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -425,7 +415,7 @@ export default function AiAnomalyReportCard({
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        <span className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-white text-zinc-950 shadow-2xs' : 'bg-slate-900 text-white'}`}>
+                        <span className={`font-mono text-[11px] font-bold tracking-wide ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                           {anom.model_id}
                         </span>
                         <button
@@ -433,8 +423,8 @@ export default function AiAnomalyReportCard({
                           onClick={() => handleCopySku(anom.model_id)}
                           title="Copy SKU"
                           className={`p-1 rounded transition-colors cursor-pointer ${isDarkMode
-                            ? 'text-zinc-500 hover:text-white hover:bg-white/10'
-                            : 'text-zinc-400 hover:text-zinc-900 hover:bg-slate-200'
+                            ? 'text-zinc-500 hover:text-white'
+                            : 'text-zinc-400 hover:text-zinc-900'
                             }`}
                         >
                           {copiedSku === anom.model_id ? (
@@ -450,12 +440,12 @@ export default function AiAnomalyReportCard({
                       {anom.description}
                     </p>
 
-                    <div className={`flex flex-wrap items-center gap-2.5 mt-2 pt-2 border-t ${isDarkMode ? 'border-white/10' : 'border-slate-100'} text-[10.5px]`}>
+                    <div className={`flex flex-wrap items-center gap-3 mt-2 pt-2 border-t ${isDarkMode ? 'border-white/10' : 'border-slate-100'} text-[10.5px]`}>
                       <div className="flex items-center gap-1.5">
                         <span className={`text-[9.5px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
                           Field:
                         </span>
-                        <span className={`font-mono px-1.5 py-0.5 rounded text-[10px] border ${isDarkMode ? 'bg-white/10 border-white/15 text-zinc-200' : 'bg-slate-100 border-slate-200 text-slate-800'}`}>
+                        <span className={`font-mono text-[10.5px] font-medium ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
                           {anom.column_name}
                         </span>
                       </div>
@@ -483,13 +473,13 @@ export default function AiAnomalyReportCard({
                           <span className={`text-[9.5px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
                             Variation:
                           </span>
-                          <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${anom.pct_change < 0
+                          <span className={`font-mono text-[10.5px] font-bold ${anom.pct_change < 0
                             ? isDarkMode
-                              ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                              ? 'text-rose-400'
+                              : 'text-rose-600'
                             : isDarkMode
-                              ? 'bg-white/10 text-zinc-100 border-white/15'
-                              : 'bg-slate-100 text-slate-800 border-slate-200'
+                              ? 'text-emerald-400'
+                              : 'text-emerald-600'
                             }`}>
                             {anom.pct_change > 0 ? `+${anom.pct_change}%` : `${anom.pct_change}%`}
                           </span>
