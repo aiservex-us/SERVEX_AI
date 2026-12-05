@@ -132,113 +132,59 @@ export default function AiComparisonReportCard({
     URL.revokeObjectURL(url);
   };
 
-  const [isDownloadingXml, setIsDownloadingXml] = useState(false);
-
-  const handleDownloadUpdatedXml = async () => {
-    try {
-      setIsDownloadingXml(true);
-      let xmlContent = typeof window !== 'undefined' ? sessionStorage.getItem('xml_actualizer_raw') : null;
-      if (!xmlContent) {
-        const { supabase, getActiveTenantKey } = await import('@/app/lib/supabaseClient');
-        const tenantKey = await getActiveTenantKey();
-        const { data } = await supabase
-          .from('ClientsSERVEX_General_Procces')
-          .select('xml_actualizer_raw, xml_raw, XM_CET_import')
-          .eq('company_name', tenantKey)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        xmlContent = data?.xml_actualizer_raw || data?.xml_raw || data?.XM_CET_import;
-      }
-
-      if (!xmlContent) {
-        alert("No XML content available for download.");
-        setIsDownloadingXml(false);
-        return;
-      }
-
-      if (typeof xmlContent === 'string' && (xmlContent.startsWith('http://') || xmlContent.startsWith('https://') || xmlContent.startsWith('[STORAGE_URL]:'))) {
-        const cleanUrl = xmlContent.replace('[STORAGE_URL]:', '').trim();
-        const res = await fetch(cleanUrl);
-        if (res.ok) xmlContent = await res.text();
-      }
-
-      const blob = new Blob([xmlContent], { type: 'application/xml;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `General_Procces_actualizado_${new Date().toISOString().slice(0, 10)}.xml`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error("[-] Error descargando XML actualizado:", err);
-    } finally {
-      setIsDownloadingXml(false);
-    }
-  };
-
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
       className={`mt-3 w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
-      {/* ── BLOQUE 1: KPIS DE AUDITORÍA MATRICIAL (IDÉNTICO A AiCatalogIngestionReport) ── */}
-      <div
-        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
-          ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-          : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'
-          } backdrop-blur-md rounded-none border transition-colors`}
-      >
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-none">
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
-            <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
-              Prices / Cells
-            </span>
-            <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
-              {changesCount.toLocaleString()}
-            </span>
-            <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
-              Modifications detected
-            </span>
-          </div>
+      {/* ── BLOQUE 1: KPIS DE AUDITORÍA MATRICIAL DIRECTAMENTE SOBRE EL FONDO DEL CHAT (SIN CONTENEDOR EXTERNO) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-none">
+        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+          <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
+            Prices / Cells
+          </span>
+          <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
+            {changesCount.toLocaleString()}
+          </span>
+          <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
+            Modifications detected
+          </span>
+        </div>
 
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
-            <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
-              New Products
-            </span>
-            <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
-              +{newCount.toLocaleString()}
-            </span>
-            <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
-              Catalog additions
-            </span>
-          </div>
+        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+          <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
+            New Products
+          </span>
+          <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
+            +{newCount.toLocaleString()}
+          </span>
+          <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
+            Catalog additions
+          </span>
+        </div>
 
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
-            <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
-              Discontinued
-            </span>
-            <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
-              -{deletedCount.toLocaleString()}
-            </span>
-            <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
-              Catalog removals
-            </span>
-          </div>
+        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+          <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
+            Discontinued
+          </span>
+          <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
+            -{deletedCount.toLocaleString()}
+          </span>
+          <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
+            Catalog removals
+          </span>
+        </div>
 
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
-            <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
-              Models Evaluated
-            </span>
-            <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
-              {totalEvaluated.toLocaleString()}
-            </span>
-            <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
-              Common catalog SKUs
-            </span>
-          </div>
+        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+          <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
+            Models Evaluated
+          </span>
+          <span className={`text-base font-extrabold ${isDarkMode ? 'text-white' : 'text-slate-900'} font-mono block mt-0.5`}>
+            {totalEvaluated.toLocaleString()}
+          </span>
+          <span className={`text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-medium block`}>
+            Common catalog SKUs
+          </span>
         </div>
       </div>
 
@@ -274,7 +220,7 @@ export default function AiComparisonReportCard({
               <span>Export Discrepancies (.csv)</span>
             </button>
 
-            {changes.length > 0 && !isXmlInjected && onInjectXml ? (
+            {changes.length > 0 && !isXmlInjected && onInjectXml && (
               <button
                 onClick={onInjectXml}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-xs font-bold border transition-all cursor-pointer shadow-2xs ${isDarkMode
@@ -285,19 +231,6 @@ export default function AiComparisonReportCard({
               >
                 <FileCode2 size={13} />
                 <span>Inject into XML ({changes.length})</span>
-              </button>
-            ) : (
-              <button
-                onClick={handleDownloadUpdatedXml}
-                disabled={isDownloadingXml}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-xs font-bold border transition-all cursor-pointer shadow-2xs ${isDarkMode
-                  ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
-                  : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
-                  }`}
-                title="Download the master XML with injected modifications ready for CET Designer"
-              >
-                <FileCode2 size={13} />
-                <span>{isDownloadingXml ? 'Downloading...' : 'Download Updated .xml'}</span>
               </button>
             )}
           </div>
@@ -432,13 +365,10 @@ export default function AiComparisonReportCard({
                             className={`transition-colors duration-150 ${isDarkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-slate-50'
                               }`}
                           >
-                            {/* Model # (SKU) */}
+                            {/* Model # (SKU) — texto limpio sin contenedor */}
                             <td className="py-2 px-3 whitespace-nowrap">
                               <div className="flex items-center gap-1.5">
-                                <span className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-none tracking-wide ${isDarkMode
-                                  ? 'bg-white text-zinc-950 shadow-2xs'
-                                  : 'bg-slate-900 text-white'
-                                  }`}>
+                                <span className={`font-mono text-[11px] font-bold tracking-wide ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                                   {c.model_id}
                                 </span>
                                 <button
@@ -446,8 +376,8 @@ export default function AiComparisonReportCard({
                                   onClick={() => handleCopySku(c.model_id)}
                                   title="Copy SKU"
                                   className={`p-1 rounded-none transition-colors cursor-pointer ${isDarkMode
-                                    ? 'text-zinc-500 hover:text-white hover:bg-white/10'
-                                    : 'text-zinc-400 hover:text-zinc-900 hover:bg-slate-200'
+                                    ? 'text-zinc-500 hover:text-white'
+                                    : 'text-zinc-400 hover:text-zinc-900'
                                     }`}
                                 >
                                   {copiedSku === c.model_id ? (
@@ -459,14 +389,9 @@ export default function AiComparisonReportCard({
                               </div>
                             </td>
 
-                            {/* Campo / Opción */}
-                            <td className="py-2 px-3">
-                              <span className={`inline-block px-1.5 py-0.5 rounded-none text-[10px] font-mono font-medium border ${isDarkMode
-                                ? 'bg-white/10 border-white/15 text-zinc-200'
-                                : 'bg-slate-100 border-slate-200 text-slate-700'
-                                }`}>
-                                {c.column_name || c.original_column_name || 'List Price'}
-                              </span>
+                            {/* Campo / Opción — texto limpio sin contenedor */}
+                            <td className={`py-2 px-3 font-mono text-[11px] font-medium ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                              {c.column_name || c.original_column_name || 'List Price'}
                             </td>
 
                             {/* Base Anterior */}
@@ -481,22 +406,22 @@ export default function AiComparisonReportCard({
                               {formatVal(c.new_value)}
                             </td>
 
-                            {/* Variación */}
+                            {/* Variación — solo texto coloreado (verde aumento / rojo disminución) sin contenedor */}
                             <td className="py-2 px-3 text-center">
-                              <span className={`px-1.5 py-0.5 rounded-none text-[10px] font-mono font-bold inline-flex items-center gap-1 border shadow-2xs ${isPositive
+                              <span className={`text-[11px] font-mono font-bold inline-flex items-center gap-1 ${isPositive
                                 ? isDarkMode
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  ? 'text-emerald-400'
+                                  : 'text-emerald-700'
                                 : isNegative
                                   ? isDarkMode
-                                    ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                    ? 'text-rose-400'
+                                    : 'text-rose-600'
                                   : isDarkMode
-                                    ? 'bg-white/5 text-zinc-400 border-white/10'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                    ? 'text-zinc-400'
+                                    : 'text-slate-500'
                                 }`}>
-                                {isPositive && <TrendingUp size={10} />}
-                                {isNegative && <TrendingDown size={10} />}
+                                {isPositive && <TrendingUp size={11} />}
+                                {isNegative && <TrendingDown size={11} />}
                                 {impact}
                               </span>
                             </td>
