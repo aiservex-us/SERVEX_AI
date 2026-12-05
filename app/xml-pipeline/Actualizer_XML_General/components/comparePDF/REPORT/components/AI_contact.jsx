@@ -3851,51 +3851,125 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     }
   }, [apiURL, downloadingAuditPdfId]);
 
-  // Descarga directa de la matriz actualizada en Excel estilizado (.xlsx) desde el chat principal
+  // Descarga directa del XML actualizado (xml_actualizer_raw) convertido al Excel exacto de Export Data Client (.xlsx)
   const handleDownloadUpdatedExcel = useCallback(async (auditMeta = null, msgId = null) => {
     if (downloadingExcelId) return;
     setDownloadingExcelId(msgId || 'active');
 
     try {
       const tenantKey = await getActiveTenantKey();
-      let rawCsv =
-        dbCsvNewRaw ||
-        (typeof window !== 'undefined' ? (sessionStorage.getItem('csv_new_raw') || sessionStorage.getItem('csv_edit_raw')) : null) ||
-        dbCsvRaw ||
-        null;
+      let updatedXmlStr = '';
+      let detectedCatalogName = auditMeta?.catalog_name || activeCatalogRef.current || '';
 
-      if (!rawCsv) {
+      // 1. Prioridad máxima: XML actualizado certificado en memoria viva (__LATEST_CERTIFIED_XML__)
+      if (typeof window !== 'undefined' && window.__LATEST_CERTIFIED_XML__?.xml) {
+        const memXml = String(window.__LATEST_CERTIFIED_XML__.xml || '');
+        if (memXml.includes('<')) {
+          updatedXmlStr = memXml;
+          if (!detectedCatalogName && window.__LATEST_CERTIFIED_XML__.catalogName) {
+            detectedCatalogName = window.__LATEST_CERTIFIED_XML__.catalogName;
+          }
+        }
+      }
+
+      // 2. Verificar sessionStorage (xml_actualizer_raw, resolviendo si es [STORAGE_URL]:)
+      if (!updatedXmlStr && typeof window !== 'undefined') {
+        try {
+          const sessXml = sessionStorage.getItem('xml_actualizer_raw');
+          if (sessXml && sessXml.trim()) {
+            const resolved = await resolveStorageContent(sessXml);
+            if (resolved && resolved.includes('<')) {
+              updatedXmlStr = resolved;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 3. Consultar en Supabase (xml_actualizer_raw prioritario, fallback a xml_raw / XM_CET_import)
+      let dbRowCache = null;
+      if (!updatedXmlStr) {
         const { data: row } = await supabase
           .from('ClientsSERVEX_General_Procces')
-          .select('csv_new_raw, csv_edit_raw, csv_raw')
+          .select('xml_actualizer_raw, xml_raw, XM_CET_import, csv_new_raw, csv_edit_raw, csv_raw, xml_name, file_name')
           .eq('company_name', tenantKey)
           .order('id', { ascending: false })
           .limit(1)
           .maybeSingle();
-        rawCsv = row?.csv_new_raw || row?.csv_edit_raw || row?.csv_raw || null;
+
+        dbRowCache = row || null;
+        if (!detectedCatalogName && (row?.xml_name || row?.file_name)) {
+          detectedCatalogName = row.xml_name || row.file_name;
+        }
+        const xmlRef = row?.xml_actualizer_raw || row?.xml_raw || row?.XM_CET_import || null;
+        if (xmlRef) {
+          const resolved = await resolveStorageContent(xmlRef);
+          if (resolved && resolved.includes('<')) {
+            updatedXmlStr = resolved;
+          }
+        }
       }
 
-      if (rawCsv) {
-        rawCsv = await resolveStorageContent(rawCsv);
+      // 4. Fallback al endpoint del backend si el XML no estaba en memoria ni en BD
+      if (!updatedXmlStr) {
+        try {
+          const backRes = await fetch(
+            `${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/agent/download-xml?company_name=${encodeURIComponent(tenantKey)}`,
+            { headers: getAuthHeaders() }
+          );
+          if (backRes.ok) {
+            const fetchedXml = await backRes.text();
+            if (fetchedXml && fetchedXml.includes('<')) {
+              updatedXmlStr = fetchedXml;
+            }
+          }
+        } catch (_) {}
       }
 
-      if (!rawCsv || !String(rawCsv).trim()) {
-        throw new Error('No updated matrix data available for Excel export.');
+      let headers = [];
+      let rawRows = [];
+
+      // 5. Convertir el XML actualizado directamente a la matriz canónica (idéntica a Export Data Client)
+      if (updatedXmlStr && updatedXmlStr.includes('<')) {
+        const matrix = parseXmlToCatalogMatrix(updatedXmlStr, { includeCsvString: false });
+        if (matrix?.allHeaders?.length && matrix?.rows?.length) {
+          headers = matrix.allHeaders;
+          rawRows = matrix.rows;
+        }
       }
 
-      const cleanCsv = String(rawCsv).trim().replace(/^\uFEFF/, '');
-      const firstLine = cleanCsv.split('\n')[0] || '';
-      const delim = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ';' : ',';
-      const parsed = Papa.parse(cleanCsv, {
-        header: true,
-        delimiter: delim,
-        skipEmptyLines: true,
-      });
-
-      const headers = (parsed.meta?.fields || []).map(h => String(h || '').trim()).filter(Boolean);
-      const rawRows = Array.isArray(parsed.data) ? parsed.data : [];
+      // Fallback secundario a CSV solo si el XML no se pudo parsear
       if (!headers.length || !rawRows.length) {
-        throw new Error('Matrix CSV is empty or has no readable columns.');
+        let rawCsv =
+          dbCsvNewRaw ||
+          (typeof window !== 'undefined' ? (sessionStorage.getItem('csv_new_raw') || sessionStorage.getItem('csv_edit_raw')) : null) ||
+          dbRowCache?.csv_new_raw ||
+          dbRowCache?.csv_edit_raw ||
+          dbRowCache?.csv_raw ||
+          dbCsvRaw ||
+          null;
+
+        if (rawCsv) {
+          rawCsv = await resolveStorageContent(rawCsv);
+        }
+        if (!rawCsv || !String(rawCsv).trim()) {
+          throw new Error('No updated XML or matrix data available for Excel export.');
+        }
+
+        const cleanCsv = String(rawCsv).trim().replace(/^\uFEFF/, '');
+        const firstLine = cleanCsv.split('\n')[0] || '';
+        const delim = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ';' : ',';
+        const parsed = Papa.parse(cleanCsv, {
+          header: true,
+          delimiter: delim,
+          skipEmptyLines: true,
+        });
+
+        headers = (parsed.meta?.fields || []).map(h => String(h || '').trim()).filter(Boolean);
+        rawRows = Array.isArray(parsed.data) ? parsed.data : [];
+      }
+
+      if (!headers.length || !rawRows.length) {
+        throw new Error('Updated XML catalog has no readable products for Excel export.');
       }
 
       const BASE_FIXED = ['Model #', 'List Price', 'Weight', 'Classic/ Premium', 'Model Name'];
@@ -3905,7 +3979,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           const val = row[h];
           const isNumericCol = !BASE_FIXED.includes(h) || isBasePriceColumn(h);
           if (isNumericCol) {
-            const num = parseFloat(String(val ?? '').replace(/[$,\s]/g, ''));
+            const num = typeof val === 'number' ? val : parseFloat(String(val ?? '').replace(/[$,\s]/g, ''));
             cleanRow[h] = !isNaN(num) && isFinite(num) && num > 0 ? num : '';
           } else {
             cleanRow[h] = val !== undefined && val !== null ? String(val) : '';
@@ -3917,8 +3991,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       recordClientAction({
         companyName: tenantKey,
         eventType: 'DOWNLOAD_EXCEL',
-        title: 'Descarga de Matriz Excel Actualizada (.xlsx)',
-        description: `El usuario descargó la matriz actualizada en Excel (${rowsToExport.length} productos).`
+        title: 'Descarga de Matriz Excel desde XML Actualizado (.xlsx)',
+        description: `El usuario descargó el XML actualizado convertido a Excel (${rowsToExport.length} productos).`
       });
 
       const worksheet = XLSX.utils.json_to_sheet(rowsToExport, { header: headers });
@@ -3945,9 +4019,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         finalExcelBytes = rawExcelBuffer;
       }
 
-      const rawName = auditMeta?.catalog_name || activeCatalogRef.current || 'Catalog';
-      const cleanPrefix = String(rawName).replace(/\.xml$/i, '').replace(/[^A-Za-z0-9_-]+/g, '_').trim() || 'Catalog';
-      const fileName = `${cleanPrefix}-Updated-Matrix-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      const cleanPrefix = String(detectedCatalogName || 'Catalog').replace(/\.xml$/i, '').trim() || 'Catalog';
+      const fileName = `${cleanPrefix}-Editable-ALYSAsistemai-${new Date().toISOString().slice(0, 10)}.xlsx`;
 
       const blob = new Blob([finalExcelBytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8'
@@ -3958,14 +4031,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       a.download = fileName;
       document.body.appendChild(a);
       a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(blobUrl);
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+      }, 150);
     } catch (excelErr) {
       console.error('[-] Error descargando matriz Excel (.xlsx):', excelErr);
     } finally {
       setDownloadingExcelId(null);
     }
-  }, [downloadingExcelId, dbCsvNewRaw, dbCsvRaw]);
+  }, [apiURL, downloadingExcelId, dbCsvNewRaw, dbCsvRaw]);
 
   // Exportación directa de las discrepancias de auditoría (.csv) desde el chat principal
   const handleExportDiscrepanciesCsv = useCallback(async (auditMeta = null, msgId = null) => {
