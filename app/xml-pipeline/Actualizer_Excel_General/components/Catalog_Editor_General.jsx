@@ -1133,7 +1133,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           return true;
         }
 
-        // 1B. Coincidencia normalizada por tokens en `Model Name` (inmune a comas, guiones y orden de palabras)
+        // 1B. Coincidencia normalizada por tokens en `Model Name` (inmune a comas, guiones, orden y typos leves como "coffe" -> "coffee")
         const normQ = normalizeModelPhrase(rawQ);
         if (normQ) {
           const normRowBlob = normalizeModelPhrase(`${sku} ${modelName} ${classicPrem}`);
@@ -1141,8 +1141,40 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             return true;
           }
           const qTokens = normQ.split(' ').filter((t) => t.length >= 2 || /^\d+$/.test(t));
-          if (qTokens.length >= 2 && qTokens.every((t) => normRowBlob.includes(t))) {
-            return true;
+          const rowTokens = normRowBlob.split(' ').filter(Boolean);
+          if (qTokens.length >= 1) {
+            const matchesTokenLoose = (qt) => {
+              if (normRowBlob.includes(qt)) return true;
+              if (qt.length < 4 || /^\d+$/.test(qt)) return false;
+              return rowTokens.some((rt) => {
+                if (rt.length < 4 || Math.abs(rt.length - qt.length) > 2) return false;
+                if (rt.startsWith(qt) || qt.startsWith(rt)) return true;
+                // Tolerancia a 1 carácter de diferencia (ej. "coffe" vs "coffee")
+                let diffs = 0;
+                let i = 0;
+                let j = 0;
+                while (i < qt.length && j < rt.length) {
+                  if (qt[i] === rt[j]) {
+                    i++;
+                    j++;
+                  } else {
+                    diffs++;
+                    if (diffs > 1) return false;
+                    if (qt.length > rt.length) i++;
+                    else if (rt.length > qt.length) j++;
+                    else {
+                      i++;
+                      j++;
+                    }
+                  }
+                }
+                diffs += (qt.length - i) + (rt.length - j);
+                return diffs <= 1;
+              });
+            };
+            if (qTokens.every(matchesTokenLoose)) {
+              return true;
+            }
           }
         }
 
@@ -1326,7 +1358,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         // Determinar si el usuario está iniciando una NUEVA búsqueda/filtro global vs. editando la selección actual
         const isEditOrFollowUpIntent =
-          /\b(sube|subele|subeles|subir|incrementa|aumenta|baja|bajale|reduce|descuenta|fija|pon|ponle|cambia|ajusta|aplica|actualiza|quita|elimina|increase|decrease|set\s+to|add|subtract|a\s+estos|a\s+esos|de\s+estos|sobre\s+estos|en\s+los\s+productos\s+filtrados|de\s+los\s+filtrados|productos\s+filtrados|actualiza\s+todo|sube\s+todo|aumenta\s+todo|here|these|those)\b/i.test(
+          /\b(sube|subele|subeles|subir|incrementa|aumenta|baja|bajale|reduce|descuenta|fija|pon|ponle|cambia|ajusta|aplica|actualiza|quita|elimina|increase|decrease|set\s+to|add|subtract|a\s+estos|a\s+esos|de\s+estos|sobre\s+estos|que\s+filtraste|filtraste|filtrados|en\s+los\s+productos\s+filtrados|de\s+los\s+filtrados|productos\s+filtrados|actualiza\s+todo|sube\s+todo|aumenta\s+todo|here|these|those)\b/i.test(
             qLower
           ) || /([+-]?\s*\d+(?:\.\d+)?\s*%)|([+-]\s*\$?\s*\d+)/.test(qLower);
 

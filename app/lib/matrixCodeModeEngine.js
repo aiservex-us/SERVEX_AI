@@ -418,19 +418,24 @@ function resolveTargetColumnsForMutation(clauseText, criteria, previousOptionCol
   const basePriceCols = (headers || []).filter((h) => isBasePriceColumn(h));
   const optionCols = (headers || []).filter((h) => !BASE_HEADERS.includes(h) && !isBasePriceColumn(h) && !h.startsWith('_'));
 
+  const mentionsBaseAndOptionsBoth =
+    /\b(list\s*prices?|price\s*lists?|precios?\s*base|precio\s*de\s*lista)\b/i.test(clauseText) &&
+    /\b(options?\s*prices?|opciones(?:\s+de\s+precio)?|recargos?)\b/i.test(clauseText);
+
   const mentionsAllOptions =
-    /\b(todas?\s+las?\s+opciones(?:\s+de\s+precio)?|opciones\s+de\s+precio|precios?\s+de\s+opci[oó]n\w*|option\s+prices?|all\s+options|todos?\s+los?\s+recargos)\b/i.test(
+    /\b(todas?\s+las?\s+opciones(?:\s+de\s+precio)?|opciones\s+de\s+precio|precios?\s+de\s+opci[oó]n\w*|options?\s+prices?|all\s+options|todos?\s+los?\s+recargos)\b/i.test(
       clauseText
     );
   const mentionsAllBasePrices = /\b(todos?\s+los?\s+precios?\s+base|precios?\s+base|all\s+base\s+prices?|base\s+prices?)\b/i.test(
     clauseText
   );
   const mentionsAllCols =
-    !mentionsAllBasePrices &&
-    !mentionsAllOptions &&
-    /\b(toda\s+la\s+(?:tabla|matriz)|todas?\s+las?\s+columnas(?:\s+de\s+precio)?|todos?\s+los?\s+precios\s+y\s+opciones|(?:precio\s+)?base\s+y\s+opciones|list\s*price\s+y\s+(?:las\s+|todas\s+las\s+)?opciones|(?:actualiz\w*|sub[aei]\w*|aument\w*|increment\w*|baj[ae]\w*|reduc\w*|cambi\w*|ajust\w*|aplic\w*)\s+(?:el\s+valor\s+de\s+|los\s+precios?\s+de\s+|a\s+)?todo\b|(?:el\s+valor\s+de\s+todo|precios?\s+de\s+todo|a\s+todo\s+(?:un\s+)?[+-]?\d|todo\s+(?:a\s+)?(?:un\s+)?[+-]?\d)|todos?\s+los?\s+precios|all\s+columns|all\s+prices|(?:update|increase|raise|lower|adjust)\s+(?:everything|all\s+prices))\b/i.test(
-      clauseText
-    );
+    mentionsBaseAndOptionsBoth ||
+    (!mentionsAllBasePrices &&
+      !mentionsAllOptions &&
+      /\b(toda\s+la\s+(?:tabla|matriz)|todas?\s+las?\s+columnas(?:\s+de\s+precio)?|todos?\s+los?\s+precios\s+y\s+opciones|(?:precio\s+)?base\s+y\s+opciones|list\s*price\s+y\s+(?:las\s+|todas\s+las\s+)?opciones|(?:todas?\s+las?\s+)?options?\s*prices?\s+y\s+(?:el\s+)?list\s*price|(?:actualiz\w*|sub[aei]\w*|aument\w*|increment\w*|baj[ae]\w*|reduc\w*|cambi\w*|ajust\w*|aplic\w*)\s+(?:el\s+valor\s+de\s+|los\s+precios?\s+de\s+|a\s+)?todo\b|(?:el\s+valor\s+de\s+todo|precios?\s+de\s+todo|a\s+todo\s+(?:un\s+)?[+-]?\d|todo\s+(?:a\s+)?(?:un\s+)?[+-]?\d)|todos?\s+los?\s+precios|all\s+columns|all\s+prices|(?:update|increase|raise|lower|adjust)\s+(?:everything|all\s+prices))\b/i.test(
+        clauseText
+      ));
   if (mentionsAllCols) {
     return Array.from(new Set([...(basePriceCols.length > 0 ? basePriceCols : ['List Price']), ...optionCols]));
   }
