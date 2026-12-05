@@ -92,19 +92,16 @@ export default function AiAuditExplanationCard({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
-        ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-        : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'
-        } backdrop-blur-md rounded-none border space-y-3 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed transition-colors`}
+      className={`w-full min-w-0 max-w-full box-border pt-2 bg-transparent space-y-3 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
-      {/* ── CABECERA NARRATIVA LIMPIA (ESTILO AiCatalogIngestionReport) ── */}
+      {/* ── CABECERA NARRATIVA LIMPIA DIRECTAMENTE SOBRE EL FONDO DEL CHAT ── */}
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-none">
         <div className="space-y-1">
           <h4 className={`text-[13.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} flex items-center gap-1.5`}>
             <span>3. AI Technical Assessment &amp; Interpretive Analysis</span>
           </h4>
           <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
-            Cognitive synthesis based on <code className={`px-1.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-100 border-white/20' : 'bg-slate-100 text-slate-800 border-slate-200'} font-mono text-[12px] font-semibold border`}>audit_summary_markdown1</code> connecting detected variations and heuristic anomalies.
+            Cognitive synthesis based on <code className={`px-1 py-0.5 rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'} font-mono text-[12px] font-semibold`}>audit_summary_markdown1</code> connecting detected variations and heuristic anomalies.
           </p>
         </div>
 
@@ -131,8 +128,8 @@ export default function AiAuditExplanationCard({
         </span>
       </div>
 
-      {/* ── CUERPO DE LA EXPLICACIÓN INTERPRETATIVA ── */}
-      <div className={`w-full min-w-0 overflow-x-auto p-3 rounded-none border ${isDarkMode ? 'bg-black/40 border-white/10' : 'bg-white/90 border-slate-200/90'}`}>
+      {/* ── CUERPO DE LA EXPLICACIÓN INTERPRETATIVA DIRECTAMENTE SOBRE EL FONDO DEL CHAT ── */}
+      <div className="w-full min-w-0 overflow-x-auto py-1 bg-transparent">
         <div
           className={`alysa-markdown-flow prose prose-sm max-w-none text-[13px] leading-relaxed ${isDarkMode
             ? 'prose-invert prose-p:text-zinc-300 prose-headings:text-white prose-strong:text-white prose-code:text-zinc-100 prose-code:bg-white/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-none'

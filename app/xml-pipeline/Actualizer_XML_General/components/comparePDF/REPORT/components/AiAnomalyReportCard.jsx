@@ -240,12 +240,9 @@ export default function AiAnomalyReportCard({
       style={{ transform: 'translateZ(0)', contain: 'content' }}
       className={`w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
-      {/* ── BLOQUE 2: DETECCIÓN HEURÍSTICA DE ANOMALÍAS (IDÉNTICO A AiCatalogIngestionReport) ── */}
+      {/* ── BLOQUE 2: DETECCIÓN HEURÍSTICA DE ANOMALÍAS DIRECTAMENTE SOBRE EL FONDO DEL CHAT ── */}
       <div
-        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
-          ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-          : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'
-          } backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+        className={`w-full min-w-0 max-w-full box-border pt-2 bg-transparent space-y-3 ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
       >
         {/* Cabecera narrativa limpia */}
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-none">
@@ -293,9 +290,9 @@ export default function AiAnomalyReportCard({
           </span>
         </div>
 
-        {/* ── KPIS DE ANOMALÍAS (IDÉNTICA ESCALA A LOS 4 KPI DE INGESTA) ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-none">
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+        {/* ── KPIS DE ANOMALÍAS DIRECTAMENTE SOBRE EL FONDO DEL CHAT ── */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-none">
+          <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
             <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Total Inconsistencies
             </span>
@@ -307,7 +304,7 @@ export default function AiAnomalyReportCard({
             </span>
           </div>
 
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+          <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
             <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Critical Risk
             </span>
@@ -322,7 +319,7 @@ export default function AiAnomalyReportCard({
             </span>
           </div>
 
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+          <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
             <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Warnings
             </span>
@@ -334,7 +331,7 @@ export default function AiAnomalyReportCard({
             </span>
           </div>
 
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+          <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
             <span className={`text-[9px] font-bold uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               AI Assessment
             </span>
@@ -416,10 +413,7 @@ export default function AiAnomalyReportCard({
         {/* ── CONTENIDO PRINCIPAL: LISTA DE ANOMALÍAS O BANNER DE INTEGRIDAD ── */}
         <div className="space-y-2 rounded-none">
           {anomalies.length === 0 ? (
-            <div className={`p-3.5 rounded-none border flex items-start gap-3 ${isDarkMode
-              ? 'bg-black/50 border-white/15 text-zinc-200'
-              : 'bg-slate-50/80 border-slate-200 text-slate-700'
-              }`}>
+            <div className={`py-2.5 px-1 flex items-start gap-2.5 bg-transparent ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
               <CheckCircle2 size={16} className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`} />
               <div className="space-y-0.5">
                 <h4 className={`text-[11px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>

@@ -188,12 +188,9 @@ export default function AiComparisonReportCard({
         </div>
       </div>
 
-      {/* ── BLOQUE 2: MATRIZ COMPARATIVA Y DISCREPANCIAS (ESTILO RECTO MONOCROMÁTICO) ── */}
+      {/* ── BLOQUE 2: MATRIZ COMPARATIVA Y DISCREPANCIAS DIRECTAMENTE SOBRE EL FONDO DEL CHAT ── */}
       <div
-        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode
-          ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-          : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'
-          } backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+        className={`w-full min-w-0 max-w-full box-border pt-2 bg-transparent space-y-3 ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
       >
         {/* Título narrativo y acciones */}
         <div className="flex flex-wrap items-start justify-between gap-3 rounded-none">
@@ -327,8 +324,8 @@ export default function AiComparisonReportCard({
           )}
         </div>
 
-        {/* ── CONTENIDO PRINCIPAL: TABLA O LISTAS ── */}
-        <div className={`w-full min-w-0 max-w-full border rounded-none overflow-hidden ${isDarkMode ? 'border-white/10 bg-black/40' : 'border-slate-200 bg-white'}`}>
+        {/* ── CONTENIDO PRINCIPAL: TABLA O LISTAS DIRECTAMENTE SOBRE EL FONDO ── */}
+        <div className={`w-full min-w-0 max-w-full border rounded-none overflow-hidden bg-transparent ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
           {activeTab === 'changes' && (
             <div className="rounded-none">
               {filteredChanges.length === 0 ? (

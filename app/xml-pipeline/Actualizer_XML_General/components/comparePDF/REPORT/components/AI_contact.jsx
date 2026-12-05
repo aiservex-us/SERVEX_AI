@@ -4648,9 +4648,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                             initial={{ opacity: 0, y: 10, scale: 0.99 }}
                             animate={{ opacity: 1, y: 0, scale: 1 }}
                             transition={{ delay: 0.1, duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                            className={`w-full min-w-0 max-w-full box-border mt-3.5 border rounded-none p-3.5 space-y-3 ${isDarkMode
-                              ? 'bg-[#09090b]/70 border-white/15 text-zinc-100 shadow-[0_8px_30px_rgba(0,0,0,0.45)]'
-                              : 'bg-zinc-50/90 border-zinc-300 text-zinc-900 shadow-sm'
+                            className={`w-full min-w-0 max-w-full box-border mt-3.5 bg-transparent space-y-3 ${isDarkMode
+                              ? 'text-zinc-100'
+                              : 'text-zinc-900'
                               }`}
                           >
                             {/* Barra superior de contexto del expediente */}
