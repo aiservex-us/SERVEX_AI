@@ -1437,7 +1437,15 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               csv_edit_raw: isCsvAlreadySynced ? undefined : currentCsvEditRaw,
               tool_call: explicitToolCall || undefined,
               active_skus: activeSkusToSend,
-              active_target_col: activeTargetColToSend
+              active_target_col: activeTargetColToSend,
+              editor_state: {
+                catalog_name: catalogName || '',
+                modified_cells: diffMetrics.modifiedCellsCount || 0,
+                modified_rows: diffMetrics.modifiedRowsCount || 0,
+                added_count: diffMetrics.newProductsCount || 0,
+                deleted_count: diffMetrics.deletedCount || 0,
+                active_filter_label: mcpActiveSkuFilter?.label || ''
+              }
             })
           });
 

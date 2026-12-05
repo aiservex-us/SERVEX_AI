@@ -249,20 +249,20 @@ export function setActiveChatSessionIdSync(sessionId, { bumpGeneration = false, 
 }
 
 function classifyTimeGroup(isoDate) {
-  if (!isoDate) return { group: 'Hoy', updatedLabel: 'Ahora' };
+  if (!isoDate) return { group: 'Today', updatedLabel: 'Just now' };
   const ts = new Date(isoDate).getTime();
-  if (Number.isNaN(ts)) return { group: 'Hoy', updatedLabel: 'Reciente' };
+  if (Number.isNaN(ts)) return { group: 'Today', updatedLabel: 'Recent' };
   const diffMs = Date.now() - ts;
   const diffMin = Math.max(0, Math.floor(diffMs / 60000));
   const diffHours = Math.floor(diffMin / 60);
   const diffDays = Math.floor(diffHours / 24);
 
-  let updatedLabel = 'Ahora';
-  if (diffMin >= 1 && diffMin < 60) updatedLabel = `Hace ${diffMin} min`;
-  else if (diffHours >= 1 && diffHours < 24) updatedLabel = `Hace ${diffHours} h`;
-  else if (diffDays === 1) updatedLabel = 'Ayer';
-  else if (diffDays < 7) updatedLabel = `Hace ${diffDays} días`;
-  else updatedLabel = new Date(ts).toLocaleDateString([], { month: 'short', day: '2-digit' });
+  let updatedLabel = 'Just now';
+  if (diffMin >= 1 && diffMin < 60) updatedLabel = `${diffMin}m ago`;
+  else if (diffHours >= 1 && diffHours < 24) updatedLabel = `${diffHours}h ago`;
+  else if (diffDays === 1) updatedLabel = 'Yesterday';
+  else if (diffDays < 7) updatedLabel = `${diffDays}d ago`;
+  else updatedLabel = new Date(ts).toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
 
   const now = new Date();
   const dt = new Date(ts);
@@ -271,16 +271,16 @@ function classifyTimeGroup(isoDate) {
     now.getMonth() === dt.getMonth() &&
     now.getDate() === dt.getDate();
 
-  if (isSameDay) return { group: 'Hoy', updatedLabel };
-  if (diffDays <= 7) return { group: 'Últimos 7 días', updatedLabel };
-  return { group: 'Anteriores', updatedLabel };
+  if (isSameDay) return { group: 'Today', updatedLabel };
+  if (diffDays <= 7) return { group: 'Last 7 Days', updatedLabel };
+  return { group: 'Older', updatedLabel };
 }
 
 function normalizeSessionRow(row) {
   const { group, updatedLabel } = classifyTimeGroup(row.updated_at || row.created_at);
   return {
     id: row.id,
-    title: row.title || 'Nueva conversación con Alysa',
+    title: row.title || 'New Conversation with Alysa',
     catalogName: row.catalog_name || null,
     historyId: row.history_id ?? null,
     companyName: row.company_name || null,
@@ -636,7 +636,7 @@ export async function linkChatSessionToProcess(sessionId = null, { historyId = n
  * Intenta Supabase directo y, ante 42501/RLS, conmuta automáticamente al backend autenticado.
  */
 export async function createChatSession({
-  title = 'Nueva conversación con Alysa',
+  title = 'New Conversation with Alysa',
   catalogName = null,
   historyId = null,
   companyName = null,
@@ -656,7 +656,7 @@ export async function createChatSession({
     catalogName && catalogName !== 'General Process' && catalogName !== 'General Process.xml'
       ? String(catalogName).slice(0, 200)
       : null;
-  const cleanTitle = String(title || 'Nueva conversación con Alysa').slice(0, 120);
+  const cleanTitle = String(title || 'New Conversation with Alysa').slice(0, 120);
 
   let createdRow = null;
 
@@ -824,8 +824,8 @@ async function _ensureSessionForGeneration(generation, formattedMessages, cleanC
   const initialTitle = firstUserMsg
     ? String(firstUserMsg.text || firstUserMsg.content).replace(/\s+/g, ' ').trim().slice(0, 64)
     : cleanCatalog
-      ? `Sesión · ${cleanCatalog}`
-      : 'Nueva conversación con Alysa';
+      ? `Session · ${cleanCatalog}`
+      : 'New Conversation with Alysa';
 
   const creationPromise = createChatSession({
     title: initialTitle,

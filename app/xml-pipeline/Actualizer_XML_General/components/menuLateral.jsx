@@ -24,46 +24,46 @@ import {
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 
-// Conversaciones de demostración (fallback solo si se usa MenuLateral de forma aislada sin props de Supabase)
+// Demo fallback conversations (used only if MenuLateral is rendered standalone without Supabase props)
 const INITIAL_DEMO_CONVERSATIONS = [
   {
     id: 'conv-1',
-    title: 'Actualización de precios +8% sillas',
+    title: 'Chair price update +8%',
     catalogName: 'LESRO_2026.xml',
-    group: 'Hoy',
-    updatedLabel: 'Hace 12 min',
+    group: 'Today',
+    updatedLabel: '12m ago',
     pinned: true
   },
   {
     id: 'conv-2',
-    title: 'Auditoría recargos Felt Glide (-FG)',
+    title: 'Felt Glide (-FG) surcharge audit',
     catalogName: 'WBS_Storage_P1.xml',
-    group: 'Hoy',
-    updatedLabel: 'Hace 1 h',
+    group: 'Today',
+    updatedLabel: '1h ago',
     pinned: false
   },
   {
     id: 'conv-3',
-    title: 'Comparación matriz Excel vs XML',
+    title: 'Excel matrix vs XML comparison',
     catalogName: 'Teknion_Seating.xml',
-    group: 'Últimos 7 días',
-    updatedLabel: 'Ayer',
+    group: 'Last 7 Days',
+    updatedLabel: 'Yesterday',
     pinned: false
   },
   {
     id: 'conv-4',
-    title: 'Revisión modelos nuevos serie CHR14',
+    title: 'CHR14 series new models review',
     catalogName: 'WBO_Lounge.xml',
-    group: 'Últimos 7 días',
-    updatedLabel: 'Hace 3 días',
+    group: 'Last 7 Days',
+    updatedLabel: '3d ago',
     pinned: false
   },
   {
     id: 'conv-5',
-    title: 'Validación anomalías List Price $0',
+    title: 'List Price $0 anomaly validation',
     catalogName: 'WBT_Tables.xml',
-    group: 'Anteriores',
-    updatedLabel: 'Hace 2 sem',
+    group: 'Older',
+    updatedLabel: '2w ago',
     pinned: false
   }
 ];
@@ -368,10 +368,10 @@ export default function MenuLateral({
       const newId = `conv-${Date.now()}`;
       const newConv = {
         id: newId,
-        title: 'Nueva conversación con Alysa',
+        title: 'New Conversation with Alysa',
         catalogName: null,
-        group: 'Hoy',
-        updatedLabel: 'Ahora',
+        group: 'Today',
+        updatedLabel: 'Just now',
         pinned: false
       };
       setLocalConversations((prev) => [newConv, ...prev]);
@@ -439,8 +439,15 @@ export default function MenuLateral({
     }
   };
 
-  // Agrupación estilo Gemini: Fijados -> Hoy -> Últimos 7 días -> Anteriores
+  // Grouping: Pinned -> Today -> Last 7 Days -> Older
   const groupedConversations = useMemo(() => {
+    const normalizeGroupLabel = (rawGroup) => {
+      if (rawGroup === 'Hoy' || rawGroup === 'Today') return 'Today';
+      if (rawGroup === 'Últimos 7 días' || rawGroup === 'Last 7 Days') return 'Last 7 Days';
+      if (rawGroup === 'Anteriores' || rawGroup === 'Older') return 'Older';
+      return rawGroup || 'Older';
+    };
+
     const q = searchQuery.trim().toLowerCase();
     const filtered = conversations.filter((c) => {
       if (!q) return true;
@@ -455,32 +462,32 @@ export default function MenuLateral({
 
     const groups = [];
     if (pinned.length > 0) {
-      groups.push({ label: 'Fijados', items: pinned });
+      groups.push({ label: 'Pinned', items: pinned });
     }
-    const order = ['Hoy', 'Últimos 7 días', 'Anteriores'];
+    const order = ['Today', 'Last 7 Days', 'Older'];
     order.forEach((grp) => {
-      const items = rest.filter((c) => (c.group || 'Anteriores') === grp);
+      const items = rest.filter((c) => normalizeGroupLabel(c.group) === grp);
       if (items.length > 0) {
         groups.push({ label: grp, items });
       }
     });
-    const other = rest.filter((c) => !order.includes(c.group || 'Anteriores'));
+    const other = rest.filter((c) => !order.includes(normalizeGroupLabel(c.group)));
     if (other.length > 0) {
-      groups.push({ label: 'Recientes', items: other });
+      groups.push({ label: 'Recent', items: other });
     }
     return groups;
   }, [conversations, searchQuery]);
 
-  // Bloque reutilizable de lista de conversaciones (Desktop expandido + Mobile Drawer)
+  // Reusable conversations list (Expanded Desktop + Mobile Drawer)
   const renderConversationsSection = () => (
     <div className="flex-1 min-h-0 flex flex-col w-full mt-3 overflow-hidden">
-      {/* Encabezado arquitectónico + buscador rápido */}
+      {/* Header + quick search */}
       <div className="flex items-center justify-between px-3.5 mb-2 shrink-0">
         <span
           className={`text-[9.5px] font-mono font-semibold uppercase tracking-[0.16em] ${isDarkMode ? 'text-zinc-600' : 'text-slate-400'
             }`}
         >
-          Recientes
+          Recent
         </span>
         <button
           type="button"
@@ -488,7 +495,7 @@ export default function MenuLateral({
             setShowSearch((prev) => !prev);
             if (showSearch) setSearchQuery('');
           }}
-          title="Buscar conversaciones"
+          title="Search conversations"
           className={`p-1 bg-transparent border-0 transition-colors cursor-pointer ${showSearch
               ? isDarkMode
                 ? 'text-white'
@@ -502,7 +509,7 @@ export default function MenuLateral({
         </button>
       </div>
 
-      {/* Campo de búsqueda colapsable (alineado con barra de búsqueda de ProcessGridHistory) */}
+      {/* Collapsible search input */}
       <AnimatePresence initial={false}>
         {showSearch && (
           <motion.div
@@ -523,7 +530,7 @@ export default function MenuLateral({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filtrar chat o catálogo..."
+                placeholder="Filter chat or catalog..."
                 className="w-full bg-transparent text-[11.5px] outline-none placeholder:text-zinc-600"
               />
               {searchQuery && (
@@ -541,12 +548,12 @@ export default function MenuLateral({
         )}
       </AnimatePresence>
 
-      {/* Lista scrollable de chats agrupados */}
+      {/* Scrollable grouped chat list */}
       <div className="flex-1 overflow-y-auto hide-scrollbar px-2 space-y-3.5 pb-2">
         {isAuthenticated === false ? (
           <div className="px-2.5 py-4 text-center space-y-2.5">
             <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
-              Inicia sesión con tu cuenta para guardar y consultar tus conversaciones en Supabase.
+              Sign in to your account to save and access your conversations in Supabase.
             </p>
             <button
               type="button"
@@ -556,7 +563,7 @@ export default function MenuLateral({
                   : 'bg-[#18181b] hover:bg-[#18181b]/90 text-white border-[#18181b]'
                 }`}
             >
-              Iniciar sesión
+              Sign In
             </button>
           </div>
         ) : isLoadingConversations ? (
@@ -572,14 +579,14 @@ export default function MenuLateral({
         ) : groupedConversations.length === 0 ? (
           <div className="px-2.5 py-6 text-center">
             <p className={`text-[11px] ${isDarkMode ? 'text-zinc-600' : 'text-slate-400'}`}>
-              {searchQuery ? 'Sin coincidencias para tu búsqueda.' : 'Aún no hay conversaciones guardadas.'}
+              {searchQuery ? 'No matches found for your search.' : 'No saved conversations yet.'}
             </p>
           </div>
         ) : (
           groupedConversations.map((grp) => (
             <div key={grp.label} className="space-y-0.5">
               <div className="px-2 pt-0.5 pb-1 flex items-center gap-1.5">
-                {grp.label === 'Fijados' && (
+                {grp.label === 'Pinned' && (
                   <Pin size={9.5} className={isDarkMode ? 'text-zinc-600' : 'text-slate-400'} />
                 )}
                 <span
@@ -680,7 +687,7 @@ export default function MenuLateral({
                       )}
                     </div>
 
-                    {/* Botón de opciones contextuales estilo Gemini (sin contenedor) */}
+                    {/* Conversation options button */}
                     {!isEditing && (
                       <button
                         type="button"
@@ -688,7 +695,7 @@ export default function MenuLateral({
                           e.stopPropagation();
                           setOpenMenuConvId((prev) => (prev === conv.id ? null : conv.id));
                         }}
-                        aria-label="Opciones de conversación"
+                        aria-label="Conversation options"
                         className={`p-1 bg-transparent border-0 transition-all shrink-0 cursor-pointer ${isMenuOpen
                             ? 'opacity-100'
                             : 'opacity-0 group-hover/item:opacity-100 focus:opacity-100'
@@ -701,7 +708,7 @@ export default function MenuLateral({
                       </button>
                     )}
 
-                    {/* Menú contextual flotante (Fijar / Renombrar / Eliminar) */}
+                    {/* Floating context menu (Pin / Rename / Delete) */}
                     <AnimatePresence>
                       {isMenuOpen && (
                         <motion.div
@@ -722,7 +729,7 @@ export default function MenuLateral({
                               }`}
                           >
                             <Pin size={12} />
-                            <span>{conv.pinned ? 'Desfijar' : 'Fijar'}</span>
+                            <span>{conv.pinned ? 'Unpin' : 'Pin'}</span>
                           </button>
                           <button
                             type="button"
@@ -731,7 +738,7 @@ export default function MenuLateral({
                               }`}
                           >
                             <Pencil size={12} />
-                            <span>Renombrar</span>
+                            <span>Rename</span>
                           </button>
                           <div className={`my-1 h-px ${isDarkMode ? 'bg-white/[0.08]' : 'bg-slate-200'}`} />
                           <button
@@ -743,7 +750,7 @@ export default function MenuLateral({
                               }`}
                           >
                             <Trash2 size={12} />
-                            <span>Eliminar</span>
+                            <span>Delete</span>
                           </button>
                         </motion.div>
                       )}
@@ -835,8 +842,8 @@ export default function MenuLateral({
               <div className="px-1.5 space-y-0.5">
                 <SidebarNavItem
                   icon={<SquarePen size={16} strokeWidth={1.75} />}
-                  title="Nuevo chat"
-                  shortLabel="Nuevo chat"
+                  title="New Chat"
+                  shortLabel="New Chat"
                   onClick={handleNewChatClick}
                   isDarkMode={isDarkMode}
                   isExpanded={true}
@@ -858,8 +865,8 @@ export default function MenuLateral({
                 <SidebarNavItem
                   icon={<LayoutGrid size={16} strokeWidth={isCatalogsActive ? 2 : 1.75} />}
                   active={isCatalogsActive}
-                  title="Historial de Procesos & Catálogos"
-                  shortLabel="Catálogos & Procesos"
+                  title="Process & Catalog History"
+                  shortLabel="Catalogs & Processes"
                   tagline="Grid"
                   onClick={() => {
                     setActive('process_grid');
@@ -877,16 +884,16 @@ export default function MenuLateral({
               <div className={`mt-auto pt-2 px-1.5 space-y-0.5 border-t ${isDarkMode ? 'border-white/[0.07]' : 'border-[#18181b]/[0.08]'}`}>
                 <SidebarNavItem
                   icon={isDarkMode ? <Sun size={16} strokeWidth={1.75} /> : <Moon size={16} strokeWidth={1.75} />}
-                  title={isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}
-                  shortLabel={isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}
+                  title={isDarkMode ? 'Light Mode' : 'Dark Mode'}
+                  shortLabel={isDarkMode ? 'Light Mode' : 'Dark Mode'}
                   onClick={onToggleTheme}
                   isDarkMode={isDarkMode}
                   isExpanded={true}
                 />
                 <SidebarNavItem
                   icon={<LogOut size={16} strokeWidth={1.75} />}
-                  title="Salir / Cerrar Sesión"
-                  shortLabel="Salir / Cerrar Sesión"
+                  title="Exit / Sign Out"
+                  shortLabel="Exit / Sign Out"
                   onClick={() => {
                     setIsMobileDrawerOpen(false);
                     if (onExit) onExit();
@@ -969,8 +976,8 @@ export default function MenuLateral({
             <button
               type="button"
               onClick={toggleExpanded}
-              aria-label={isExpanded ? 'Contraer menú lateral' : 'Expandir menú lateral'}
-              title={isExpanded ? 'Contraer menú' : 'Expandir menú y chats'}
+              aria-label={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+              title={isExpanded ? 'Collapse menu' : 'Expand menu & chats'}
               className={`w-8 h-8 shrink-0 rounded-md bg-transparent border-0 flex items-center justify-center transition-colors duration-200 cursor-pointer ${isDarkMode
                   ? 'text-zinc-500 hover:text-white hover:bg-white/[0.06]'
                   : 'text-slate-400 hover:text-[#18181b] hover:bg-black/[0.05]'
@@ -980,24 +987,24 @@ export default function MenuLateral({
             </button>
           </div>
 
-          {/* Separador arquitectónico */}
+          {/* Architectural divider */}
           <div
             className={`${isExpanded ? 'mx-3.5 w-auto' : 'mx-auto w-6'} h-px ${isDarkMode ? 'bg-white/[0.07]' : 'bg-[#18181b]/[0.08]'
               } my-3.5 transition-all shrink-0`}
           />
 
-          {/* Navegación principal: iconos puros sin contenedor (blanco seleccionado, gris oscuro inactivo) */}
+          {/* Main navigation */}
           <nav className={`flex flex-col gap-1 w-full shrink-0 ${isExpanded ? 'px-1.5' : 'items-center px-1'}`}>
-            {/* Acción Rápida Estilo Gemini: Nuevo Chat */}
+            {/* Quick Action: New Chat */}
             <SidebarNavItem
               icon={<SquarePen size={17} strokeWidth={1.75} />}
               active={false}
-              title="Nuevo Chat"
-              shortLabel="Nuevo chat"
+              title="New Chat"
+              shortLabel="New Chat"
               stepNumber="CHAT"
-              tagline="Alysa IA"
-              description="Inicia una nueva conversación limpia con Alysa Copilot para consultar o actualizar tus catálogos."
-              tip="Iniciar nueva conversación"
+              tagline="Alysa AI"
+              description="Start a clean conversation with Alysa Copilot to query or update your catalogs."
+              tip="Start new conversation"
               onClick={handleNewChatClick}
               isDarkMode={isDarkMode}
               isExpanded={isExpanded}
@@ -1012,8 +1019,8 @@ export default function MenuLateral({
               shortLabel="General Process Home"
               stepNumber="STEP 1"
               tagline="Home"
-              description="Vista general del proceso autónomo, arquitectura del sistema y métricas en vivo del pipeline IA."
-              tip="Abrir Home del Proceso"
+              description="Overview of the autonomous process, system architecture, and live AI pipeline metrics."
+              tip="Open Process Home"
               onClick={() => setActive('reporting')}
               isDarkMode={isDarkMode}
               isExpanded={isExpanded}
@@ -1023,19 +1030,19 @@ export default function MenuLateral({
             <SidebarNavItem
               icon={<LayoutGrid size={17} strokeWidth={isCatalogsActive ? 2 : 1.75} />}
               active={isCatalogsActive}
-              title="Historial de Procesos & Catálogos"
-              shortLabel="Catálogos & Procesos"
+              title="Process & Catalog History"
+              shortLabel="Catalogs & Processes"
               stepNumber="STEP 2"
               tagline="Grid"
-              description="Grilla central de catálogos y procesos. Selecciona cualquier tarjeta para inspeccionar su expediente, abrir Export Data Client o acceder a Certified XML una vez certificado."
-              tip="Abrir Grilla de Procesos"
+              description="Central grid of catalogs and processes. Select any card to inspect its dossier, open Export Data Client, or access Certified XML once validated."
+              tip="Open Process Grid"
               onClick={() => setActive('process_grid')}
               isDarkMode={isDarkMode}
               isExpanded={isExpanded}
             />
           </nav>
 
-          {/* SECCIÓN DE CHATS GUARDADOS ESTILO GEMINI (Visible cuando el menú está desplegado) */}
+          {/* Saved chats section (visible when expanded) */}
           {isExpanded && (
             <>
               <div
@@ -1052,7 +1059,7 @@ export default function MenuLateral({
           <SidebarNavItem
             icon={<Menu size={18} strokeWidth={isMobileDrawerOpen ? 2 : 1.75} />}
             active={isMobileDrawerOpen}
-            title="Conversaciones y Menú"
+            title="Conversations & Menu"
             onClick={() => setIsMobileDrawerOpen(true)}
             isDarkMode={isDarkMode}
           />
@@ -1066,21 +1073,21 @@ export default function MenuLateral({
           <SidebarNavItem
             icon={<LayoutGrid size={18} strokeWidth={isCatalogsActive ? 2 : 1.75} />}
             active={isCatalogsActive}
-            title="Procesos"
+            title="Processes"
             onClick={() => setActive('process_grid')}
             isDarkMode={isDarkMode}
           />
           <SidebarNavItem
             icon={isDarkMode ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
             active={false}
-            title={isDarkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
+            title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             onClick={onToggleTheme}
             isDarkMode={isDarkMode}
           />
           <SidebarNavItem
             icon={<LogOut size={18} strokeWidth={1.75} />}
             active={false}
-            title="Salir / Cerrar Sesión"
+            title="Exit / Sign Out"
             onClick={() => (onExit ? onExit() : router.push('/panel'))}
             isDarkMode={isDarkMode}
             isDanger={true}
@@ -1100,16 +1107,16 @@ export default function MenuLateral({
           <SidebarNavItem
             icon={isDarkMode ? <Sun size={17} strokeWidth={1.75} /> : <Moon size={17} strokeWidth={1.75} />}
             active={false}
-            title={isDarkMode ? 'Cambiar a Modo Claro' : 'Cambiar a Modo Oscuro'}
-            shortLabel={isDarkMode ? 'Modo Claro' : 'Modo Oscuro'}
+            title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            shortLabel={isDarkMode ? 'Light Mode' : 'Dark Mode'}
             stepNumber="THEME"
-            tagline="Tema"
+            tagline="Theme"
             description={
               isDarkMode
-                ? 'Alternar al tema claro con fondos limpios, cristalería translúcida y contrastes nítidos.'
-                : 'Alternar al tema oscuro con fondos inmersivos y alto contraste.'
+                ? 'Switch to light theme with clean surfaces, frosted glass layers, and crisp contrast.'
+                : 'Switch to dark theme with immersive surfaces and high contrast.'
             }
-            tip={isDarkMode ? 'Activar Modo Claro' : 'Activar Modo Oscuro'}
+            tip={isDarkMode ? 'Enable Light Mode' : 'Enable Dark Mode'}
             onClick={onToggleTheme}
             isDarkMode={isDarkMode}
             isExpanded={isExpanded}
@@ -1118,12 +1125,12 @@ export default function MenuLateral({
           <SidebarNavItem
             icon={<LogOut size={17} strokeWidth={1.75} />}
             active={false}
-            title="Salir / Cerrar Sesión"
-            shortLabel="Salir / Cerrar Sesión"
+            title="Exit / Sign Out"
+            shortLabel="Exit / Sign Out"
             stepNumber="EXIT"
-            tagline="Salir"
-            description="Abandonar la estación de trabajo de forma segura y limpiar los registros temporales del tenant en el servidor."
-            tip="Descartar o cerrar sesión"
+            tagline="Exit"
+            description="Safely leave the workspace and clear temporary tenant session records on the server."
+            tip="Leave or sign out"
             onClick={() => (onExit ? onExit() : router.push('/panel'))}
             isDarkMode={isDarkMode}
             isDanger={true}
