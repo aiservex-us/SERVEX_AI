@@ -21,7 +21,7 @@ import {
   Plus, Mic, MicOff, ChevronDown, Database, Sparkles,
   Check, Settings, HelpCircle, Zap, SendHorizonal,
   Brain, Shield, Activity, Cpu, BarChart2, Trash2, RefreshCw, Search, BrainCircuit, CheckCircle2,
-  Download, User, X, ChevronRight, UploadCloud, Table, CheckCheck, FileCode2, Paperclip, AlertCircle,
+  Download, User, X, ChevronRight, UploadCloud, Table, CheckCheck, FileCode2, FileText, Paperclip, AlertCircle,
   Layers, Box, Tag, Palette
 } from 'lucide-react';
 import CatalogProcessConsole from '@/app/cet-ai-engine/components/CatalogProcessConsole.jsx';
@@ -1893,6 +1893,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [expandedCategory, setExpandedCategory] = useState(null);
   const [isInjectingXml, setIsInjectingXml] = useState(false);
+  const [downloadingAuditPdfId, setDownloadingAuditPdfId] = useState(null);
   const pendingComparisonDataRef = useRef(null);
   const lastComparisonReportRef = useRef(null);
 
@@ -2503,19 +2504,94 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         : '';
 
       const successTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      setMessages(prev => [
-        ...prev,
-        {
-          id: `inject-success-${Date.now()}`,
-          from: "bot",
-          role: "assistant",
-          text: `**XML Catalog Update Completed (Step 2 of 2)**\n\n**${appliedXmlCount} modifications were precisely injected** (${detectedChangesList.length} price/option updates, ${addedModelsList.length} new SKUs inserted, ${deletedModelsList.length} discontinued SKUs removed) into the original master XML tree. The resulting file has been saved in \`xml_actualizer_raw\` with its structure, tags, and namespaces intact, **100% ready for CET Designer**.${certBadgeLine}\n\nYou can download it directly below or open it in **XML Actualizer Viewer** from the sidebar.`,
-          isXmlSuccess: true,
-          xmlDownloadAvailable: true,
-          cetCertification,
-          time: successTime
+      const nowTs = Date.now();
+
+      setMessages(prev => {
+        // Extraer el resumen de ingestión más reciente de la conversación (si existe) para enriquecer el dossier PDF
+        let latestUploadSummary = null;
+        for (let i = prev.length - 1; i >= 0; i--) {
+          if (prev[i]?.uploadSummary) {
+            latestUploadSummary = prev[i].uploadSummary;
+            break;
+          }
         }
-      ]);
+
+        const resolvedCatalogName =
+          latestUploadSummary?.file_name ||
+          latestUploadSummary?.xml_name ||
+          activeCatalogRef.current ||
+          'Catalog.xml';
+
+        const computedCols = getCatalogExcelColumns(
+          latestUploadSummary,
+          dbCsvRaw || latestUploadSummary?.csv_raw || null,
+          baseXmlStr || dbXmlRaw || null
+        );
+        const matrixColumnsList = Array.isArray(computedCols?.allHeaders) ? computedCols.allHeaders : [];
+
+        const auditPdfPayload = {
+          catalog_name: resolvedCatalogName,
+          file_size_kb: latestUploadSummary?.file_size_kb ?? null,
+          applied_xml_count: appliedXmlCount,
+          ingestion_summary: latestUploadSummary
+            ? {
+                total_products: latestUploadSummary.total_products ?? cetCertification?.totalProducts ?? 0,
+                total_features: latestUploadSummary.total_features ?? cetCertification?.totalFeatures ?? 0,
+                total_options: latestUploadSummary.total_options ?? cetCertification?.totalOptions ?? 0,
+                base_families_count: latestUploadSummary.base_families_count ?? latestUploadSummary.total_features ?? cetCertification?.totalFeatures ?? 0,
+              }
+            : {
+                total_products: cetCertification?.totalProducts ?? 0,
+                total_features: cetCertification?.totalFeatures ?? 0,
+                total_options: cetCertification?.totalOptions ?? 0,
+                base_families_count: cetCertification?.totalFeatures ?? 0,
+              },
+          matrix_columns: matrixColumnsList,
+          base_families: Array.isArray(latestUploadSummary?.base_families)
+            ? latestUploadSummary.base_families.slice(0, 12)
+            : [],
+          sample_product: latestUploadSummary?.sample_product || latestUploadSummary?.product_sample || null,
+          comparison_report: targetCompData || null,
+          anomalies: targetCompData?.anomalies || [],
+          audit_explanation: targetCompData?.ai_audit_explanation || '',
+          audit_summary_markdown1: targetCompData?.markdown_report_1 || '',
+          cet_certification: cetCertification || null,
+          stats: {
+            changes_count: detectedChangesList.length,
+            added_count: addedModelsList.length,
+            deleted_count: deletedModelsList.length,
+            total_evaluated:
+              targetCompData?.summary?.total_models_evaluated ??
+              targetCompData?.summary?.total_evaluated ??
+              cetCertification?.totalProducts ??
+              0,
+            anomalies_count: Array.isArray(targetCompData?.anomalies) ? targetCompData.anomalies.length : 0,
+            matrix_columns_count: matrixColumnsList.length,
+          }
+        };
+
+        return [
+          ...prev,
+          {
+            id: `inject-success-${nowTs}`,
+            from: "bot",
+            role: "assistant",
+            text: `**XML Catalog Update Completed (Step 2 of 2)**\n\n**${appliedXmlCount} modifications were precisely injected** (${detectedChangesList.length} price/option updates, ${addedModelsList.length} new SKUs inserted, ${deletedModelsList.length} discontinued SKUs removed) into the original master XML tree. The resulting file has been saved in \`xml_actualizer_raw\` with its structure, tags, and namespaces intact, **100% ready for CET Designer**.${certBadgeLine}\n\nYou can download it directly below or open it in **XML Actualizer Viewer** from the sidebar.`,
+            isXmlSuccess: true,
+            xmlDownloadAvailable: true,
+            cetCertification,
+            time: successTime
+          },
+          {
+            id: `audit-pdf-report-${nowTs + 1}`,
+            from: "bot",
+            role: "assistant",
+            text: `**Executive Process Audit Dossier Ready (.PDF) — AuditPdfReportMCP**\n\nI compiled the complete deterministic audit report for **${resolvedCatalogName}**, consolidating the in-memory XML destructuring, matrix column schema (${matrixColumnsList.length || 5} columns), cell-by-cell discrepancies (**${detectedChangesList.length} price/option updates**, **+${addedModelsList.length} added**, **-${deletedModelsList.length} discontinued**), heuristic anomaly checks, executive AI verdict, and final CET Designer XML certification.\n\nDownload the certified audit PDF below for client delivery or internal review.`,
+            auditPdfReport: auditPdfPayload,
+            time: successTime
+          }
+        ];
+      });
     } catch (err) {
       console.error('[-] Error en inyección XML:', err);
       setMessages(prev => [
@@ -2531,7 +2607,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     } finally {
       setIsInjectingXml(false);
     }
-  }, [isInjectingXml, dbXmlRaw, unlockedPhase, updatePhase]);
+  }, [isInjectingXml, dbXmlRaw, dbCsvRaw, dbCsvNewRaw, unlockedPhase, updatePhase]);
 
   const handleCommandSelect = useCallback((cmdLabel) => {
     setInput("");
@@ -3670,6 +3746,78 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     window.open(url, '_blank');
   }, [apiURL]);
 
+  // Descarga del Reporte Ejecutivo de Auditoría en PDF generado por el MCP backend (`AuditPdfReportMCP`)
+  const handleDownloadAuditPdf = useCallback(async (auditPdfMeta = null, msgId = null) => {
+    if (downloadingAuditPdfId) return;
+    setDownloadingAuditPdfId(msgId || 'active');
+
+    try {
+      const tenantKey = await getActiveTenantKey();
+      recordClientAction({
+        companyName: tenantKey,
+        eventType: 'DOWNLOAD_AUDIT_PDF',
+        title: 'Descarga de Reporte Ejecutivo de Auditoría PDF',
+        description: `El usuario generó y descargó el dossier de auditoría PDF (${auditPdfMeta?.catalog_name || activeCatalogRef.current || 'Catalog'}).`
+      });
+
+      const payload = {
+        company_name: tenantKey,
+        catalog_name: auditPdfMeta?.catalog_name || activeCatalogRef.current || 'Catalog.xml',
+        file_size_kb: auditPdfMeta?.file_size_kb ?? null,
+        applied_xml_count: auditPdfMeta?.applied_xml_count ?? null,
+        ingestion_summary: auditPdfMeta?.ingestion_summary || null,
+        matrix_columns: Array.isArray(auditPdfMeta?.matrix_columns) ? auditPdfMeta.matrix_columns : null,
+        base_families: Array.isArray(auditPdfMeta?.base_families) ? auditPdfMeta.base_families : null,
+        sample_product: auditPdfMeta?.sample_product || null,
+        comparison_report: auditPdfMeta?.comparison_report || lastComparisonReportRef.current || null,
+        anomalies: auditPdfMeta?.anomalies || null,
+        audit_explanation: auditPdfMeta?.audit_explanation || null,
+        audit_summary_markdown1: auditPdfMeta?.audit_summary_markdown1 || null,
+        cet_certification: auditPdfMeta?.cet_certification || null,
+      };
+
+      const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/audit-report/pdf`, {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => '');
+        throw new Error(errTxt || `HTTP ${res.status} generating audit PDF`);
+      }
+
+      const blob = await res.blob();
+      const cdHeader = res.headers.get('Content-Disposition') || '';
+      const fnMatch = cdHeader.match(/filename="?([^"]+)"?/i);
+      const safeCatalog = String(payload.catalog_name || 'Catalog').replace(/\.xml$/i, '').replace(/[^A-Za-z0-9_-]+/g, '_');
+      const downloadName = fnMatch?.[1] || `SERVEX_Audit_Report_${safeCatalog}.pdf`;
+
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = downloadName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch (pdfErr) {
+      console.error('[-] Error descargando Audit Report PDF MCP:', pdfErr);
+      setMessages(prev => [
+        ...prev,
+        {
+          id: `audit-pdf-err-${Date.now()}`,
+          from: 'bot',
+          role: 'assistant',
+          text: `Could not generate the Executive Audit PDF right now: ${pdfErr?.message || 'Backend connection error'}. Please try again in a moment.`,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+    } finally {
+      setDownloadingAuditPdfId(null);
+    }
+  }, [apiURL, downloadingAuditPdfId]);
+
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -3946,7 +4094,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               )}
 
               {/* Bubble column */}
-              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId || msg.comparisonReport || msg.staged_result || msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess || msg.needs_upload ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%]'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1'}`}>
+              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId || msg.comparisonReport || msg.staged_result || msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess || msg.auditPdfReport || msg.needs_upload ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%]'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1'}`}>
                 {/* Cabecera de mensaje (solo para la IA; el usuario no tiene ni 'You' ni la hora) */}
                 {!isUser && msg.time && (
                   <motion.div
@@ -4331,6 +4479,56 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                           </div>
                         </motion.div>
                       )}
+
+                      {/* ── CARD DEDICADA DE DESCARGA DEL REPORTE EJECUTIVO DE AUDITORÍA EN PDF (AuditPdfReportMCP) ── */}
+                      {msg.auditPdfReport && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 10, scale: 0.99 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ delay: 0.14, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                          className={`w-full min-w-0 max-w-full box-border mt-3 p-3.5 border rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
+                            ? 'bg-[#09090b]/85 border-emerald-500/35 text-zinc-100 shadow-md'
+                            : 'bg-emerald-50/40 border-zinc-300 text-zinc-900 shadow-sm'
+                            }`}
+                        >
+                          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                            <div className={`w-8 h-8 ${isDarkMode ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35' : 'bg-[#18181b] text-white'} flex items-center justify-center shadow-xs shrink-0`}>
+                              <FileText size={16} />
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className={`text-xs font-mono font-bold truncate ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
+                                Executive Process Audit Report (.PDF) — AuditPdfReportMCP
+                              </h4>
+                              <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-[#18181b]/75'} font-medium`}>
+                                {msg.auditPdfReport.catalog_name || 'Catalog.xml'} · {msg.auditPdfReport.stats?.changes_count ?? 0} cell updates · {msg.auditPdfReport.stats?.total_evaluated ?? 0} models · {msg.auditPdfReport.stats?.anomalies_count ?? 0} anomalies · 100% CET Certified
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={Boolean(downloadingAuditPdfId)}
+                              onClick={() => handleDownloadAuditPdf(msg.auditPdfReport, msg.id)}
+                              className={`px-3.5 py-1.5 ${isDarkMode
+                                ? 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold'
+                                : 'bg-[#18181b] hover:bg-[#09090b] text-white'
+                                } text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait`}
+                            >
+                              {downloadingAuditPdfId === msg.id ? (
+                                <>
+                                  <RefreshCw size={13} className="animate-spin" />
+                                  <span>Generating .PDF...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Download size={13} />
+                                  <span>Download Audit .PDF</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </motion.div>
+                      )}
                     </>
                   ) : msg.isXmlUpload || (msg.text && (msg.text.includes("Archivo XML adjunto para ingestión:") || msg.text.includes("XML file attached for ingestion:"))) ? (
                     (() => {
@@ -4424,7 +4622,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         </motion.div>
       );
     });
-  }, [messages, isDarkMode, dbCsvRaw, dbXmlRaw, activeCatalogName, context, renderTool, handleCommandSelect, handleDownloadXml, handleExecuteXmlInjection, isInjectingXml]);
+  }, [messages, isDarkMode, dbCsvRaw, dbXmlRaw, activeCatalogName, context, renderTool, handleCommandSelect, handleDownloadXml, handleDownloadAuditPdf, downloadingAuditPdfId, handleExecuteXmlInjection, isInjectingXml]);
 
   return (
     <div

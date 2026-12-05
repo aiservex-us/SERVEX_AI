@@ -304,6 +304,7 @@ function inferMessageType(msg) {
   if (msg.inspection_report) return 'inspection_card';
   if (msg.catalog_data) return 'catalog_summary';
   if (msg.isXmlSuccess || msg.xmlDownloadAvailable || msg.showDownloadCard) return 'xml_success';
+  if (msg.auditPdfReport) return 'audit_pdf_report';
   if (msg.toolId) return 'tool_panel';
   return 'text';
 }
@@ -334,6 +335,8 @@ function extractRenderedPayload(msg, clientMsgKey) {
     'isXmlInjected',
     'isXmlSuccess',
     'xmlDownloadAvailable',
+    'cetCertification',
+    'auditPdfReport',
     'can_commit',
     'needs_upload',
     'committed',
