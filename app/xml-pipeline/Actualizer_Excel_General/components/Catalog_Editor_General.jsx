@@ -56,7 +56,12 @@ import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
-import { compileMatrixCodeModePlan, executeMatrixCodeModePlan } from '@/app/lib/matrixCodeModeEngine';
+import {
+  compileMatrixCodeModePlan,
+  executeMatrixCodeModePlan,
+  extractModelNameFamily,
+  normalizeModelPhrase
+} from '@/app/lib/matrixCodeModeEngine';
 
 const BASE_HEADERS = ["Model #", "List Price", "Weight", "Classic/ Premium", "Model Name"];
 
@@ -983,24 +988,63 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         toolCall: { name: 'mcp::csv_edit_matrix.filter_by_category', parameters: { category: tipo } }
       }));
 
-    // 3. FAMILIAS DE MODELO XML (Col #1 Model #) para selector compacto
-    const familyGroups = {};
+    // 3. COLECCIONES / FAMILIAS REALES DE `Model Name` (prioritarias; fallback a prefijo SKU si no hay delimitador)
+    const modelFamilyGroups = {};
+    const modelFamilySkuPrefixes = {};
+    let structuredModelFamilyRows = 0;
+
     parsedRows.forEach((r) => {
-      const fam = r.skuFamily || 'GENERAL';
-      if (!familyGroups[fam]) familyGroups[fam] = [];
-      familyGroups[fam].push(r.sku);
+      const extractedColl = extractModelNameFamily(r.modelName, '');
+      const isStructured = Boolean(extractedColl);
+      if (isStructured) structuredModelFamilyRows++;
+      const famKey = isStructured ? extractedColl : (r.skuFamily || 'GENERAL');
+      if (!modelFamilyGroups[famKey]) {
+        modelFamilyGroups[famKey] = { label: famKey, isModelCollection: isStructured, skus: [] };
+        modelFamilySkuPrefixes[famKey] = new Set();
+      }
+      modelFamilyGroups[famKey].skus.push(r.sku);
+      if (r.skuFamily && r.skuFamily !== 'GENERAL') {
+        modelFamilySkuPrefixes[famKey].add(r.skuFamily);
+      }
     });
 
-    const familiasFilters = Object.entries(familyGroups)
-      .sort((a, b) => b[1].length - a[1].length)
-      .map(([fam, skus]) => ({
-        id: `fam-${fam}`,
-        label: `Family ${fam}`,
-        prompt: `Filter family "${fam}"`,
-        skus,
-        badge: `${skus.length} SKUs`,
-        toolCall: { name: 'mcp::csv_edit_matrix.advanced_filter', parameters: { families: [fam], sku_prefix: fam.toLowerCase() } }
-      }));
+    const useModelCollections = structuredModelFamilyRows >= Math.max(2, Math.floor(parsedRows.length * 0.2));
+    let familiasFilters = [];
+
+    if (useModelCollections) {
+      familiasFilters = Object.values(modelFamilyGroups)
+        .sort((a, b) => b.skus.length - a.skus.length)
+        .map((grp) => {
+          const prefixes = Array.from(modelFamilySkuPrefixes[grp.label] || []).slice(0, 2).join('/');
+          return {
+            id: `fam-${grp.label}`,
+            label: grp.isModelCollection ? grp.label : `Family ${grp.label}`,
+            prompt: `Filter ${grp.isModelCollection ? 'collection' : 'family'} "${grp.label}"`,
+            skus: grp.skus,
+            badge: `${grp.skus.length} SKUs${prefixes && grp.isModelCollection ? ` · ${prefixes}` : ''}`,
+            toolCall: grp.isModelCollection
+              ? { name: 'mcp::csv_edit_matrix.filter_by_model_name', parameters: { model_families: [grp.label], query: grp.label } }
+              : { name: 'mcp::csv_edit_matrix.advanced_filter', parameters: { families: [grp.label], sku_prefix: grp.label.toLowerCase() } }
+          };
+        });
+    } else {
+      const familyGroups = {};
+      parsedRows.forEach((r) => {
+        const fam = r.skuFamily || 'GENERAL';
+        if (!familyGroups[fam]) familyGroups[fam] = [];
+        familyGroups[fam].push(r.sku);
+      });
+      familiasFilters = Object.entries(familyGroups)
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([fam, skus]) => ({
+          id: `fam-${fam}`,
+          label: `Family ${fam}`,
+          prompt: `Filter family "${fam}"`,
+          skus,
+          badge: `${skus.length} SKUs`,
+          toolCall: { name: 'mcp::csv_edit_matrix.advanced_filter', parameters: { families: [fam], sku_prefix: fam.toLowerCase() } }
+        }));
+    }
 
     // 4. AUDITORÍA ESQUEMA XML (Validación contra las 5 columnas base y recargos)
     const sinPrecio = parsedRows.filter((r) => r.price <= 0).map((r) => r.sku);
@@ -1087,6 +1131,19 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           classicPrem.toLowerCase().includes(rawQ)
         ) {
           return true;
+        }
+
+        // 1B. Coincidencia normalizada por tokens en `Model Name` (inmune a comas, guiones y orden de palabras)
+        const normQ = normalizeModelPhrase(rawQ);
+        if (normQ) {
+          const normRowBlob = normalizeModelPhrase(`${sku} ${modelName} ${classicPrem}`);
+          if (normRowBlob.includes(normQ)) {
+            return true;
+          }
+          const qTokens = normQ.split(' ').filter((t) => t.length >= 2 || /^\d+$/.test(t));
+          if (qTokens.length >= 2 && qTokens.every((t) => normRowBlob.includes(t))) {
+            return true;
+          }
         }
 
         // 2. Coincidencia semántica de tipología (ej. "mesas", "sillas", "escritorios")

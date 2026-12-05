@@ -64,6 +64,40 @@ function inferRowTypology(modelName = '', sku = '') {
   return 'Otros';
 }
 
+export function normalizeModelPhrase(text = '') {
+  if (!text) return '';
+  return String(text)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function extractModelNameFamily(modelName = '', fallbackSkuFamily = '') {
+  const raw = String(modelName || '').trim();
+  if (raw) {
+    const patterns = [/,\s*/, /\s+[-–—]\s+/, /:\s+/, /\s*\|\s*/];
+    let best = null;
+    for (const pat of patterns) {
+      const m = pat.exec(raw);
+      if (m) {
+        const left = raw.slice(0, m.index).trim();
+        const right = raw.slice(m.index + m[0].length).trim();
+        const leftWords = left.split(/\s+/).filter(Boolean);
+        if (left && right && leftWords.length >= 1 && leftWords.length <= 4 && !/^[\d\W]+$/.test(left)) {
+          if (!best || m.index < best.index) {
+            best = { index: m.index, left };
+          }
+        }
+      }
+    }
+    if (best) return best.left;
+  }
+  return fallbackSkuFamily || '';
+}
+
 function extractRowFamily(sku = '') {
   const cleanSku = String(sku || '').trim().toUpperCase();
   if (!cleanSku) return 'GENERAL';
@@ -252,15 +286,18 @@ function parseFilterCriteriaFromClause(clauseText, headers = [], knownFamilies =
     }
   }
 
-  // También verificar si se menciona explícitamente alguna familia conocida del catálogo en mayúsculas
+  // También verificar si se menciona explícitamente alguna familia/colección conocida del catálogo (SKU o Model Name)
   if (criteria.families.length === 0 && Array.isArray(knownFamilies) && knownFamilies.length > 0) {
-    for (const kf of knownFamilies) {
-      const cleanKf = String(kf || '').replace(/^Family\s+/i, '').trim().toUpperCase();
-      if (cleanKf.length >= 2 && cleanKf !== 'GENERAL' && cleanKf !== 'OTROS') {
-        const kfRegex = new RegExp(`\\b${cleanKf.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-        if (kfRegex.test(clauseText)) {
-          criteria.families.push(cleanKf);
-        }
+    const normClause = ` ${normalizeModelPhrase(clauseText)} `;
+    const sortedKnown = [...knownFamilies]
+      .map((kf) => String(kf || '').replace(/^Family\s+/i, '').trim())
+      .filter((k) => k.length >= 2 && k.toUpperCase() !== 'GENERAL' && k.toUpperCase() !== 'OTROS')
+      .sort((a, b) => b.length - a.length);
+
+    for (const cleanKf of sortedKnown) {
+      const kfNorm = normalizeModelPhrase(cleanKf);
+      if (kfNorm.length >= 2 && normClause.includes(` ${kfNorm} `)) {
+        criteria.families.push(cleanKf);
       }
     }
   }
@@ -332,12 +369,19 @@ function rowMatchesCriteria(row, criteria, deletedSkusSet) {
 
   if (criteria.families && criteria.families.length > 0) {
     const skuUpper = sku.toUpperCase();
-    const matchesFam = criteria.families.some(
-      (fam) =>
-        rowFamily.toUpperCase() === fam.toUpperCase() ||
-        skuUpper.startsWith(`${fam.toUpperCase()}-`) ||
-        skuUpper.startsWith(fam.toUpperCase())
-    );
+    const rowModelFamily = normalizeModelPhrase(extractModelNameFamily(modelName, rowFamily));
+    const normModelName = ` ${normalizeModelPhrase(modelName)} `;
+    const matchesFam = criteria.families.some((fam) => {
+      const famUpper = String(fam || '').toUpperCase();
+      const famNorm = normalizeModelPhrase(fam);
+      return (
+        rowFamily.toUpperCase() === famUpper ||
+        skuUpper.startsWith(`${famUpper}-`) ||
+        skuUpper.startsWith(famUpper) ||
+        (famNorm && rowModelFamily === famNorm) ||
+        (famNorm.length >= 3 && normModelName.includes(` ${famNorm} `))
+      );
+    });
     if (!matchesFam) return false;
   }
 
