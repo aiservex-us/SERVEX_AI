@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { AnimatePresence, motion } from "framer-motion";
 import { marked } from "marked";
 import * as XLSX from "xlsx";
+import Papa from "papaparse";
+import { applyExcelVisualStyling } from '@/app/xml-pipeline/Actualizer_Excel_General/components/XML_Results_General.jsx';
 import {
   supabase,
   resolveStorageContent,
@@ -21,7 +23,7 @@ import {
   Plus, Mic, MicOff, ChevronDown, Database, Sparkles,
   Check, Settings, HelpCircle, Zap, SendHorizonal,
   Brain, Shield, Activity, Cpu, BarChart2, Trash2, RefreshCw, Search, BrainCircuit, CheckCircle2,
-  Download, User, X, ChevronRight, UploadCloud, Table, CheckCheck, FileCode2, FileText, Paperclip, AlertCircle,
+  Download, User, X, ChevronRight, UploadCloud, Table, CheckCheck, FileCode2, FileText, FileSpreadsheet, Paperclip, AlertCircle,
   Layers, Box, Tag, Palette
 } from 'lucide-react';
 import CatalogProcessConsole from '@/app/cet-ai-engine/components/CatalogProcessConsole.jsx';
@@ -1894,6 +1896,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   const [expandedCategory, setExpandedCategory] = useState(null);
   const [isInjectingXml, setIsInjectingXml] = useState(false);
   const [downloadingAuditPdfId, setDownloadingAuditPdfId] = useState(null);
+  const [downloadingExcelId, setDownloadingExcelId] = useState(null);
+  const [exportingCsvId, setExportingCsvId] = useState(null);
   const pendingComparisonDataRef = useRef(null);
   const lastComparisonReportRef = useRef(null);
 
@@ -2576,17 +2580,10 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             id: `inject-success-${nowTs}`,
             from: "bot",
             role: "assistant",
-            text: `**XML Catalog Update Completed (Step 2 of 2)**\n\n**${appliedXmlCount} modifications were precisely injected** (${detectedChangesList.length} price/option updates, ${addedModelsList.length} new SKUs inserted, ${deletedModelsList.length} discontinued SKUs removed) into the original master XML tree. The resulting file has been saved in \`xml_actualizer_raw\` with its structure, tags, and namespaces intact, **100% ready for CET Designer**.${certBadgeLine}\n\nYou can download it directly below or open it in **XML Actualizer Viewer** from the sidebar.`,
+            text: `**XML Catalog Update Completed (Step 2 of 2)**\n\n**${appliedXmlCount} modifications were precisely injected** (${detectedChangesList.length} price/option updates, ${addedModelsList.length} new SKUs inserted, ${deletedModelsList.length} discontinued SKUs removed) into the original master XML tree. The certified outputs for **${resolvedCatalogName}** are ready below: updated CET XML, styled Excel matrix, cell-by-cell discrepancies log, and the executive client audit PDF.${certBadgeLine}`,
             isXmlSuccess: true,
             xmlDownloadAvailable: true,
             cetCertification,
-            time: successTime
-          },
-          {
-            id: `audit-pdf-report-${nowTs + 1}`,
-            from: "bot",
-            role: "assistant",
-            text: `**Executive Process Audit Dossier Ready (.PDF) — AuditPdfReportMCP**\n\nI compiled the complete deterministic audit report for **${resolvedCatalogName}**, consolidating the in-memory XML destructuring, matrix column schema (${matrixColumnsList.length || 5} columns), cell-by-cell discrepancies (**${detectedChangesList.length} price/option updates**, **+${addedModelsList.length} added**, **-${deletedModelsList.length} discontinued**), heuristic anomaly checks, executive AI verdict, and final CET Designer XML certification.\n\nDownload the certified audit PDF below for client delivery or internal review.`,
             auditPdfReport: auditPdfPayload,
             time: successTime
           }
@@ -3818,6 +3815,202 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     }
   }, [apiURL, downloadingAuditPdfId]);
 
+  // Descarga directa de la matriz actualizada en Excel estilizado (.xlsx) desde el chat principal
+  const handleDownloadUpdatedExcel = useCallback(async (auditMeta = null, msgId = null) => {
+    if (downloadingExcelId) return;
+    setDownloadingExcelId(msgId || 'active');
+
+    try {
+      const tenantKey = await getActiveTenantKey();
+      let rawCsv =
+        dbCsvNewRaw ||
+        (typeof window !== 'undefined' ? (sessionStorage.getItem('csv_new_raw') || sessionStorage.getItem('csv_edit_raw')) : null) ||
+        dbCsvRaw ||
+        null;
+
+      if (!rawCsv) {
+        const { data: row } = await supabase
+          .from('ClientsSERVEX_General_Procces')
+          .select('csv_new_raw, csv_edit_raw, csv_raw')
+          .eq('company_name', tenantKey)
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        rawCsv = row?.csv_new_raw || row?.csv_edit_raw || row?.csv_raw || null;
+      }
+
+      if (rawCsv) {
+        rawCsv = await resolveStorageContent(rawCsv);
+      }
+
+      if (!rawCsv || !String(rawCsv).trim()) {
+        throw new Error('No updated matrix data available for Excel export.');
+      }
+
+      const cleanCsv = String(rawCsv).trim().replace(/^\uFEFF/, '');
+      const firstLine = cleanCsv.split('\n')[0] || '';
+      const delim = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ';' : ',';
+      const parsed = Papa.parse(cleanCsv, {
+        header: true,
+        delimiter: delim,
+        skipEmptyLines: true,
+      });
+
+      const headers = (parsed.meta?.fields || []).map(h => String(h || '').trim()).filter(Boolean);
+      const rawRows = Array.isArray(parsed.data) ? parsed.data : [];
+      if (!headers.length || !rawRows.length) {
+        throw new Error('Matrix CSV is empty or has no readable columns.');
+      }
+
+      const BASE_FIXED = ['Model #', 'List Price', 'Weight', 'Classic/ Premium', 'Model Name'];
+      const rowsToExport = rawRows.map((row) => {
+        const cleanRow = {};
+        headers.forEach((h) => {
+          const val = row[h];
+          const isNumericCol = !BASE_FIXED.includes(h) || isBasePriceColumn(h);
+          if (isNumericCol) {
+            const num = parseFloat(String(val ?? '').replace(/[$,\s]/g, ''));
+            cleanRow[h] = !isNaN(num) && isFinite(num) && num > 0 ? num : '';
+          } else {
+            cleanRow[h] = val !== undefined && val !== null ? String(val) : '';
+          }
+        });
+        return cleanRow;
+      });
+
+      recordClientAction({
+        companyName: tenantKey,
+        eventType: 'DOWNLOAD_EXCEL',
+        title: 'Descarga de Matriz Excel Actualizada (.xlsx)',
+        description: `El usuario descargó la matriz actualizada en Excel (${rowsToExport.length} productos).`
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(rowsToExport, { header: headers });
+      worksheet['!cols'] = headers.map((h) => {
+        if (h === 'Model #') return { wch: 16 };
+        if (isBasePriceColumn(h)) return { wch: Math.max(String(h || '').length + 4, 14) };
+        if (h === 'Weight') return { wch: 12 };
+        if (h === 'Classic/ Premium') return { wch: 18 };
+        if (h === 'Model Name') return { wch: 36 };
+        return { wch: Math.max(String(h || '').length + 5, 15) };
+      });
+      worksheet['!rows'] = [{ hpt: 28 }, ...rowsToExport.map(() => ({ hpt: 20 }))];
+      if (worksheet['!ref']) {
+        worksheet['!autofilter'] = { ref: worksheet['!ref'] };
+      }
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Catalog Data');
+      const rawExcelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+      let finalExcelBytes;
+      try {
+        finalExcelBytes = applyExcelVisualStyling(rawExcelBuffer, headers);
+      } catch {
+        finalExcelBytes = rawExcelBuffer;
+      }
+
+      const rawName = auditMeta?.catalog_name || activeCatalogRef.current || 'Catalog';
+      const cleanPrefix = String(rawName).replace(/\.xml$/i, '').replace(/[^A-Za-z0-9_-]+/g, '_').trim() || 'Catalog';
+      const fileName = `${cleanPrefix}-Updated-Matrix-${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+      const blob = new Blob([finalExcelBytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8'
+      });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch (excelErr) {
+      console.error('[-] Error descargando matriz Excel (.xlsx):', excelErr);
+    } finally {
+      setDownloadingExcelId(null);
+    }
+  }, [downloadingExcelId, dbCsvNewRaw, dbCsvRaw]);
+
+  // Exportación directa de las discrepancias de auditoría (.csv) desde el chat principal
+  const handleExportDiscrepanciesCsv = useCallback(async (auditMeta = null, msgId = null) => {
+    if (exportingCsvId) return;
+    setExportingCsvId(msgId || 'active');
+
+    try {
+      const tenantKey = await getActiveTenantKey();
+      let changes =
+        (Array.isArray(auditMeta?.comparison_report?.detected_changes) && auditMeta.comparison_report.detected_changes) ||
+        (Array.isArray(lastComparisonReportRef.current?.detected_changes) && lastComparisonReportRef.current.detected_changes) ||
+        null;
+
+      if (!changes) {
+        const { data: row } = await supabase
+          .from('ClientsSERVEX_General_Procces')
+          .select('audit_report_json')
+          .eq('company_name', tenantKey)
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        let parsedAudit = row?.audit_report_json;
+        if (typeof parsedAudit === 'string') {
+          try { parsedAudit = JSON.parse(parsedAudit); } catch { parsedAudit = null; }
+        }
+        if (Array.isArray(parsedAudit?.detected_changes)) {
+          changes = parsedAudit.detected_changes;
+        }
+      }
+
+      if (!changes || !changes.length) {
+        throw new Error('No audit discrepancies available to export.');
+      }
+
+      const getImpact = (c) => {
+        if (c.financial_impact) return c.financial_impact;
+        try {
+          const o = parseFloat(String(c.old_value).replace(/[$,\s]/g, ''));
+          const n = parseFloat(String(c.new_value).replace(/[$,\s]/g, ''));
+          if (!isNaN(o) && !isNaN(n) && o !== 0) {
+            const pct = ((n - o) / Math.abs(o)) * 100;
+            return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+          }
+        } catch { }
+        return '---';
+      };
+
+      const csvData = changes.map(c => ({
+        'Model #': c.model_id || c.sku || '',
+        'Field / Option': c.column_name || c.original_column_name || c.column || '',
+        'Old Value': c.old_value ?? '',
+        'New Value': c.new_value ?? '',
+        'Impact %': getImpact(c)
+      }));
+
+      recordClientAction({
+        companyName: tenantKey,
+        eventType: 'EXPORT_DISCREPANCIES_CSV',
+        title: 'Exportación de Discrepancias de Auditoría (.csv)',
+        description: `El usuario exportó ${changes.length} discrepancias celda por celda en formato CSV.`
+      });
+
+      const csv = Papa.unparse(csvData, { delimiter: ';' });
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const rawName = auditMeta?.catalog_name || activeCatalogRef.current || 'Catalog';
+      const cleanPrefix = String(rawName).replace(/\.xml$/i, '').replace(/[^A-Za-z0-9_-]+/g, '_').trim() || 'Catalog';
+      a.href = blobUrl;
+      a.download = `${cleanPrefix}_Audit_Discrepancies_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch (csvErr) {
+      console.error('[-] Error exportando discrepancias (.csv):', csvErr);
+    } finally {
+      setExportingCsvId(null);
+    }
+  }, [exportingCsvId]);
+
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -4425,81 +4618,253 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                         </motion.div>
                       )}
 
-                      {/* ── CARD DIRECTA DE DESCARGA FINAL Y VISUALIZADOR EN EL CHAT ── */}
-                      {(msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess) && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 10, scale: 0.99 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{ delay: 0.1, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                          className={`w-full min-w-0 max-w-full box-border mt-3 p-3.5 border rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
-                            ? 'bg-[#09090b]/85 border-white/20 text-zinc-100 shadow-md'
-                            : 'bg-zinc-50 border-zinc-300 text-zinc-900 shadow-sm'
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <div className={`w-8 h-8 ${isDarkMode ? 'bg-white text-zinc-950' : 'bg-[#18181b] text-white'} flex items-center justify-center shadow-xs shrink-0`}>
-                              <FileCode2 size={16} />
-                            </div>
-                            <div>
-                              <h4 className={`text-xs font-mono font-bold ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                Certified & Updated XML Catalog (xml_actualizer_raw)
-                              </h4>
-                              <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-[#18181b]/75'} font-medium`}>
-                                100% intact XML tree with valid structure and namespaces for CET Designer.
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (onOpenToolPanel) {
-                                  onOpenToolPanel('xml_viewer');
-                                } else if (typeof window !== 'undefined') {
-                                  window.dispatchEvent(new CustomEvent('navigateTo', { detail: 'xml_viewer' }));
-                                }
-                              }}
-                              className={`px-3 py-1.5 ${isDarkMode
-                                ? 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
-                                : 'bg-white hover:bg-zinc-100 text-[#18181b] border border-zinc-300'
-                                } text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0`}
-                              title="Explore latest process in Certified XML & Matrix Viewer"
-                            >
-                              <Table size={13} />
-                              <span>Certified XML & Matrix Review</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleDownloadXml}
-                              className={`px-3.5 py-1.5 ${isDarkMode ? 'bg-white text-zinc-950 font-bold hover:bg-zinc-200' : 'bg-[#18181b] hover:bg-[#09090b] text-white'} text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0`}
-                            >
-                              <Download size={13} />
-                              <span>Download .XML</span>
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
+                      {/* ── SUITE UNIFICADA DE ENTREGABLES CERTIFICADOS (4 CARDS MONOCROMÁTICAS: XML, EXCEL, CSV AUDIT, PDF CLIENTE) ── */}
+                      {(msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess) && (() => {
+                        const meta = msg.auditPdfReport || null;
+                        const catalogLabel = meta?.catalog_name || activeCatalogName || 'Catalog.xml';
+                        const updatesCount = meta?.stats?.changes_count ?? lastComparisonReportRef.current?.detected_changes?.length ?? 0;
+                        const modelsCount = meta?.stats?.total_evaluated ?? msg.cetCertification?.totalProducts ?? 0;
+                        const anomaliesCount = meta?.stats?.anomalies_count ?? 0;
+                        const addedCount = meta?.stats?.added_count ?? 0;
+                        const deletedCount = meta?.stats?.deleted_count ?? 0;
+                        const cardSurface = isDarkMode
+                          ? 'bg-[#09090b]/85 border-white/15 hover:border-white/30 text-zinc-100'
+                          : 'bg-white border-zinc-300 hover:border-zinc-400 text-zinc-900';
+                        const iconBox = isDarkMode
+                          ? 'bg-white text-zinc-950'
+                          : 'bg-[#18181b] text-white';
+                        const tagBadge = isDarkMode
+                          ? 'bg-white/[0.06] text-zinc-300 border-white/15'
+                          : 'bg-zinc-100 text-zinc-700 border-zinc-300';
+                        const primaryBtn = isDarkMode
+                          ? 'bg-white text-zinc-950 hover:bg-zinc-200 border border-white'
+                          : 'bg-[#18181b] hover:bg-[#09090b] text-white border border-[#18181b]';
+                        const secondaryBtn = isDarkMode
+                          ? 'bg-white/[0.07] hover:bg-white/[0.15] text-white border border-white/20'
+                          : 'bg-zinc-50 hover:bg-zinc-100 text-[#18181b] border border-zinc-300';
 
-                      {/* ── CARD DEDICADA DE DESCARGA DEL REPORTE EJECUTIVO DE AUDITORÍA EN PDF (AuditPdfReportMCP) ── */}
-                      {msg.auditPdfReport && (
+                        return (
+                          <motion.div
+                            initial={{ opacity: 0, y: 10, scale: 0.99 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ delay: 0.1, duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                            className={`w-full min-w-0 max-w-full box-border mt-3.5 border rounded-none p-3.5 space-y-3 ${isDarkMode
+                              ? 'bg-[#09090b]/70 border-white/15 text-zinc-100 shadow-[0_8px_30px_rgba(0,0,0,0.45)]'
+                              : 'bg-zinc-50/90 border-zinc-300 text-zinc-900 shadow-sm'
+                              }`}
+                          >
+                            {/* Barra superior de contexto del expediente */}
+                            <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isDarkMode ? 'border-white/10' : 'border-zinc-200'}`}>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className={`text-[10px] font-mono font-bold uppercase tracking-wider ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
+                                  Certified Process Deliverables
+                                </span>
+                                <span className={`text-[10px] font-mono px-1.5 py-0.5 border rounded-none truncate max-w-[200px] ${tagBadge}`}>
+                                  {catalogLabel}
+                                </span>
+                              </div>
+                              <div className={`flex flex-wrap items-center gap-2 text-[10px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                                <span>{updatesCount.toLocaleString()} cell updates</span>
+                                <span>·</span>
+                                <span>{modelsCount.toLocaleString()} models</span>
+                                <span>·</span>
+                                <span>{anomaliesCount} anomalies</span>
+                                <span>·</span>
+                                <span className={isDarkMode ? 'text-zinc-200 font-semibold' : 'text-zinc-900 font-semibold'}>100% CET Certified</span>
+                              </div>
+                            </div>
+
+                            {/* Grid 2x2 de Cards de Entregables */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                              {/* CARD 1: XML CERTIFICADO Y REVISOR */}
+                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
+                                      <FileCode2 size={15} />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
+                                        Certified &amp; Updated XML Catalog (xml_actualizer_raw)
+                                      </h4>
+                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                                        100% intact XML tree with valid structure and namespaces for CET Designer.
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.XML</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (onOpenToolPanel) {
+                                        onOpenToolPanel('xml_viewer');
+                                      } else if (typeof window !== 'undefined') {
+                                        window.dispatchEvent(new CustomEvent('navigateTo', { detail: 'xml_viewer' }));
+                                      }
+                                    }}
+                                    className={`px-2.5 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none ${secondaryBtn}`}
+                                    title="Explore latest process in Certified XML & Matrix Viewer"
+                                  >
+                                    <Table size={12} />
+                                    <span>Certified XML &amp; Matrix Review</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={handleDownloadXml}
+                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none ${primaryBtn}`}
+                                  >
+                                    <Download size={12} />
+                                    <span>Download .XML</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* CARD 2: MATRIZ EXCEL ACTUALIZADA (.XLSX) */}
+                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
+                                      <FileSpreadsheet size={15} />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
+                                        Updated Catalog Price Matrix (.XLSX)
+                                      </h4>
+                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                                        Styled Excel workbook with all updated list prices and dynamic option surcharges ({modelsCount.toLocaleString()} SKUs).
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.XLSX</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(downloadingExcelId)}
+                                    onClick={() => handleDownloadUpdatedExcel(meta, msg.id)}
+                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none disabled:opacity-60 disabled:cursor-wait ${primaryBtn}`}
+                                  >
+                                    {downloadingExcelId === msg.id ? (
+                                      <>
+                                        <RefreshCw size={12} className="animate-spin" />
+                                        <span>Exporting .XLSX...</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Download size={12} />
+                                        <span>Download Excel (.xlsx)</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* CARD 3: RESULTADO DE AUDITORÍA / DISCREPANCIAS (.CSV) */}
+                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
+                                      <Table size={15} />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
+                                        Audit Discrepancies Log (.CSV)
+                                      </h4>
+                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                                        Cell-by-cell comparative audit trail ({updatesCount.toLocaleString()} modified cells, +{addedCount} added, -{deletedCount} removed).
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.CSV</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(exportingCsvId)}
+                                    onClick={() => handleExportDiscrepanciesCsv(meta, msg.id)}
+                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none disabled:opacity-60 disabled:cursor-wait ${primaryBtn}`}
+                                  >
+                                    {exportingCsvId === msg.id ? (
+                                      <>
+                                        <RefreshCw size={12} className="animate-spin" />
+                                        <span>Exporting .CSV...</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Download size={12} />
+                                        <span>Export Discrepancies (.csv)</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* CARD 4: REPORTE EJECUTIVO DE AUDITORÍA PARA CLIENTE (.PDF) */}
+                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
+                                      <FileText size={15} />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
+                                        Client Executive Audit Report (.PDF)
+                                      </h4>
+                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                                        Formal SERVEX branded audit dossier ready for client delivery with executive summary, CET proof &amp; discrepancy schedule.
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.PDF</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(downloadingAuditPdfId)}
+                                    onClick={() => handleDownloadAuditPdf(meta, msg.id)}
+                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none disabled:opacity-60 disabled:cursor-wait ${primaryBtn}`}
+                                  >
+                                    {downloadingAuditPdfId === msg.id ? (
+                                      <>
+                                        <RefreshCw size={12} className="animate-spin" />
+                                        <span>Generating .PDF...</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Download size={12} />
+                                        <span>Download Audit .PDF</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </motion.div>
+                        );
+                      })()}
+
+                      {/* ── FALLBACK MONOCROMÁTICO PARA MENSAJES HISTÓRICOS QUE SOLO TRAEN auditPdfReport ── */}
+                      {msg.auditPdfReport && !(msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess) && (
                         <motion.div
                           initial={{ opacity: 0, y: 10, scale: 0.99 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{ delay: 0.14, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+                          transition={{ delay: 0.12, duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
                           className={`w-full min-w-0 max-w-full box-border mt-3 p-3.5 border rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
-                            ? 'bg-[#09090b]/85 border-emerald-500/35 text-zinc-100 shadow-md'
-                            : 'bg-emerald-50/40 border-zinc-300 text-zinc-900 shadow-sm'
+                            ? 'bg-[#09090b]/85 border-white/15 text-zinc-100 shadow-md'
+                            : 'bg-white border-zinc-300 text-zinc-900 shadow-sm'
                             }`}
                         >
                           <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                            <div className={`w-8 h-8 ${isDarkMode ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35' : 'bg-[#18181b] text-white'} flex items-center justify-center shadow-xs shrink-0`}>
-                              <FileText size={16} />
+                            <div className={`w-8 h-8 ${isDarkMode ? 'bg-white text-zinc-950' : 'bg-[#18181b] text-white'} flex items-center justify-center shrink-0`}>
+                              <FileText size={15} />
                             </div>
                             <div className="min-w-0">
                               <h4 className={`text-xs font-mono font-bold truncate ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                Executive Process Audit Report (.PDF) — AuditPdfReportMCP
+                                Client Executive Audit Report (.PDF)
                               </h4>
-                              <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-[#18181b]/75'} font-medium`}>
+                              <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'} font-medium`}>
                                 {msg.auditPdfReport.catalog_name || 'Catalog.xml'} · {msg.auditPdfReport.stats?.changes_count ?? 0} cell updates · {msg.auditPdfReport.stats?.total_evaluated ?? 0} models · {msg.auditPdfReport.stats?.anomalies_count ?? 0} anomalies · 100% CET Certified
                               </p>
                             </div>
@@ -4510,9 +4875,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                               disabled={Boolean(downloadingAuditPdfId)}
                               onClick={() => handleDownloadAuditPdf(msg.auditPdfReport, msg.id)}
                               className={`px-3.5 py-1.5 ${isDarkMode
-                                ? 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold'
+                                ? 'bg-white hover:bg-zinc-200 text-zinc-950 font-bold'
                                 : 'bg-[#18181b] hover:bg-[#09090b] text-white'
-                                } text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 disabled:opacity-60 disabled:cursor-wait`}
+                                } text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 rounded-none disabled:opacity-60 disabled:cursor-wait`}
                             >
                               {downloadingAuditPdfId === msg.id ? (
                                 <>
@@ -4622,7 +4987,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         </motion.div>
       );
     });
-  }, [messages, isDarkMode, dbCsvRaw, dbXmlRaw, activeCatalogName, context, renderTool, handleCommandSelect, handleDownloadXml, handleDownloadAuditPdf, downloadingAuditPdfId, handleExecuteXmlInjection, isInjectingXml]);
+  }, [messages, isDarkMode, dbCsvRaw, dbXmlRaw, activeCatalogName, context, renderTool, handleCommandSelect, handleDownloadXml, handleDownloadUpdatedExcel, handleExportDiscrepanciesCsv, handleDownloadAuditPdf, downloadingAuditPdfId, downloadingExcelId, exportingCsvId, handleExecuteXmlInjection, isInjectingXml, onOpenToolPanel]);
 
   return (
     <div
