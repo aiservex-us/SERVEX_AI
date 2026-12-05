@@ -23,7 +23,7 @@ import {
   Plus, Mic, MicOff, ChevronDown, Database, Sparkles,
   Check, Settings, HelpCircle, Zap, SendHorizonal,
   Brain, Shield, Activity, Cpu, BarChart2, Trash2, RefreshCw, Search, BrainCircuit, CheckCircle2,
-  Download, User, X, ChevronRight, UploadCloud, Table, CheckCheck, FileCode2, FileText, FileSpreadsheet, Paperclip, AlertCircle,
+  Download, User, X, ChevronRight, UploadCloud, Table, CheckCheck, FileCode2, Paperclip, AlertCircle,
   Layers, Box, Tag, Palette
 } from 'lucide-react';
 import CatalogProcessConsole from '@/app/cet-ai-engine/components/CatalogProcessConsole.jsx';
@@ -34,7 +34,6 @@ import CatalogSummaryCard from './CatalogSummaryCard.jsx';
 import CatalogAnalyticsCard from './CatalogAnalyticsCard.jsx';
 import AiComparisonReportCard from './AiComparisonReportCard.jsx';
 import AiAnomalyReportCard from './AiAnomalyReportCard.jsx';
-import AiAuditExplanationCard from './AiAuditExplanationCard.jsx';
 import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
@@ -1793,6 +1792,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         setDbCsvRaw(null);
         setDbCsvNewRaw(null);
         setDbXmlRaw(null);
+        setReadyToExecuteModal(null);
 
         if (isNewEmptyWorkspace) {
           setActiveCatalogName('');
@@ -1901,8 +1901,9 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
   const pendingComparisonDataRef = useRef(null);
   const lastComparisonReportRef = useRef(null);
 
-  // Estados de Guía IA y Micrófono STT
+  // Estados de Guía IA, Modal de ejecución automática (/executeProcess) y Micrófono STT
   const [showAiGuideModal, setShowAiGuideModal] = useState(false);
+  const [readyToExecuteModal, setReadyToExecuteModal] = useState(null);
   const [guideSearch, setGuideSearch] = useState("");
   const [guideCategory, setGuideCategory] = useState("all");
   const [isRecording, setIsRecording] = useState(false);
@@ -1932,6 +1933,24 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     window.addEventListener('openAiGuide', handleOpenAiGuide);
     return () => window.removeEventListener('openAiGuide', handleOpenAiGuide);
   }, []);
+
+  useEffect(() => {
+    if (!readyToExecuteModal) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setReadyToExecuteModal(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [readyToExecuteModal]);
+
+  const handleConfirmExecuteProcess = () => {
+    setReadyToExecuteModal(null);
+    setTimeout(() => {
+      if (sendMessageRef.current) {
+        sendMessageRef.current('/executeProcess');
+      }
+    }, 80);
+  };
 
   // Filtro de preguntas de la Guía IA
   const filteredGuideQuestions = useMemo(() => {
@@ -1978,11 +1997,25 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           { from: 'tool', toolId: 'incert_wbs_csv_new' }
         ]);
       } else if (step === 'done') {
-        setMessages(prev => [
-          ...prev,
-          { from: 'bot', text: 'All files have been saved successfully. The Ingestion process is complete.', isNew: true, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
-        ]);
+        const { fileName, skipDefaultDoneMsg } = e.detail || {};
+        if (!skipDefaultDoneMsg) {
+          setMessages(prev => [
+            ...prev,
+            {
+              from: 'bot',
+              text: fileName
+                ? `Price matrix \`${fileName}\` validated and saved. Ready to run **/executeProcess**.`
+                : 'Price matrix validated and saved. Ready to run **/executeProcess**.',
+              isNew: true,
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            }
+          ]);
+        }
         updatePhase(3);
+        setReadyToExecuteModal({
+          fileName: fileName || '',
+          catalogName: activeCatalogRef.current || ''
+        });
       }
       setTimeout(() => scrollToBottom(true), 100);
     };
@@ -2503,10 +2536,6 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
       if (unlockedPhase < 4) updatePhase(4);
 
-      const certBadgeLine = cetCertification?.isValidCetXml
-        ? `\n\n**CET Schema Integrity Certified:** \`0 DOM errors\` · **${cetCertification.totalProducts} Active SKUs** · **${cetCertification.totalFeatures} Features** · **${cetCertification.resolvedFeatureRefs} Verified FeatureRefs**.`
-        : '';
-
       const successTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const nowTs = Date.now();
 
@@ -2574,13 +2603,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           }
         };
 
+        const activeSkusLabel = cetCertification?.totalProducts ? ` · ${cetCertification.totalProducts} SKUs` : '';
+        const domCheckLabel = cetCertification && !cetCertification.isValidCetXml ? 'Schema Review Required' : '0 DOM errors · 100% CET Certified';
+
         return [
           ...prev,
           {
             id: `inject-success-${nowTs}`,
             from: "bot",
             role: "assistant",
-            text: `**XML Catalog Update Completed (Step 2 of 2)**\n\n**${appliedXmlCount} modifications were precisely injected** (${detectedChangesList.length} price/option updates, ${addedModelsList.length} new SKUs inserted, ${deletedModelsList.length} discontinued SKUs removed) into the original master XML tree. The certified outputs for **${resolvedCatalogName}** are ready below: updated CET XML, styled Excel matrix, cell-by-cell discrepancies log, and the executive client audit PDF.${certBadgeLine}`,
+            text: `**XML Catalog Updated** — **${appliedXmlCount} changes** injected into **${resolvedCatalogName}** (${domCheckLabel}${activeSkusLabel}).`,
             isXmlSuccess: true,
             xmlDownloadAvailable: true,
             cetCertification,
@@ -3556,8 +3588,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
       await upsertGeneralProcessRecord(payload, tenantKey);
 
-      // Desbloquear fase 3 y emitir step 'done'
-      window.dispatchEvent(new CustomEvent('wbsImportStep', { detail: { step: 'done' } }));
+      // Desbloquear fase 3 y emitir step 'done' para abrir el modal de confirmación de /executeProcess
+      window.dispatchEvent(
+        new CustomEvent('wbsImportStep', {
+          detail: { step: 'done', fileName: file.name, skipDefaultDoneMsg: true }
+        })
+      );
       if (unlockedPhase < 3) updatePhase(3);
 
       // Actualizar mensaje de usuario a completed
@@ -3572,8 +3608,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         id: Date.now() + 2,
         from: 'bot',
         role: 'assistant',
-        text: `**New Price Matrix Ingested Successfully**\n\nThe file \`${file.name}\` has been backed up and registered in the database as \`csv_new_raw\`.\n\nThe base catalog and the new price list are synchronized and ready to be audited.\n\nRun **/executeProcess** to compare both matrices and calculate the full audit with anomaly detection.`,
-        content: `New Price Matrix Ingested Successfully: ${file.name}. Ready to run /executeProcess.`,
+        text: `Price matrix \`${file.name}\` validated and saved as \`csv_new_raw\`. Ready to execute **/executeProcess**.`,
+        content: `Price matrix ${file.name} validated and saved. Ready to run /executeProcess.`,
         time: botTime,
         timestamp: new Date().toISOString()
       };
@@ -4246,6 +4282,14 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
   const renderedMessagesList = useMemo(() => {
     return messages.map((msg, idx) => {
+      // Ocultar mensajes legacy duplicados de PDF si inmediatamente antes ya existe el bloque unificado de 4 cards
+      const prevMsg = idx > 0 ? messages[idx - 1] : null;
+      const isLegacyDuplicatePdf =
+        Boolean(msg.auditPdfReport) &&
+        !(msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess) &&
+        Boolean(prevMsg && (prevMsg.showDownloadCard || prevMsg.xmlDownloadAvailable || prevMsg.isXmlSuccess));
+      if (isLegacyDuplicatePdf) return null;
+
       const isUser = msg.from === 'user';
       const isStructuredUser = isUser && !msg.isXmlUpload && parseUserMessage(msg.text).type !== 'simple';
       const msgKey = msg.id || `msg-${idx}`;
@@ -4403,18 +4447,6 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                               isDarkMode={isDarkMode}
                             />
                           </motion.div>
-                          <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.2, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                            className="w-full min-w-0 max-w-full"
-                          >
-                            <AiAuditExplanationCard
-                              explanation={msg.comparisonReport.ai_explanation}
-                              data={msg.comparisonReport}
-                              isDarkMode={isDarkMode}
-                            />
-                          </motion.div>
 
                           {/* ── PASO 2: BOTÓN DE ACCIÓN PARA INYECTAR CAMBIOS AL XML MAESTRO ── */}
                           {!msg.isXmlInjected && msg.comparisonReport?.detected_changes?.length > 0 && (
@@ -4422,7 +4454,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                               initial={{ opacity: 0, y: 10 }}
                               animate={{ opacity: 1, y: 0 }}
                               transition={{ delay: 0.26, duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-                              className={`w-full min-w-0 max-w-full box-border p-4 border rounded-none ${isDarkMode
+                              className={`w-full min-w-0 max-w-full box-border p-4 border rounded-lg ${isDarkMode
                                 ? 'bg-[#09090b]/90 border-white/20 text-zinc-100 shadow-md'
                                 : 'bg-white border-zinc-300 text-zinc-900 shadow-sm'
                                 }`}
@@ -4430,7 +4462,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
                                 <div>
                                   <div className="flex items-center gap-2">
-                                    <div className="w-2 h-2 bg-amber-400 shrink-0" />
+                                    <div className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
                                     <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-200' : 'text-zinc-800'}`}>
                                       Step 2 of 2: XML Catalog Injection
                                     </span>
@@ -4443,7 +4475,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                                   type="button"
                                   onClick={() => handleExecuteXmlInjection(msg.comparisonReport)}
                                   disabled={isInjectingXml}
-                                  className={`px-4 py-2.5 text-xs font-mono font-bold tracking-wider uppercase inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${isDarkMode
+                                  className={`px-4 py-2.5 rounded-md text-xs font-mono font-bold tracking-wider uppercase inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${isDarkMode
                                     ? 'bg-white hover:bg-zinc-200 text-zinc-950 disabled:bg-zinc-700 disabled:text-zinc-400'
                                     : 'bg-zinc-950 hover:bg-zinc-800 text-white disabled:bg-zinc-300 disabled:text-zinc-500'
                                     }`}
@@ -4618,83 +4650,43 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                         </motion.div>
                       )}
 
-                      {/* ── SUITE UNIFICADA DE ENTREGABLES CERTIFICADOS (4 CARDS MONOCROMÁTICAS: XML, EXCEL, CSV AUDIT, PDF CLIENTE) ── */}
+                      {/* ── ENTREGABLES FINALES (4 CARDS EDITORIALES + BOTONES OUTLINE CON HOVER ANIMADO) ── */}
                       {(msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess) && (() => {
-                        const meta = msg.auditPdfReport || null;
-                        const catalogLabel = meta?.catalog_name || activeCatalogName || 'Catalog.xml';
-                        const updatesCount = meta?.stats?.changes_count ?? lastComparisonReportRef.current?.detected_changes?.length ?? 0;
-                        const modelsCount = meta?.stats?.total_evaluated ?? msg.cetCertification?.totalProducts ?? 0;
-                        const anomaliesCount = meta?.stats?.anomalies_count ?? 0;
-                        const addedCount = meta?.stats?.added_count ?? 0;
-                        const deletedCount = meta?.stats?.deleted_count ?? 0;
+                        const nextMsg = messages[idx + 1] || null;
+                        const meta =
+                          msg.auditPdfReport ||
+                          (nextMsg?.auditPdfReport && !(nextMsg.showDownloadCard || nextMsg.xmlDownloadAvailable || nextMsg.isXmlSuccess)
+                            ? nextMsg.auditPdfReport
+                            : null);
                         const cardSurface = isDarkMode
-                          ? 'bg-[#09090b]/85 border-white/15 hover:border-white/30 text-zinc-100'
-                          : 'bg-white border-zinc-300 hover:border-zinc-400 text-zinc-900';
-                        const iconBox = isDarkMode
-                          ? 'bg-white text-zinc-950'
-                          : 'bg-[#18181b] text-white';
-                        const tagBadge = isDarkMode
-                          ? 'bg-white/[0.06] text-zinc-300 border-white/15'
-                          : 'bg-zinc-100 text-zinc-700 border-zinc-300';
-                        const primaryBtn = isDarkMode
-                          ? 'bg-white text-zinc-950 hover:bg-zinc-200 border border-white'
-                          : 'bg-[#18181b] hover:bg-[#09090b] text-white border border-[#18181b]';
-                        const secondaryBtn = isDarkMode
-                          ? 'bg-white/[0.07] hover:bg-white/[0.15] text-white border border-white/20'
-                          : 'bg-zinc-50 hover:bg-zinc-100 text-[#18181b] border border-zinc-300';
+                          ? 'bg-[#09090b]/60 border-white/12 hover:border-white/25 text-zinc-100 backdrop-blur-md'
+                          : 'bg-white/80 border-zinc-200 hover:border-zinc-400 text-zinc-900 backdrop-blur-md';
+                        const outlineBtn = isDarkMode
+                          ? 'relative overflow-hidden group px-3.5 py-1.5 text-[11.5px] font-medium tracking-wide bg-transparent border border-white/25 text-zinc-100 hover:border-white hover:text-zinc-950 transition-colors duration-300 cursor-pointer rounded-md active:scale-[0.98] disabled:opacity-45 disabled:cursor-wait'
+                          : 'relative overflow-hidden group px-3.5 py-1.5 text-[11.5px] font-medium tracking-wide bg-transparent border border-zinc-900/25 text-zinc-900 hover:border-zinc-950 hover:text-white transition-colors duration-300 cursor-pointer rounded-md active:scale-[0.98] disabled:opacity-45 disabled:cursor-wait';
+                        const btnSweep = isDarkMode
+                          ? 'pointer-events-none absolute inset-0 bg-white -translate-x-full group-hover:translate-x-0 group-disabled:-translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+                          : 'pointer-events-none absolute inset-0 bg-zinc-950 -translate-x-full group-hover:translate-x-0 group-disabled:-translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]';
 
                         return (
                           <motion.div
-                            initial={{ opacity: 0, y: 10, scale: 0.99 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            transition={{ delay: 0.1, duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                            className={`w-full min-w-0 max-w-full box-border mt-3.5 bg-transparent space-y-3 ${isDarkMode
-                              ? 'text-zinc-100'
-                              : 'text-zinc-900'
-                              }`}
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: 0.08, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                            className="w-full min-w-0 max-w-full box-border mt-2.5 bg-transparent"
                           >
-                            {/* Barra superior de contexto del expediente */}
-                            <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isDarkMode ? 'border-white/10' : 'border-zinc-200'}`}>
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className={`text-[10px] font-mono font-bold uppercase tracking-wider ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                  Certified Process Deliverables
-                                </span>
-                                <span className={`text-[10px] font-mono px-1.5 py-0.5 border rounded-none truncate max-w-[200px] ${tagBadge}`}>
-                                  {catalogLabel}
-                                </span>
-                              </div>
-                              <div className={`flex flex-wrap items-center gap-2 text-[10px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                                <span>{updatesCount.toLocaleString()} cell updates</span>
-                                <span>·</span>
-                                <span>{modelsCount.toLocaleString()} models</span>
-                                <span>·</span>
-                                <span>{anomaliesCount} anomalies</span>
-                                <span>·</span>
-                                <span className={isDarkMode ? 'text-zinc-200 font-semibold' : 'text-zinc-900 font-semibold'}>100% CET Certified</span>
-                              </div>
-                            </div>
-
-                            {/* Grid 2x2 de Cards de Entregables */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                              {/* CARD 1: XML CERTIFICADO Y REVISOR */}
-                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-2.5 min-w-0">
-                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
-                                      <FileCode2 size={15} />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                        Certified &amp; Updated XML Catalog (xml_actualizer_raw)
-                                      </h4>
-                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                                        100% intact XML tree with valid structure and namespaces for CET Designer.
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.XML</span>
+                              {/* CARD 1: XML */}
+                              <div className={`border rounded-lg px-4 py-3.5 flex flex-col justify-between gap-3 transition-colors duration-300 ${cardSurface}`}>
+                                <div>
+                                  <h4 className={`text-[12.5px] font-semibold tracking-tight ${isDarkMode ? 'text-white' : 'text-zinc-950'}`}>
+                                    XML Catalog
+                                  </h4>
+                                  <p className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                                    CET Designer XML
+                                  </p>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <div className="flex flex-wrap items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -4704,139 +4696,94 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                                         window.dispatchEvent(new CustomEvent('navigateTo', { detail: 'xml_viewer' }));
                                       }
                                     }}
-                                    className={`px-2.5 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none ${secondaryBtn}`}
-                                    title="Explore latest process in Certified XML & Matrix Viewer"
+                                    className={outlineBtn}
+                                    title="Open Certified XML & Matrix Viewer"
                                   >
-                                    <Table size={12} />
-                                    <span>Certified XML &amp; Matrix Review</span>
+                                    <span aria-hidden="true" className={btnSweep} />
+                                    <span className="relative z-10">XML &amp; Matrix Review</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={handleDownloadXml}
-                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none ${primaryBtn}`}
+                                    className={outlineBtn}
                                   >
-                                    <Download size={12} />
-                                    <span>Download .XML</span>
+                                    <span aria-hidden="true" className={btnSweep} />
+                                    <span className="relative z-10">Download .XML</span>
                                   </button>
                                 </div>
                               </div>
 
-                              {/* CARD 2: MATRIZ EXCEL ACTUALIZADA (.XLSX) */}
-                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-2.5 min-w-0">
-                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
-                                      <FileSpreadsheet size={15} />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                        Updated Catalog Price Matrix (.XLSX)
-                                      </h4>
-                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                                        Styled Excel workbook with all updated list prices and dynamic option surcharges ({modelsCount.toLocaleString()} SKUs).
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.XLSX</span>
+                              {/* CARD 2: EXCEL */}
+                              <div className={`border rounded-lg px-4 py-3.5 flex flex-col justify-between gap-3 transition-colors duration-300 ${cardSurface}`}>
+                                <div>
+                                  <h4 className={`text-[12.5px] font-semibold tracking-tight ${isDarkMode ? 'text-white' : 'text-zinc-950'}`}>
+                                    Price Matrix
+                                  </h4>
+                                  <p className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                                    Updated Excel workbook
+                                  </p>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     disabled={Boolean(downloadingExcelId)}
                                     onClick={() => handleDownloadUpdatedExcel(meta, msg.id)}
-                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none disabled:opacity-60 disabled:cursor-wait ${primaryBtn}`}
+                                    className={outlineBtn}
                                   >
-                                    {downloadingExcelId === msg.id ? (
-                                      <>
-                                        <RefreshCw size={12} className="animate-spin" />
-                                        <span>Exporting .XLSX...</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Download size={12} />
-                                        <span>Download Excel (.xlsx)</span>
-                                      </>
-                                    )}
+                                    <span aria-hidden="true" className={btnSweep} />
+                                    <span className="relative z-10">
+                                      {downloadingExcelId === msg.id ? 'Exporting...' : 'Download .XLSX'}
+                                    </span>
                                   </button>
                                 </div>
                               </div>
 
-                              {/* CARD 3: RESULTADO DE AUDITORÍA / DISCREPANCIAS (.CSV) */}
-                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-2.5 min-w-0">
-                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
-                                      <Table size={15} />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                        Audit Discrepancies Log (.CSV)
-                                      </h4>
-                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                                        Cell-by-cell comparative audit trail ({updatesCount.toLocaleString()} modified cells, +{addedCount} added, -{deletedCount} removed).
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.CSV</span>
+                              {/* CARD 3: DISCREPANCIES CSV */}
+                              <div className={`border rounded-lg px-4 py-3.5 flex flex-col justify-between gap-3 transition-colors duration-300 ${cardSurface}`}>
+                                <div>
+                                  <h4 className={`text-[12.5px] font-semibold tracking-tight ${isDarkMode ? 'text-white' : 'text-zinc-950'}`}>
+                                    Audit Discrepancies
+                                  </h4>
+                                  <p className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                                    Cell-by-cell diff log
+                                  </p>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     disabled={Boolean(exportingCsvId)}
                                     onClick={() => handleExportDiscrepanciesCsv(meta, msg.id)}
-                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none disabled:opacity-60 disabled:cursor-wait ${primaryBtn}`}
+                                    className={outlineBtn}
                                   >
-                                    {exportingCsvId === msg.id ? (
-                                      <>
-                                        <RefreshCw size={12} className="animate-spin" />
-                                        <span>Exporting .CSV...</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Download size={12} />
-                                        <span>Export Discrepancies (.csv)</span>
-                                      </>
-                                    )}
+                                    <span aria-hidden="true" className={btnSweep} />
+                                    <span className="relative z-10">
+                                      {exportingCsvId === msg.id ? 'Exporting...' : 'Export Discrepancies (.csv)'}
+                                    </span>
                                   </button>
                                 </div>
                               </div>
 
-                              {/* CARD 4: REPORTE EJECUTIVO DE AUDITORÍA PARA CLIENTE (.PDF) */}
-                              <div className={`border rounded-none p-3.5 flex flex-col justify-between gap-3 transition-colors ${cardSurface}`}>
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-2.5 min-w-0">
-                                    <div className={`w-8 h-8 ${iconBox} flex items-center justify-center shrink-0`}>
-                                      <FileText size={15} />
-                                    </div>
-                                    <div className="min-w-0">
-                                      <h4 className={`text-xs font-mono font-bold leading-snug ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                        Client Executive Audit Report (.PDF)
-                                      </h4>
-                                      <p className={`text-[10.5px] mt-1 leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                                        Formal SERVEX branded audit dossier ready for client delivery with executive summary, CET proof &amp; discrepancy schedule.
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <span className={`text-[9.5px] font-mono font-bold px-1.5 py-0.5 border shrink-0 ${tagBadge}`}>.PDF</span>
+                              {/* CARD 4: CLIENT PDF */}
+                              <div className={`border rounded-lg px-4 py-3.5 flex flex-col justify-between gap-3 transition-colors duration-300 ${cardSurface}`}>
+                                <div>
+                                  <h4 className={`text-[12.5px] font-semibold tracking-tight ${isDarkMode ? 'text-white' : 'text-zinc-950'}`}>
+                                    Client Audit Report
+                                  </h4>
+                                  <p className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                                    Executive audit PDF
+                                  </p>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     disabled={Boolean(downloadingAuditPdfId)}
                                     onClick={() => handleDownloadAuditPdf(meta, msg.id)}
-                                    className={`px-3 py-1.5 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer rounded-none disabled:opacity-60 disabled:cursor-wait ${primaryBtn}`}
+                                    className={outlineBtn}
                                   >
-                                    {downloadingAuditPdfId === msg.id ? (
-                                      <>
-                                        <RefreshCw size={12} className="animate-spin" />
-                                        <span>Generating .PDF...</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Download size={12} />
-                                        <span>Download Audit .PDF</span>
-                                      </>
-                                    )}
+                                    <span aria-hidden="true" className={btnSweep} />
+                                    <span className="relative z-10">
+                                      {downloadingAuditPdfId === msg.id ? 'Generating...' : 'Download Audit .PDF'}
+                                    </span>
                                   </button>
                                 </div>
                               </div>
@@ -4848,50 +4795,42 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                       {/* ── FALLBACK MONOCROMÁTICO PARA MENSAJES HISTÓRICOS QUE SOLO TRAEN auditPdfReport ── */}
                       {msg.auditPdfReport && !(msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess) && (
                         <motion.div
-                          initial={{ opacity: 0, y: 10, scale: 0.99 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{ delay: 0.12, duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                          className={`w-full min-w-0 max-w-full box-border mt-3 p-3.5 border rounded-none flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
-                            ? 'bg-[#09090b]/85 border-white/15 text-zinc-100 shadow-md'
-                            : 'bg-white border-zinc-300 text-zinc-900 shadow-sm'
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 0.08, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                          className={`w-full min-w-0 max-w-full box-border mt-2.5 px-4 py-3.5 border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isDarkMode
+                            ? 'bg-[#09090b]/60 border-white/12 text-zinc-100 backdrop-blur-md'
+                            : 'bg-white/80 border-zinc-200 text-zinc-900 backdrop-blur-md'
                             }`}
                         >
-                          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-                            <div className={`w-8 h-8 ${isDarkMode ? 'bg-white text-zinc-950' : 'bg-[#18181b] text-white'} flex items-center justify-center shrink-0`}>
-                              <FileText size={15} />
-                            </div>
-                            <div className="min-w-0">
-                              <h4 className={`text-xs font-mono font-bold truncate ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`}>
-                                Client Executive Audit Report (.PDF)
-                              </h4>
-                              <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'} font-medium`}>
-                                {msg.auditPdfReport.catalog_name || 'Catalog.xml'} · {msg.auditPdfReport.stats?.changes_count ?? 0} cell updates · {msg.auditPdfReport.stats?.total_evaluated ?? 0} models · {msg.auditPdfReport.stats?.anomalies_count ?? 0} anomalies · 100% CET Certified
-                              </p>
-                            </div>
+                          <div className="min-w-0">
+                            <h4 className={`text-[12.5px] font-semibold tracking-tight truncate ${isDarkMode ? 'text-white' : 'text-zinc-950'}`}>
+                              Client Audit Report
+                            </h4>
+                            <p className={`text-[11px] mt-0.5 truncate ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}>
+                              {msg.auditPdfReport.catalog_name || 'Catalog.xml'} · Executive audit PDF
+                            </p>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              disabled={Boolean(downloadingAuditPdfId)}
-                              onClick={() => handleDownloadAuditPdf(msg.auditPdfReport, msg.id)}
-                              className={`px-3.5 py-1.5 ${isDarkMode
-                                ? 'bg-white hover:bg-zinc-200 text-zinc-950 font-bold'
-                                : 'bg-[#18181b] hover:bg-[#09090b] text-white'
-                                } text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 rounded-none disabled:opacity-60 disabled:cursor-wait`}
-                            >
-                              {downloadingAuditPdfId === msg.id ? (
-                                <>
-                                  <RefreshCw size={13} className="animate-spin" />
-                                  <span>Generating .PDF...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Download size={13} />
-                                  <span>Download Audit .PDF</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingAuditPdfId)}
+                            onClick={() => handleDownloadAuditPdf(msg.auditPdfReport, msg.id)}
+                            className={isDarkMode
+                              ? 'relative overflow-hidden group px-3.5 py-1.5 text-[11.5px] font-medium tracking-wide bg-transparent border border-white/25 text-zinc-100 hover:border-white hover:text-zinc-950 transition-colors duration-300 cursor-pointer rounded-md shrink-0 active:scale-[0.98] disabled:opacity-45 disabled:cursor-wait'
+                              : 'relative overflow-hidden group px-3.5 py-1.5 text-[11.5px] font-medium tracking-wide bg-transparent border border-zinc-900/25 text-zinc-900 hover:border-zinc-950 hover:text-white transition-colors duration-300 cursor-pointer rounded-md shrink-0 active:scale-[0.98] disabled:opacity-45 disabled:cursor-wait'
+                            }
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={isDarkMode
+                                ? 'pointer-events-none absolute inset-0 bg-white -translate-x-full group-hover:translate-x-0 group-disabled:-translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+                                : 'pointer-events-none absolute inset-0 bg-zinc-950 -translate-x-full group-hover:translate-x-0 group-disabled:-translate-x-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]'
+                              }
+                            />
+                            <span className="relative z-10">
+                              {downloadingAuditPdfId === msg.id ? 'Generating...' : 'Download Audit .PDF'}
+                            </span>
+                          </button>
                         </motion.div>
                       )}
                     </>
@@ -5334,6 +5273,110 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                     }`}
                 >
                   Close
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ── MODAL AUTOMÁTICO: CATÁLOGO LISTO PARA /executeProcess ── */}
+      <AnimatePresence>
+        {readyToExecuteModal && (
+          <div
+            onClick={() => setReadyToExecuteModal(null)}
+            className="fixed inset-0 z-[1010] flex items-center justify-center p-4 backdrop-blur-md bg-black/40"
+          >
+            <motion.div
+              onClick={(e) => e.stopPropagation()}
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className={`w-full max-w-md rounded-xl overflow-hidden shadow-2xl border transition-colors ${isDarkMode
+                ? "bg-[#09090b]/90 border-white/15 text-zinc-100 backdrop-blur-2xl"
+                : "bg-white/95 border-slate-200 text-slate-900 backdrop-blur-xl"
+                }`}
+            >
+              {/* Header */}
+              <div className={`px-5 pt-5 pb-4 border-b flex items-start justify-between gap-3 ${isDarkMode ? "border-white/10" : "border-slate-200/80"}`}>
+                <div>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    <span className={`text-[10px] font-semibold uppercase tracking-[0.14em] ${isDarkMode ? "text-zinc-400" : "text-slate-500"}`}>
+                      Catalog Synchronized
+                    </span>
+                  </div>
+                  <h3 className={`text-[15px] font-semibold tracking-tight ${isDarkMode ? "text-white" : "text-slate-900"}`}>
+                    Ready to Run Process
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReadyToExecuteModal(null)}
+                  className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${isDarkMode
+                    ? "text-zinc-400 hover:text-white hover:bg-white/10"
+                    : "text-slate-400 hover:text-slate-800 hover:bg-slate-100"
+                    }`}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="px-5 py-4 space-y-3.5">
+                <p className={`text-[12.5px] leading-relaxed ${isDarkMode ? "text-zinc-300" : "text-slate-600"}`}>
+                  The price matrix has been validated and saved. Do you want to run <span className={`font-mono font-semibold ${isDarkMode ? "text-white" : "text-slate-900"}`}>/executeProcess</span> now to audit discrepancies and anomalies?
+                </p>
+
+                {(readyToExecuteModal.fileName || readyToExecuteModal.catalogName) && (
+                  <div className={`px-3.5 py-2.5 rounded-lg border space-y-1.5 text-[11px] font-mono ${isDarkMode
+                    ? "bg-white/[0.03] border-white/10 text-zinc-300"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                    }`}>
+                    {readyToExecuteModal.fileName && (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className={isDarkMode ? "text-zinc-500" : "text-slate-400"}>Price Matrix</span>
+                        <span className="truncate font-semibold">{readyToExecuteModal.fileName}</span>
+                      </div>
+                    )}
+                    {readyToExecuteModal.catalogName && (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className={isDarkMode ? "text-zinc-500" : "text-slate-400"}>Base Catalog</span>
+                        <span className="truncate font-semibold">{readyToExecuteModal.catalogName}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className={`px-5 py-3.5 border-t flex items-center justify-end gap-2.5 ${isDarkMode
+                ? "border-white/10 bg-white/[0.02]"
+                : "border-slate-200/80 bg-slate-50/60"
+                }`}>
+                <button
+                  type="button"
+                  onClick={() => setReadyToExecuteModal(null)}
+                  className={`px-3.5 py-2 rounded-md border text-[11.5px] font-medium transition-colors cursor-pointer ${isDarkMode
+                    ? "border-white/15 text-zinc-400 hover:text-white hover:border-white/30"
+                    : "border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-400"
+                    }`}
+                >
+                  Later
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmExecuteProcess}
+                  className={`group relative overflow-hidden px-4 py-2 rounded-md border text-[11.5px] font-semibold tracking-tight transition-colors duration-300 cursor-pointer ${isDarkMode
+                    ? "border-white/30 text-white hover:border-white"
+                    : "border-slate-900 text-slate-900 hover:border-slate-900"
+                    }`}
+                >
+                  <span className={`absolute inset-0 -translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out ${isDarkMode ? "bg-white" : "bg-slate-900"}`} />
+                  <span className={`relative z-10 transition-colors duration-300 ${isDarkMode ? "group-hover:text-zinc-950" : "group-hover:text-white"}`}>
+                    Run /executeProcess
+                  </span>
                 </button>
               </div>
             </motion.div>

@@ -173,12 +173,12 @@ function CatalogProcessConsole({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-3 w-full min-w-0 max-w-full box-border font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
+      className={`mt-3 w-full min-w-0 max-w-full box-border font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
-      {/* ── CONTENEDOR FROSTED GLASS CON ESQUINAS RECTAS ── */}
-      <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)] text-zinc-100' : 'bg-white/90 border-slate-200/90 shadow-sm text-gray-800'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}>
+      {/* ── CONTENEDOR FROSTED GLASS CON BORDER-RADIUS SUTIL ── */}
+      <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)] text-zinc-100' : 'bg-white/90 border-slate-200/90 shadow-sm text-gray-800'} backdrop-blur-md rounded-lg border space-y-3 transition-colors`}>
         {/* Encabezado y diagnóstico de ejecución nativa */}
-        <div className="space-y-1 rounded-none">
+        <div className="space-y-1">
           <h4 className={`text-[13.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} flex items-center justify-between gap-2`}>
             <span>In-Memory Destructuring &amp; Analysis Pipeline</span>
             <span className={`font-mono text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} font-normal`}>
@@ -188,18 +188,18 @@ function CatalogProcessConsole({
           <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
             {!isCompleted ? (
               <>
-                Running MCP subprocesses to analyze the master file <code className={`px-1.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-100 border-white/20' : 'bg-slate-100 text-slate-800 border-slate-200'} font-mono text-[12px] font-semibold border`}>{fileName}</code> directly in RAM (Zero-Excel). Follow the live progress below:
+                Running MCP subprocesses to analyze the master file <code className={`px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-100 border-white/20' : 'bg-slate-100 text-slate-800 border-slate-200'} font-mono text-[12px] font-semibold border`}>{fileName}</code> directly in RAM (Zero-Excel). Follow the live progress below:
               </>
             ) : (
               <>
-                Successfully completed all <strong className={`font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>7 MCP subprocesses</strong> in <strong className={`font-mono ${isDarkMode ? 'text-white font-bold' : 'text-slate-900'}`}>{elapsedSeconds}s</strong>. The catalog <code className={`px-1.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-100 border-white/20' : 'bg-slate-100 text-slate-800 border-slate-200'} font-mono text-[12px] font-semibold border`}>{fileName}</code> has been destructured in memory with a certified integrity level of <strong className={`font-semibold ${isDarkMode ? 'text-white font-bold' : 'text-slate-900'}`}>100% CET</strong>:
+                Successfully completed all <strong className={`font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>7 MCP subprocesses</strong> in <strong className={`font-mono ${isDarkMode ? 'text-white font-bold' : 'text-slate-900'}`}>{elapsedSeconds}s</strong>. The catalog <code className={`px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-100 border-white/20' : 'bg-slate-100 text-slate-800 border-slate-200'} font-mono text-[12px] font-semibold border`}>{fileName}</code> has been destructured in memory with a certified integrity level of <strong className={`font-semibold ${isDarkMode ? 'text-white font-bold' : 'text-slate-900'}`}>100% CET</strong>:
               </>
             )}
           </p>
         </div>
 
         {/* ── CUERPO DE SUBPROCESOS MCP ── */}
-        <div className={`space-y-1.5 max-h-[320px] overflow-y-auto rounded-none ${isDarkMode ? 'scrollbar-thumb-zinc-700' : 'scrollbar-thumb-slate-300'} scrollbar-thin pr-1 pt-1 border-t ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'}`}>
+        <div className={`space-y-1.5 max-h-[320px] overflow-y-auto ${isDarkMode ? 'scrollbar-thumb-zinc-700' : 'scrollbar-thumb-slate-300'} scrollbar-thin pr-1 pt-2 border-t ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'}`}>
           {MCP_TOOL_PIPELINE.map((step, idx) => {
             const isDone = isCompleted || idx < effectiveToolIndex;
             const isRunning = !isCompleted && idx === effectiveToolIndex;
@@ -208,7 +208,7 @@ function CatalogProcessConsole({
             return (
               <div
                 key={step.id}
-                className={`rounded-none border transition-all overflow-hidden shadow-2xs ${isRunning
+                className={`rounded-md border transition-all overflow-hidden shadow-2xs ${isRunning
                   ? isDarkMode
                     ? 'bg-white/15 border-white/40'
                     : 'bg-slate-100 border-slate-400'
@@ -224,7 +224,7 @@ function CatalogProcessConsole({
                 {/* Cabecera del Tool Call */}
                 <div
                   onClick={() => toggleToolExpand(idx)}
-                  className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer select-none rounded-none"
+                  className="px-3 py-2 flex items-center justify-between gap-2 cursor-pointer select-none"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     {isDone ? (
@@ -232,14 +232,14 @@ function CatalogProcessConsole({
                     ) : isRunning ? (
                       <Loader2 size={13} className={`animate-spin ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'} shrink-0`} />
                     ) : (
-                      <div className={`w-3.5 h-3.5 rounded-none border ${isDarkMode ? 'border-zinc-700' : 'border-slate-300'} shrink-0`} />
+                      <div className={`w-3.5 h-3.5 rounded-full border ${isDarkMode ? 'border-zinc-700' : 'border-slate-300'} shrink-0`} />
                     )}
 
                     <span className={`font-mono text-[11px] font-bold ${isDarkMode ? 'text-zinc-100' : 'text-slate-800'} truncate`}>
                       {step.label}
                     </span>
 
-                    <span className={`px-1.5 py-0.2 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-300 border-white/15' : 'bg-slate-100 text-slate-800 border-slate-200'} border text-[9px] font-mono font-bold shrink-0`}>
+                    <span className={`px-1.5 py-0.2 rounded ${isDarkMode ? 'bg-white/10 text-zinc-300 border-white/15' : 'bg-slate-100 text-slate-800 border-slate-200'} border text-[9px] font-mono font-bold shrink-0`}>
                       {step.badge}
                     </span>
                   </div>
@@ -258,8 +258,8 @@ function CatalogProcessConsole({
 
                 {/* Detalle interno expandible */}
                 {isStepExpanded && (
-                  <div className={`px-3 pb-2.5 pt-1 border-t rounded-none ${isDarkMode ? 'border-white/10 bg-black/40 text-zinc-300' : 'border-slate-100 bg-slate-50/60 text-slate-600'} font-mono text-[10.5px] space-y-1.5`}>
-                    <div className={`p-1.5 rounded-none ${isDarkMode ? 'bg-black/50 border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-700'} border text-[9.5px] font-mono overflow-x-auto shadow-2xs`}>
+                  <div className={`px-3 pb-2.5 pt-1 border-t ${isDarkMode ? 'border-white/10 bg-black/40 text-zinc-300' : 'border-slate-100 bg-slate-50/60 text-slate-600'} font-mono text-[10.5px] space-y-1.5`}>
+                    <div className={`p-1.5 rounded ${isDarkMode ? 'bg-black/50 border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-700'} border text-[9.5px] font-mono overflow-x-auto shadow-2xs`}>
                       <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} select-none`}>{'>'} </span>
                       <span className={`font-semibold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>{step.tool}</span>
                       <span className={`${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} block text-[9px] mt-0.5`}>{step.queryText}</span>
@@ -281,7 +281,7 @@ function CatalogProcessConsole({
         </div>
 
         {/* Pie informativo del pipeline */}
-        <div className={`flex flex-wrap items-center justify-between gap-2 pt-1 border-t rounded-none ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200/80 text-slate-500'} text-[9.5px] font-mono`}>
+        <div className={`flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200/80 text-slate-500'} text-[9.5px] font-mono`}>
           <div className="flex items-center gap-1.5">
             <span>Pipeline:</span>
             <span className={`font-bold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
@@ -290,8 +290,8 @@ function CatalogProcessConsole({
                 : `Step ${Math.min(effectiveToolIndex + 1, MCP_TOOL_PIPELINE.length)} of ${MCP_TOOL_PIPELINE.length}`}
             </span>
           </div>
-          <div className="flex items-center gap-1">
-            <span className={`w-1.5 h-1.5 rounded-none ${isDarkMode ? 'bg-white' : 'bg-[#18181b]'}`} />
+          <div className="flex items-center gap-1.5">
+            <span className={`w-1.5 h-1.5 rounded-full ${isDarkMode ? 'bg-white' : 'bg-[#18181b]'}`} />
             <span className={`font-medium ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>Zero-Excel In-Memory Pipeline</span>
           </div>
         </div>

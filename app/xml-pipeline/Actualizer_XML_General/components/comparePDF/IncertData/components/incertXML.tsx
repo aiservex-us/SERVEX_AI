@@ -260,7 +260,7 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
         setCsvNewContent(content);
         setReadingNewCsv(false);
         if (step === 'csv_new' || step === 'all') {
-          saveSingleStep('csv_new', content);
+          saveSingleStep('csv_new', content, file.name);
         } else {
           setUploadProgress(100);
           setUploadStage('');
@@ -729,7 +729,11 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
       } else if (type === 'csv_base') {
         window.dispatchEvent(new CustomEvent('wbsImportStep', { detail: { step: 'csv_new' } }));
       } else if (type === 'csv_new') {
-        window.dispatchEvent(new CustomEvent('wbsImportStep', { detail: { step: 'done' } }));
+        window.dispatchEvent(
+          new CustomEvent('wbsImportStep', {
+            detail: { step: 'done', fileName: fileName || csvNewFileName || '' }
+          })
+        );
       }
     } catch (err) {
       console.error(err);
@@ -822,7 +826,7 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
             onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragActiveNewCSV(false); }}
             onDrop={(e) => { if (!isProcessingNewCsv) handleDropNewCSV(e); }}
             onClick={() => { if (!isProcessingNewCsv) csvNewInputRef.current?.click(); }}
-            className={`border border-dashed rounded-none p-4 flex flex-col items-center justify-center text-center transition-all ${
+            className={`border border-dashed rounded-lg p-4 flex flex-col items-center justify-center text-center transition-all ${
               isProcessingNewCsv ? 'cursor-wait' : 'cursor-pointer'
             } ${
               isDarkMode
@@ -880,7 +884,7 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
                   {csvNewFileName && message.type === 'success' ? csvNewFileName : 'New catalog to compare'}
                 </p>
                 {showNewCsvExistingNotice && (
-                  <p className={`text-[10px] mt-2 font-semibold border inline-block px-2 py-0.5 rounded-none ${
+                  <p className={`text-[10px] mt-2 font-semibold border inline-block px-2 py-0.5 rounded ${
                     isDarkMode ? 'text-zinc-300 bg-white/10 border-white/10' : 'text-slate-700 bg-slate-100 border-slate-200'
                   }`}>Click or drop to replace</p>
                 )}
@@ -904,7 +908,7 @@ export default function UploadClientXML({ step = 'all', isDarkMode = true }: { s
         </div>
 
         {message.type && !isProcessingNewCsv && (
-          <div className={`p-3 rounded-none flex items-center gap-2.5 text-xs font-semibold border ${
+          <div className={`p-3 rounded-lg flex items-center gap-2.5 text-xs font-semibold border ${
             message.type === 'success'
               ? isDarkMode
                 ? 'bg-white/[0.06] border-white/25 text-white'

@@ -135,11 +135,11 @@ export default function AiComparisonReportCard({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-3 w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
+      className={`mt-3 w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
-      {/* ── BLOQUE 1: KPIS DE AUDITORÍA MATRICIAL DIRECTAMENTE SOBRE EL FONDO DEL CHAT (SIN CONTENEDOR EXTERNO) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-none">
-        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+      {/* ── BLOQUE 1: KPIS DE AUDITORÍA MATRICIAL DIRECTAMENTE SOBRE EL FONDO DEL CHAT ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className={`p-3 rounded-lg backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
           <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
             Prices / Cells
           </span>
@@ -151,7 +151,7 @@ export default function AiComparisonReportCard({
           </span>
         </div>
 
-        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+        <div className={`p-3 rounded-lg backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
           <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
             New Products
           </span>
@@ -163,7 +163,7 @@ export default function AiComparisonReportCard({
           </span>
         </div>
 
-        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+        <div className={`p-3 rounded-lg backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
           <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
             Discontinued
           </span>
@@ -175,7 +175,7 @@ export default function AiComparisonReportCard({
           </span>
         </div>
 
-        <div className={`p-3 rounded-none backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+        <div className={`p-3 rounded-lg backdrop-blur-md ${isDarkMode ? 'bg-[#09090b]/75 border-white/10 hover:bg-[#09090b]/90 hover:border-white/20' : 'bg-white/95 border-slate-200/90 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
           <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
             Models Evaluated
           </span>
@@ -193,7 +193,7 @@ export default function AiComparisonReportCard({
         className={`w-full min-w-0 max-w-full box-border pt-2 bg-transparent space-y-3 ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
       >
         {/* Título narrativo y acciones */}
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-none">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <h4 className={`text-[13.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} flex items-center gap-1.5`}>
               <span>1. Matrix Comparative Audit (Cell-by-Cell Discrepancies)</span>
@@ -207,7 +207,7 @@ export default function AiComparisonReportCard({
             <button
               onClick={handleDownloadDiffCsv}
               disabled={!changes.length}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-xs font-semibold border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs ${isDarkMode
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs ${isDarkMode
                 ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
                 : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
                 }`}
@@ -220,7 +220,7 @@ export default function AiComparisonReportCard({
             {changes.length > 0 && !isXmlInjected && onInjectXml && (
               <button
                 onClick={onInjectXml}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-none text-xs font-bold border transition-all cursor-pointer shadow-2xs ${isDarkMode
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border transition-all cursor-pointer shadow-2xs ${isDarkMode
                   ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
                   : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
                   }`}
@@ -233,37 +233,37 @@ export default function AiComparisonReportCard({
           </div>
         </div>
 
-        {/* Separador tipo sub-barra de sección (mismo patrón que AiCatalogIngestionReport) */}
-        <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2 rounded-none`}>
+        {/* Separador tipo sub-barra de sección */}
+        <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2`}>
           <span className={`text-[11px] font-bold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'} uppercase tracking-wider`}>
             Comparison Status &amp; Discrepancy Matrix
           </span>
           {changes.length > 0 ? (
             isXmlInjected ? (
-              <span className={`px-2.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white text-zinc-950 font-black' : 'bg-slate-900 text-white font-bold'} text-[9.5px] font-mono shadow-2xs inline-flex items-center gap-1`}>
+              <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white text-zinc-950 font-black' : 'bg-slate-900 text-white font-bold'} text-[9.5px] font-mono shadow-2xs inline-flex items-center gap-1`}>
                 <CheckCircle2 size={10} />
                 <span>xml_actualizer_raw Updated ({changes.length})</span>
               </span>
             ) : (
-              <span className={`px-2.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-100 border border-white/20' : 'bg-slate-100 text-slate-800 border border-slate-300'} text-[9.5px] font-mono font-bold shadow-2xs inline-flex items-center gap-1`}>
+              <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-100 border border-white/20' : 'bg-slate-100 text-slate-800 border border-slate-300'} text-[9.5px] font-mono font-bold shadow-2xs inline-flex items-center gap-1`}>
                 <AlertCircle size={10} />
                 <span>{changes.length} Changes Detected (Step 1)</span>
               </span>
             )
           ) : (
-            <span className={`px-2.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-200 border border-white/15' : 'bg-slate-100 text-slate-700 border border-slate-200'} text-[9.5px] font-mono font-bold inline-flex items-center gap-1`}>
+            <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-200 border border-white/15' : 'bg-slate-100 text-slate-700 border border-slate-200'} text-[9.5px] font-mono font-bold inline-flex items-center gap-1`}>
               <ShieldCheck size={10} />
               <span>Catalog Synchronized</span>
             </span>
           )}
         </div>
 
-        {/* ── BARRA DE PESTAÑAS Y BUSCADOR MONOCROMÁTICA RECTA ── */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-none">
+        {/* ── BARRA DE PESTAÑAS Y BUSCADOR ── */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => { setActiveTab('changes'); setCurrentPage(1); }}
-              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${activeTab === 'changes'
+              className={`px-2.5 py-1.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${activeTab === 'changes'
                 ? isDarkMode
                   ? 'bg-white text-zinc-950 border-white shadow-2xs font-bold'
                   : 'bg-slate-900 text-white border-slate-900 shadow-2xs font-bold'
@@ -278,7 +278,7 @@ export default function AiComparisonReportCard({
 
             <button
               onClick={() => { setActiveTab('added'); setCurrentPage(1); }}
-              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${activeTab === 'added'
+              className={`px-2.5 py-1.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${activeTab === 'added'
                 ? isDarkMode
                   ? 'bg-white text-zinc-950 border-white shadow-2xs font-bold'
                   : 'bg-slate-900 text-white border-slate-900 shadow-2xs font-bold'
@@ -293,7 +293,7 @@ export default function AiComparisonReportCard({
 
             <button
               onClick={() => { setActiveTab('deleted'); setCurrentPage(1); }}
-              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${activeTab === 'deleted'
+              className={`px-2.5 py-1.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${activeTab === 'deleted'
                 ? isDarkMode
                   ? 'bg-white text-zinc-950 border-white shadow-2xs font-bold'
                   : 'bg-slate-900 text-white border-slate-900 shadow-2xs font-bold'
@@ -315,7 +315,7 @@ export default function AiComparisonReportCard({
                 placeholder="Search SKU or column..."
                 value={searchTerm}
                 onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                className={`rounded-none pl-8 pr-3 py-1.5 text-[10.5px] font-medium transition-all w-full sm:w-[210px] border focus:outline-none shadow-2xs ${isDarkMode
+                className={`rounded-md pl-8 pr-3 py-1.5 text-[10.5px] font-medium transition-all w-full sm:w-[210px] border focus:outline-none shadow-2xs ${isDarkMode
                   ? 'bg-white/5 border-white/15 text-zinc-100 placeholder-zinc-500 focus:border-white/40'
                   : 'bg-slate-50 border-slate-200 text-slate-700 placeholder-slate-400 focus:border-slate-800'
                   }`}
@@ -324,10 +324,10 @@ export default function AiComparisonReportCard({
           )}
         </div>
 
-        {/* ── CONTENIDO PRINCIPAL: TABLA O LISTAS DIRECTAMENTE SOBRE EL FONDO ── */}
-        <div className={`w-full min-w-0 max-w-full border rounded-none overflow-hidden bg-transparent ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+        {/* ── CONTENIDO PRINCIPAL: TABLA O LISTAS CON FONDO GLASS BLUR ── */}
+        <div className={`w-full min-w-0 max-w-full border rounded-lg overflow-hidden backdrop-blur-xl ${isDarkMode ? 'bg-[#09090b]/45 border-white/15 shadow-[0_8px_28px_rgba(0,0,0,0.35)]' : 'bg-white/65 border-slate-200/90 shadow-xs'}`}>
           {activeTab === 'changes' && (
-            <div className="rounded-none">
+            <div>
               {filteredChanges.length === 0 ? (
                 <div className={`py-8 text-center text-[11px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                   <CheckCircle2 size={20} className="mx-auto mb-1.5 opacity-60" />
@@ -372,7 +372,7 @@ export default function AiComparisonReportCard({
                                   type="button"
                                   onClick={() => handleCopySku(c.model_id)}
                                   title="Copy SKU"
-                                  className={`p-1 rounded-none transition-colors cursor-pointer ${isDarkMode
+                                  className={`p-1 rounded transition-colors cursor-pointer ${isDarkMode
                                     ? 'text-zinc-500 hover:text-white'
                                     : 'text-zinc-400 hover:text-zinc-900'
                                     }`}
@@ -430,7 +430,7 @@ export default function AiComparisonReportCard({
                 </div>
               )}
 
-              {/* Paginación monocromática recta */}
+              {/* Paginación */}
               {totalPages > 1 && (
                 <div className={`flex items-center justify-between px-3 py-2 border-t text-[10.5px] select-none ${isDarkMode ? 'border-white/10 text-zinc-400 bg-white/[0.02]' : 'border-slate-200 text-slate-500 bg-slate-50/70'
                   }`}>
@@ -441,7 +441,7 @@ export default function AiComparisonReportCard({
                     <button
                       disabled={currentPage === 1}
                       onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-                      className={`p-1 rounded-none border transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${isDarkMode
+                      className={`p-1 rounded border transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${isDarkMode
                         ? 'bg-white/5 hover:bg-white/10 border-white/15 text-zinc-200'
                         : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
                         }`}
@@ -454,7 +454,7 @@ export default function AiComparisonReportCard({
                     <button
                       disabled={currentPage === totalPages}
                       onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-                      className={`p-1 rounded-none border transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${isDarkMode
+                      className={`p-1 rounded border transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${isDarkMode
                         ? 'bg-white/5 hover:bg-white/10 border-white/15 text-zinc-200'
                         : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
                         }`}
@@ -468,30 +468,30 @@ export default function AiComparisonReportCard({
           )}
 
           {activeTab === 'added' && (
-            <div className="p-3 space-y-2 rounded-none">
+            <div className="p-3 space-y-2">
               {newCount === 0 ? (
                 <div className={`text-[11px] font-mono text-center py-8 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                   <CheckCircle2 size={20} className="mx-auto mb-1.5 opacity-60" />
                   No new models were added in this version.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto custom-scrollbar p-0.5 rounded-none">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto custom-scrollbar p-0.5">
                   {(added.length > 0 ? added : newModelsList).map((item, i) => {
                     const modelId = typeof item === 'object' ? (item.model_id || item['Model #']) : item;
                     return (
                       <div
                         key={i}
-                        className={`p-2 rounded-none border flex items-center justify-between ${isDarkMode ? 'bg-white/[0.04] border-white/10' : 'bg-slate-50 border-slate-200'
+                        className={`p-2 rounded-md border flex items-center justify-between ${isDarkMode ? 'bg-white/[0.04] border-white/10' : 'bg-slate-50 border-slate-200'
                           }`}
                       >
                         <div className="flex items-center gap-2">
                           <PlusCircle size={12} className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'} />
-                          <span className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white text-zinc-950' : 'bg-slate-900 text-white'
+                          <span className={`font-mono font-bold text-[10px] px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-white text-zinc-950' : 'bg-slate-900 text-white'
                             }`}>
                             {modelId}
                           </span>
                         </div>
-                        <span className={`px-1.5 py-0.5 rounded-none text-[9.5px] font-mono font-semibold border ${isDarkMode ? 'bg-white/10 text-zinc-200 border-white/15' : 'bg-white text-slate-700 border-slate-200'
+                        <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-semibold border ${isDarkMode ? 'bg-white/10 text-zinc-200 border-white/15' : 'bg-white text-slate-700 border-slate-200'
                           }`}>
                           New SKU
                         </span>
@@ -504,20 +504,20 @@ export default function AiComparisonReportCard({
           )}
 
           {activeTab === 'deleted' && (
-            <div className="p-3 space-y-2 rounded-none">
+            <div className="p-3 space-y-2">
               {deletedCount === 0 ? (
                 <div className={`text-[11px] font-mono text-center py-8 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                   <CheckCircle2 size={20} className="mx-auto mb-1.5 opacity-60" />
                   No models were removed from the base catalog.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto custom-scrollbar p-0.5 rounded-none">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto custom-scrollbar p-0.5">
                   {(deleted.length > 0 ? deleted : deletedModelsList).map((item, i) => {
                     const modelId = typeof item === 'object' ? (item.model_id || item['Model #']) : item;
                     return (
                       <div
                         key={i}
-                        className={`p-2 rounded-none border flex items-center justify-between ${isDarkMode ? 'bg-white/[0.04] border-white/10' : 'bg-slate-50 border-slate-200'
+                        className={`p-2 rounded-md border flex items-center justify-between ${isDarkMode ? 'bg-white/[0.04] border-white/10' : 'bg-slate-50 border-slate-200'
                           }`}
                       >
                         <div className="flex items-center gap-2">
@@ -527,7 +527,7 @@ export default function AiComparisonReportCard({
                             {modelId}
                           </span>
                         </div>
-                        <span className={`px-1.5 py-0.5 rounded-none text-[9.5px] font-mono font-semibold border ${isDarkMode ? 'bg-white/5 text-zinc-400 border-white/10' : 'bg-white text-slate-500 border-slate-200'
+                        <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-semibold border ${isDarkMode ? 'bg-white/5 text-zinc-400 border-white/10' : 'bg-white text-slate-500 border-slate-200'
                           }`}>
                           Discontinued
                         </span>

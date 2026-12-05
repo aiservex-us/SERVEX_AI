@@ -175,17 +175,17 @@ function AiCatalogIngestionReport({
   return (
     <div
       style={{ transform: 'translateZ(0)', contain: 'content' }}
-      className={`mt-3 w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed rounded-none ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
+      className={`mt-3 w-full min-w-0 max-w-full box-border space-y-4 font-sans text-left text-[13px] md:text-[13.5px] leading-relaxed ${isDarkMode ? 'text-zinc-100' : 'text-gray-800'}`}
     >
       {/* ── PROCESO 1: MÉTRICAS E INTEGRIDAD ── */}
       <motion.div
         initial={{ opacity: 0, y: 3 }}
         animate={{ opacity: 1, y: 0 }}
-        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border transition-colors`}
+        className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/90 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-lg border transition-colors`}
       >
-        {/* Cards internas con esquinas rectas */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-none">
-            <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+        {/* Cards internas con border-radius sutil */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className={`p-2.5 rounded-md ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
               <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
                 Indexed Base SKUs
               </span>
@@ -197,7 +197,7 @@ function AiCatalogIngestionReport({
               </span>
             </div>
 
-            <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+            <div className={`p-2.5 rounded-md ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
               <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
                 Structural Features
               </span>
@@ -209,7 +209,7 @@ function AiCatalogIngestionReport({
               </span>
             </div>
 
-            <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+            <div className={`p-2.5 rounded-md ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
               <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
                 Commercial Options
               </span>
@@ -221,7 +221,7 @@ function AiCatalogIngestionReport({
               </span>
             </div>
 
-            <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
+            <div className={`p-2.5 rounded-md ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:bg-white/[0.08] hover:border-white/20' : 'bg-white/90 border-slate-200/80 hover:bg-white hover:border-slate-300'} border transition-all shadow-2xs`}>
               <span className={`text-[9px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
                 Data Integrity
               </span>
@@ -239,29 +239,29 @@ function AiCatalogIngestionReport({
       <motion.div
           initial={{ opacity: 0, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-lg border space-y-3 transition-colors`}
         >
           {/* Mensaje Explicativo de la IA */}
-          <div className="space-y-1 rounded-none">
+          <div className="space-y-1">
             <h4 className={`text-[13.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} flex items-center gap-1.5`}>
               <span>2. Excel Matrix Column Structure (.xlsx / .csv)</span>
             </h4>
             <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
-              Based on the catalog destructuring and the records stored in <code className={`px-1.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-100 border-white/20' : 'bg-slate-100 text-slate-800 border-slate-200'} font-mono text-[12px] font-semibold border`}>csv_raw</code>, I have calculated the deterministic matrix of <strong className={`font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{totalColumns} columns</strong> used by the engine to build the file. It consists of <strong className={`font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{baseColumns.length} fixed fields</strong> for the base product and <strong className={`font-semibold ${isDarkMode ? 'text-white font-bold' : 'text-slate-900'}`}>{commercialColumns.length} dynamic active commercial surcharge columns</strong>:
+              Based on the catalog destructuring and the records stored in <code className={`px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-100 border-white/20' : 'bg-slate-100 text-slate-800 border-slate-200'} font-mono text-[12px] font-semibold border`}>csv_raw</code>, I have calculated the deterministic matrix of <strong className={`font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{totalColumns} columns</strong> used by the engine to build the file. It consists of <strong className={`font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{baseColumns.length} fixed fields</strong> for the base product and <strong className={`font-semibold ${isDarkMode ? 'text-white font-bold' : 'text-slate-900'}`}>{commercialColumns.length} dynamic active commercial surcharge columns</strong>:
             </p>
           </div>
 
-          <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2 rounded-none`}>
+          <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2`}>
             <span className={`text-[11px] font-bold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'} uppercase tracking-wider`}>
               Columns in Excel Matrix
             </span>
-            <span className={`px-2.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white text-zinc-950 font-black' : 'bg-slate-900 text-white font-bold'} text-[9.5px] font-mono shadow-2xs`}>
+            <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white text-zinc-950 font-black' : 'bg-slate-900 text-white font-bold'} text-[9.5px] font-mono shadow-2xs`}>
               {totalColumns} total columns
             </span>
           </div>
 
           {/* Columnas Base Fijas del Modelo */}
-          <div className="space-y-1.5 rounded-none">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[10px]">
               <div className={`flex items-center gap-1 font-bold ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'} uppercase tracking-wider`}>
                 <Layers size={12} className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'} />
@@ -272,11 +272,11 @@ function AiCatalogIngestionReport({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5 rounded-none">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
               {baseColumns.map((col, idx) => (
                 <div
                   key={idx}
-                  className={`p-2 rounded-none ${isDarkMode ? 'bg-white/[0.03] border-white/10 hover:border-white/25' : 'bg-slate-50/80 border-slate-200 hover:border-slate-400'} border transition-all flex flex-col justify-between gap-1 shadow-2xs`}
+                  className={`p-2 rounded-md ${isDarkMode ? 'bg-white/[0.03] border-white/10 hover:border-white/25' : 'bg-slate-50/80 border-slate-200 hover:border-slate-400'} border transition-all flex flex-col justify-between gap-1 shadow-2xs`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className={`font-mono font-bold text-[10px] ${isDarkMode ? 'text-white' : 'text-slate-900'} truncate`}>
@@ -298,19 +298,19 @@ function AiCatalogIngestionReport({
           </div>
 
           {/* Tira de Vista Previa de Encabezados (Excel / CSV) */}
-          <div className={`p-2.5 rounded-none ${isDarkMode ? 'bg-black/50 border-white/15' : 'bg-white/90 border-slate-200/90'} border space-y-1.5 shadow-2xs`}>
+          <div className={`p-2.5 rounded-md ${isDarkMode ? 'bg-black/50 border-white/15' : 'bg-white/90 border-slate-200/90'} border space-y-1.5 shadow-2xs`}>
             <div className={`flex items-center justify-between text-[9px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'} font-bold uppercase tracking-wider`}>
               <span>Header Row Preview (Excel / CSV)</span>
               <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>Row 1 · {totalColumns} Columns</span>
             </div>
-            <div className={`alysa-x-scroll custom-scrollbar flex items-center gap-1 overflow-x-auto pb-1.5 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''} text-[9px] font-mono font-bold rounded-none`}>
+            <div className={`alysa-x-scroll custom-scrollbar flex items-center gap-1 overflow-x-auto pb-1.5 cursor-grab active:cursor-grabbing ${!isDarkMode ? 'alysa-light-scroll' : ''} text-[9px] font-mono font-bold`}>
               {baseColumns.map((c, i) => (
-                <span key={i} className={`px-2 py-1 rounded-none ${isDarkMode ? 'bg-white/10 border-white/15 text-zinc-200' : 'bg-white border-slate-200 text-slate-700'} border shrink-0 shadow-2xs`}>
+                <span key={i} className={`px-2 py-1 rounded ${isDarkMode ? 'bg-white/10 border-white/15 text-zinc-200' : 'bg-white border-slate-200 text-slate-700'} border shrink-0 shadow-2xs`}>
                   {c.label}
                 </span>
               ))}
               {commercialColumns.map((c, i) => (
-                <span key={`comm-${i}`} className={`px-2 py-1 rounded-none ${isDarkMode ? 'bg-white text-zinc-950 border-white' : 'bg-slate-900 text-white border-slate-900'} border shrink-0 shadow-2xs`}>
+                <span key={`comm-${i}`} className={`px-2 py-1 rounded ${isDarkMode ? 'bg-white text-zinc-950 border-white' : 'bg-slate-900 text-white border-slate-900'} border shrink-0 shadow-2xs`}>
                   {c.label}
                 </span>
               ))}
@@ -323,10 +323,10 @@ function AiCatalogIngestionReport({
         <motion.div
           initial={{ opacity: 0, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-lg border space-y-3 transition-colors`}
         >
           {/* Mensaje Explicativo de la IA */}
-          <div className="space-y-1 rounded-none">
+          <div className="space-y-1">
             <h4 className={`text-[13.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} flex items-center gap-1.5`}>
               <span>3. Base Families &amp; Finishes Included at Standard Cost ($0 USD)</span>
             </h4>
@@ -335,17 +335,17 @@ function AiCatalogIngestionReport({
             </p>
           </div>
 
-          <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2 rounded-none`}>
+          <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2`}>
             <span className={`text-[11px] font-bold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'} uppercase tracking-wider`}>
               Base Families &amp; Finishes
             </span>
-            <span className={`px-2.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-200' : 'bg-slate-100 text-slate-700'} font-mono font-bold text-[9.5px]`}>
+            <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-200' : 'bg-slate-100 text-slate-700'} font-mono font-bold text-[9.5px]`}>
               {baseFeatures.length} base families
             </span>
           </div>
 
           {/* Buscador de familias base */}
-          <div className="flex items-center gap-2 rounded-none">
+          <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <Search size={12} className={`absolute left-2.5 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
               <input
@@ -353,14 +353,14 @@ function AiCatalogIngestionReport({
                 value={familySearch}
                 onChange={(e) => setFamilySearch(e.target.value)}
                 placeholder="Search base family or finish (e.g., AE, CASEBODY, TOTE, -MB)..."
-                className={`w-full pl-8 pr-3 py-1.5 rounded-none ${isDarkMode ? 'bg-white/5 border-white/15 text-zinc-100 placeholder-zinc-500 focus:border-white/40' : 'bg-slate-50 border-slate-200 text-slate-700 placeholder-slate-400 focus:border-slate-800'} border text-[10.5px] focus:outline-none transition-colors shadow-2xs`}
+                className={`w-full pl-8 pr-3 py-1.5 rounded-md ${isDarkMode ? 'bg-white/5 border-white/15 text-zinc-100 placeholder-zinc-500 focus:border-white/40' : 'bg-slate-50 border-slate-200 text-slate-700 placeholder-slate-400 focus:border-slate-800'} border text-[10.5px] focus:outline-none transition-colors shadow-2xs`}
               />
             </div>
             {baseFeatures.length > 6 && !familySearch && (
               <button
                 type="button"
                 onClick={() => setExpandedFamilies(prev => !prev)}
-                className={`px-2.5 py-1.5 rounded-none border ${isDarkMode ? 'border-white/15 bg-white/5 hover:bg-white/10 text-zinc-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'} text-[10.5px] font-semibold flex items-center gap-1 transition-colors shrink-0 shadow-2xs`}
+                className={`px-2.5 py-1.5 rounded-md border ${isDarkMode ? 'border-white/15 bg-white/5 hover:bg-white/10 text-zinc-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600'} text-[10.5px] font-semibold flex items-center gap-1 transition-colors shrink-0 shadow-2xs`}
               >
                 {expandedFamilies ? (
                   <>
@@ -378,7 +378,7 @@ function AiCatalogIngestionReport({
           </div>
 
           {/* Cards internas de familias */}
-          <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-[220px] overflow-y-auto ${isDarkMode ? 'scrollbar-thumb-zinc-700' : 'scrollbar-thumb-slate-300'} scrollbar-thin p-0.5 rounded-none`}>
+          <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-[220px] overflow-y-auto ${isDarkMode ? 'scrollbar-thumb-zinc-700' : 'scrollbar-thumb-slate-300'} scrollbar-thin p-0.5`}>
             {displayedFeatures.map((item, idx) => {
               const code = item.code || item.feature_code || 'CODE';
               const name = item.name || item.feature_name || code;
@@ -388,18 +388,18 @@ function AiCatalogIngestionReport({
               return (
                 <div
                   key={idx}
-                  className={`p-2 rounded-none ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:border-white/25 text-zinc-200' : 'bg-white border-slate-200 hover:border-slate-400 text-slate-800'} border transition-all flex flex-col justify-between gap-1 shadow-2xs group`}
+                  className={`p-2 rounded-md ${isDarkMode ? 'bg-white/[0.04] border-white/10 hover:border-white/25 text-zinc-200' : 'bg-white border-slate-200 hover:border-slate-400 text-slate-800'} border transition-all flex flex-col justify-between gap-1 shadow-2xs group`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className={`font-mono font-bold text-[10px] ${isDarkMode ? 'text-zinc-200 bg-white/10 border-white/15' : 'text-slate-800 bg-slate-100 border-slate-200'} px-1.5 py-0.5 rounded-none border truncate`}>
+                    <span className={`font-mono font-bold text-[10px] ${isDarkMode ? 'text-zinc-200 bg-white/10 border-white/15' : 'text-slate-800 bg-slate-100 border-slate-200'} px-1.5 py-0.5 rounded border truncate`}>
                       {code}
                     </span>
                     {optsCount ? (
-                      <span className={`text-[8.5px] font-mono font-bold px-1.5 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-300' : 'bg-slate-100 text-slate-600'} shrink-0`}>
+                      <span className={`text-[8.5px] font-mono font-bold px-1.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-300' : 'bg-slate-100 text-slate-600'} shrink-0`}>
                         {optsCount} {optsCount === 1 ? 'option' : 'options'}
                       </span>
                     ) : (
-                      <span className={`text-[8px] font-mono font-semibold px-1 py-0.2 rounded-none ${isDarkMode ? 'bg-white/5 text-zinc-400' : 'bg-slate-100 text-slate-500'} shrink-0`}>
+                      <span className={`text-[8px] font-mono font-semibold px-1 py-0.2 rounded ${isDarkMode ? 'bg-white/5 text-zinc-400' : 'bg-slate-100 text-slate-500'} shrink-0`}>
                         Base $0
                       </span>
                     )}
@@ -425,10 +425,10 @@ function AiCatalogIngestionReport({
         <motion.div
           initial={{ opacity: 0, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-none border space-y-3 transition-colors`}
+          className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/70 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/85 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-md rounded-lg border space-y-3 transition-colors`}
         >
           {/* Mensaje Explicativo de la IA */}
-          <div className="space-y-1 rounded-none">
+          <div className="space-y-1">
             <h4 className={`text-[13.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'} flex items-center gap-1.5`}>
               <span>4. Sample Product Structural Audit (In-Memory Sample)</span>
             </h4>
@@ -437,15 +437,15 @@ function AiCatalogIngestionReport({
             </p>
           </div>
 
-          <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2 rounded-none`}>
+          <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2`}>
             <span className={`text-[11px] font-bold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'} uppercase tracking-wider`}>
               In-Memory Product Sample
             </span>
             <div className="flex items-center gap-1.5">
-              <span className={`px-2 py-0.5 rounded-none ${isDarkMode ? 'bg-white text-zinc-950' : 'bg-slate-900 text-white'} text-[10px] font-mono font-bold`}>
+              <span className={`px-2 py-0.5 rounded ${isDarkMode ? 'bg-white text-zinc-950' : 'bg-slate-900 text-white'} text-[10px] font-mono font-bold`}>
                 SKU: {sampleProduct.sku}
               </span>
-              <span className={`px-2 py-0.5 rounded-none ${isDarkMode ? 'bg-white/10 text-white border-white/20' : 'bg-[#18181b]/10 text-[#18181b] border-[#18181b]/20'} border text-[10px] font-mono font-bold`}>
+              <span className={`px-2 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-white border-white/20' : 'bg-[#18181b]/10 text-[#18181b] border-[#18181b]/20'} border text-[10px] font-mono font-bold`}>
                 Base Price: ${sampleProduct.base_price || '0'}
               </span>
             </div>
@@ -456,21 +456,21 @@ function AiCatalogIngestionReport({
           </p>
 
           {sampleProduct.features && sampleProduct.features.length > 0 && (
-            <div className="space-y-1.5 pt-1 rounded-none">
+            <div className="space-y-1.5 pt-1">
               <span className={`text-[9.5px] font-bold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'} uppercase tracking-wider block`}>
                 Product Linked Features &amp; Options Tree:
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-none">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {sampleProduct.features.map((feat, featIdx) => (
                   <div
                     key={featIdx}
-                    className={`p-2 rounded-none ${isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50/80 border-slate-200'} border space-y-1 shadow-2xs`}
+                    className={`p-2 rounded-md ${isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50/80 border-slate-200'} border space-y-1 shadow-2xs`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className={`font-mono font-bold text-[10px] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                         {feat.feature_code}
                       </span>
-                      <span className={`text-[8.5px] font-mono ${isDarkMode ? 'text-zinc-400 bg-white/10 border-white/15' : 'text-slate-500 bg-white border-slate-200'} font-medium px-1.5 py-0.2 rounded-none border`}>
+                      <span className={`text-[8.5px] font-mono ${isDarkMode ? 'text-zinc-400 bg-white/10 border-white/15' : 'text-slate-500 bg-white border-slate-200'} font-medium px-1.5 py-0.2 rounded border`}>
                         {feat.total_options || feat.options?.length || 0} options
                       </span>
                     </div>
@@ -478,7 +478,7 @@ function AiCatalogIngestionReport({
                       {feat.feature_name}
                     </p>
                     {feat.options && feat.options.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5 rounded-none">
+                      <div className="flex flex-wrap gap-1 pt-0.5">
                         {feat.options.map((opt, optIdx) => {
                           const optCode = typeof opt === 'object' && opt !== null ? (opt.code || opt.option_code || '') : String(opt || '');
                           const optPrice = typeof opt === 'object' && opt !== null ? Number(opt.current_price || opt.price || 0) : 0;
@@ -486,7 +486,7 @@ function AiCatalogIngestionReport({
                           return (
                             <span
                               key={optIdx}
-                              className={`text-[9px] font-mono px-1.5 py-0.2 rounded-none ${isDarkMode ? 'bg-white/10 text-zinc-200 border-white/15' : 'bg-white text-slate-700 border-slate-200'} border shadow-2xs`}
+                              className={`text-[9px] font-mono px-1.5 py-0.2 rounded ${isDarkMode ? 'bg-white/10 text-zinc-200 border-white/15' : 'bg-white text-slate-700 border-slate-200'} border shadow-2xs`}
                               title={`${optCode} - ${optDesc}`}
                             >
                               {optCode}
@@ -509,17 +509,17 @@ function AiCatalogIngestionReport({
       )}
 
       {/* ── CONCLUSIÓN Y BARRA DE ACCIÓN RÁPIDA DE LA IA ── */}
-      <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-none border space-y-3 transition-colors`}>
+      <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-lg border space-y-3 transition-colors`}>
         <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
           The master catalog is ready in memory and registered in <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Historial de Procesos &amp; Catálogos</strong>. You can query products directly in this chat, or open <code className="font-mono text-[12px]">/exportCETcsv</code> for the matrix preview and complementary Excel download:
         </p>
 
         {/* Barra de Acción Rápida: únicamente /exportCETcsv */}
-        <div className="flex items-center gap-2 flex-wrap pt-0.5 rounded-none">
+        <div className="flex items-center gap-2 flex-wrap pt-0.5">
           <button
             type="button"
             onClick={() => onCommandSelect && onCommandSelect('/exportCETcsv')}
-            className={`px-3 py-1.5 rounded-none ${isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white font-bold' : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b] font-bold'} border shadow-2xs flex items-center gap-1.5 text-xs transition-all hover:scale-[1.02] cursor-pointer`}
+            className={`px-3 py-1.5 rounded-md ${isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white font-bold' : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b] font-bold'} border shadow-2xs flex items-center gap-1.5 text-xs transition-all hover:scale-[1.02] cursor-pointer`}
           >
             <Download size={13} />
             <span>/exportCETcsv (Preview &amp; Complementary Excel)</span>
