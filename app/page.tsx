@@ -169,54 +169,30 @@ const WelcomePopup: React.FC<WelcomePopupProps> = ({ isOpen, onClose }) => {
 
 export default function Home() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [audioObj, setAudioObj] = useState<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     const hasSeenAnimation = sessionStorage.getItem('svx_animation_seen');
 
-    if (hasSeenAnimation) {
-      setIsLoading(false);
-      return;
-    }
-
-    const audio = new Audio('/tono1.mp3');
-    setAudioObj(audio);
-
-    // Try to play immediately
-    const playPromise = audio.play();
-
-    if (playPromise !== undefined) {
-      playPromise.then(() => {
-        // Autoplay allowed
-        startSplashTimer(audio);
-      }).catch(error => {
-        console.log("Audio blocked, starting animation anyway without sound:", error);
-        startSplashTimer(audio);
-      });
-    }
-
-    return () => {
-      audio.pause();
-    };
-  }, []);
-
-  const startSplashTimer = (audioInstance: HTMLAudioElement) => {
     const timer = setTimeout(() => {
       setIsLoading(false);
-      audioInstance.pause();
+      if (!hasSeenAnimation) {
+        sessionStorage.setItem('svx_animation_seen', 'true');
+      }
+    }, hasSeenAnimation ? 0 : 4000);
 
-      sessionStorage.setItem('svx_animation_seen', 'true');
-    }, 4000);
-  };
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
 
   if (isLoading) {
     return (
       <div className="fixed inset-0 z-[1000] bg-white flex items-center justify-center p-4">
-        <div className="animate-in fade-in zoom-in duration-1000 max-w-[80%] flex flex-col items-center justify-center">
+        <div className="animate-in fade-in zoom-in duration-1000 max-w-[85%] flex flex-col items-center justify-center">
           <img
-            src="/logo.png"
-            alt="Logo"
-            className="w-36 sm:w-48 h-auto object-contain transition-all duration-500 animate-pulse"
+            src="/servex_logo.svg"
+            alt="Servex Logo"
+            className="w-64 sm:w-[400px] md:w-[480px] h-auto object-contain transition-all duration-500 animate-pulse"
           />
         </div>
       </div>
