@@ -46,6 +46,7 @@ import {
   Mic,
   HelpCircle,
   SendHorizonal,
+  Square,
   Download,
   Play
 } from 'lucide-react';
@@ -216,6 +217,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   useEffect(() => {
     return () => {
       if (copySkuTimerRef.current) clearTimeout(copySkuTimerRef.current);
+      if (mcpAbortControllerRef.current) mcpAbortControllerRef.current.abort();
     };
   }, []);
 
@@ -234,6 +236,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [expandedSlashCategory, setExpandedSlashCategory] = useState(null);
   const chatScrollEndRef = useRef(null);
+  const mcpAbortControllerRef = useRef(null);
   const lastFilteredSkusRef = useRef([]);
   const lastSyncedCsvRef = useRef('');
 
@@ -1255,6 +1258,14 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     }
   }, [mcpActiveSkuFilter?.targetCol]);
 
+  const handleStopMatrixChat = useCallback(() => {
+    if (mcpAbortControllerRef.current) {
+      mcpAbortControllerRef.current.abort();
+      mcpAbortControllerRef.current = null;
+    }
+    setIsMcpThinking(false);
+  }, []);
+
   // Enviar mensaje al servidor MCP + RAG del backend (`/api/v1/General_Procces/matrix-editor/mcp-chat`)
   const handleSendMatrixChat = useCallback(
     async (
@@ -1304,6 +1315,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
       setChatMessages((prev) => [...prev, userMsg]);
       if (overridePrompt === null) setChatInputUi('');
+      const abortController = new AbortController();
+      mcpAbortControllerRef.current = abortController;
       setIsMcpThinking(true);
 
       try {
@@ -1426,6 +1439,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         try {
           const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/matrix-editor/mcp-chat`, {
             method: 'POST',
+            signal: abortController.signal,
             headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               message: query,
@@ -1457,12 +1471,19 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               lastSyncedCsvRef.current = '';
             }
           }
-        } catch (_) {}
+        } catch (innerErr) {
+          if (innerErr?.name === 'AbortError' || abortController.signal.aborted) {
+            throw innerErr;
+          }
+        }
+
+        if (abortController.signal.aborted) return;
 
         // 2. Si el endpoint dedicado aún no responde (o en despliegue), usar el endpoint unificado con sección del editor
         if (!data || !data.reply) {
           const fallbackRes = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/agent/chat`, {
             method: 'POST',
+            signal: abortController.signal,
             headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               messages: [
@@ -1488,6 +1509,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             throw new Error('Could not connect to the MCP server in the backend');
           }
         }
+
+        if (abortController.signal.aborted) return;
 
         const backendSkus = Array.isArray(data?.matched_skus) ? data.matched_skus : [];
         const matchedSkus = backendSkus.length > 0
@@ -1675,6 +1698,20 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         setChatMessages((prev) => [...prev, botMsg]);
       } catch (err) {
+        if (err?.name === 'AbortError' || abortController.signal.aborted) {
+          setChatMessages((prev) => [
+            ...prev,
+            {
+              id: `mcp-stop-${Date.now()}`,
+              role: 'assistant',
+              text: 'Query cancelled by user.',
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              mcpTraces: [],
+              matchedSkus: []
+            }
+          ]);
+          return;
+        }
         if (naturalTypoMatch && isFilterIntent && precomputedSkus?.length > 0) {
           setMcpActiveSkuFilter({
             label: `Typology: ${naturalTypoMatch.label}`,
@@ -1708,7 +1745,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           ]);
         }
       } finally {
-        setIsMcpThinking(false);
+        if (mcpAbortControllerRef.current === abortController) {
+          mcpAbortControllerRef.current = null;
+          setIsMcpThinking(false);
+        }
         setTimeout(() => {
           chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
         }, 60);
@@ -3662,23 +3702,39 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                       {chatInputUi.length} chars
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleSendMatrixChat()}
-                    disabled={!chatInputUi.trim() || isMcpThinking}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-semibold transition-all duration-200 ${
-                      chatInputUi.trim() && !isMcpThinking
-                        ? isDarkMode
-                          ? 'bg-white text-zinc-950 shadow-sm hover:bg-zinc-200 font-bold cursor-pointer'
-                          : 'bg-[#18181b] text-white shadow-sm hover:bg-[#27272a] cursor-pointer'
-                        : isDarkMode
-                          ? 'bg-white/10 text-zinc-500 border border-white/10 cursor-not-allowed'
-                          : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
-                    }`}
-                  >
-                    <span>Send</span>
-                    <SendHorizonal size={11} />
-                  </button>
+                  {isMcpThinking ? (
+                    <button
+                      type="button"
+                      onClick={handleStopMatrixChat}
+                      title="Stop current MCP query"
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-semibold transition-all duration-200 cursor-pointer ${
+                        isDarkMode
+                          ? 'bg-red-500/20 text-red-300 border border-red-500/40 hover:bg-red-500/30'
+                          : 'bg-red-50 text-red-600 border border-red-200 hover:bg-red-100'
+                      }`}
+                    >
+                      <Square size={10} className="fill-current" />
+                      <span>Stop</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleSendMatrixChat()}
+                      disabled={!chatInputUi.trim()}
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-semibold transition-all duration-200 ${
+                        chatInputUi.trim()
+                          ? isDarkMode
+                            ? 'bg-white text-zinc-950 shadow-sm hover:bg-zinc-200 font-bold cursor-pointer'
+                            : 'bg-[#18181b] text-white shadow-sm hover:bg-[#27272a] cursor-pointer'
+                          : isDarkMode
+                            ? 'bg-white/10 text-zinc-500 border border-white/10 cursor-not-allowed'
+                            : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
+                      }`}
+                    >
+                      <span>Send</span>
+                      <SendHorizonal size={11} />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
