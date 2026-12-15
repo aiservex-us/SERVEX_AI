@@ -19,7 +19,8 @@ import {
   X,
   Check,
   FileCode2,
-  Menu
+  Menu,
+  Box
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -875,6 +876,18 @@ export default function MenuLateral({
                   isDarkMode={isDarkMode}
                   isExpanded={true}
                 />
+                <SidebarNavItem
+                  icon={<Box size={16} strokeWidth={1.75} />}
+                  title="Panel 3D"
+                  shortLabel="Panel 3D"
+                  tagline="3D"
+                  onClick={() => {
+                    setIsMobileDrawerOpen(false);
+                    router.push('/xml-pipeline/panel-3d');
+                  }}
+                  isDarkMode={isDarkMode}
+                  isExpanded={true}
+                />
               </div>
 
               <div className={`mx-3.5 h-px ${isDarkMode ? 'bg-white/[0.07]' : 'bg-[#18181b]/[0.08]'} mt-2.5`} />
@@ -1040,6 +1053,21 @@ export default function MenuLateral({
               isDarkMode={isDarkMode}
               isExpanded={isExpanded}
             />
+
+            {/* Panel 3D */}
+            <SidebarNavItem
+              icon={<Box size={17} strokeWidth={1.75} />}
+              active={false}
+              title="Panel 3D"
+              shortLabel="Panel 3D"
+              stepNumber="3D"
+              tagline="3D View"
+              description="Open the 3D Panel workspace."
+              tip="Open Panel 3D"
+              onClick={() => router.push('/xml-pipeline/panel-3d')}
+              isDarkMode={isDarkMode}
+              isExpanded={isExpanded}
+            />
           </nav>
 
           {/* Saved chats section (visible when expanded) */}
@@ -1075,6 +1103,13 @@ export default function MenuLateral({
             active={isCatalogsActive}
             title="Processes"
             onClick={() => setActive('process_grid')}
+            isDarkMode={isDarkMode}
+          />
+          <SidebarNavItem
+            icon={<Box size={18} strokeWidth={1.75} />}
+            active={false}
+            title="Panel 3D"
+            onClick={() => router.push('/xml-pipeline/panel-3d')}
             isDarkMode={isDarkMode}
           />
           <SidebarNavItem
