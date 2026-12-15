@@ -33,10 +33,10 @@ const StatsSection = () => {
                 {/* Lado Izquierdo: Explicación de Valor Técnico */}
                 <div className="space-y-8">
                     <div className="space-y-3">
-                        <h1 className="text-3xl md:text-[220%] font-light text-[#1a1a1a] leading-[1.15] tracking-tighter max-w-xl">
+                        <h2 className="text-3xl md:text-[220%] font-light text-[#1a1a1a] leading-[1.15] tracking-tighter max-w-xl">
                             <span className="font-bold">Exponential Optimization:</span> <br />
                             The AI-driven core of Servex catalog operations.
-                        </h1>
+                        </h2>
                         <p className="text-sm md:text-base text-gray-500 font-light max-w-sm leading-relaxed">
                             We empower our collaborators by replacing cumbersome Excel workflows with a centralized ecosystem for data analysis and intelligent AI assistance.
                         </p>

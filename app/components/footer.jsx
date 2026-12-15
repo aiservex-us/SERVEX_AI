@@ -191,14 +191,25 @@ const ServexModernFooter = () => {
 
       {/* BOTTOM BAR */}
       <div className="bg-white px-6 md:px-16 py-6 flex flex-col md:flex-row justify-between items-center gap-4">
-        <a
-          href="https://axglynne.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs font-semibold text-gray-600 hover:text-gray-900"
-        >
-          © {new Date().getFullYear()} GLYNNE S.A.S. All rights reserved.
-        </a>
+        <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-1">
+          <a
+            href="https://axglynne.com"
+            target="_blank"
+            rel="noopener"
+            className="text-xs font-semibold text-gray-600 hover:text-gray-900"
+          >
+            © {new Date().getFullYear()} GLYNNE S.A.S. All rights reserved.
+          </a>
+          <span className="text-gray-300 hidden sm:inline">•</span>
+          <a
+            href="https://axglynne.com/Servex_solution"
+            target="_blank"
+            rel="noopener"
+            className="text-xs font-medium text-gray-500 hover:text-gray-900 transition-colors"
+          >
+            Servex Solution Architecture by GLYNNE
+          </a>
+        </div>
 
         <div className="flex gap-3 text-xs font-semibold">
   <a
