@@ -2,7 +2,7 @@ export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : "https://servex-copilot.vercel.app");
+    : "https://servexcopilot.com");
 
 export const GLYNNE_URL = "https://axglynne.com/";
 export const GLYNNE_SOLUTION_URL = "https://axglynne.com/Servex_solution";
