@@ -1,0 +1,857 @@
+'use client';
+
+import React, { useState, useRef, useMemo, useCallback } from 'react';
+import Papa from 'papaparse';
+import * as XLSX from 'xlsx';
+import {
+  Upload,
+  FileSpreadsheet,
+  FileText,
+  CheckCircle2,
+  AlertTriangle,
+  Filter,
+  Download,
+  X,
+  RefreshCw,
+  ChevronDown,
+  ChevronRight,
+  Layers,
+  ShieldAlert,
+} from 'lucide-react';
+
+const SKU_HEADER_REGEX = /^(part\s*no\.?|part\s*#|part\s*number|model\s*#|model\s*no\.?|model|sku|item\s*#?|item\s*no\.?|code|catalog\s*#?|cat\s*#?|product\s*code|codigo)$/i;
+const NAME_HEADER_REGEX = /^(description|model\s*name|product\s*name|item\s*description|desc|title|name|nombre|descripcion)$/i;
+const PRICE_HEADER_REGEX = /(price|list|msrp|cost|net|upcharge|option|adder|\$)/i;
+
+function detectBestColumns(headers) {
+  let skuCol = '';
+  let nameCol = '';
+
+  for (const h of headers) {
+    const clean = String(h || '').trim();
+    if (!clean) continue;
+    if (!skuCol && SKU_HEADER_REGEX.test(clean)) skuCol = clean;
+    if (!nameCol && NAME_HEADER_REGEX.test(clean)) nameCol = clean;
+  }
+
+  // Fallback por substring si no hubo match exacto
+  if (!skuCol) {
+    skuCol =
+      headers.find((h) => /part|sku|model\s*#|item\s*#|code/i.test(String(h || '')) && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
+      headers.find((h) => !PRICE_HEADER_REGEX.test(String(h || ''))) ||
+      headers[0] ||
+      '';
+  }
+
+  if (!nameCol) {
+    nameCol =
+      headers.find((h) => h !== skuCol && /desc|name|title|product/i.test(String(h || '')) && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
+      headers.find((h) => h !== skuCol && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
+      '';
+  }
+
+  return { skuCol, nameCol };
+}
+
+function findHeaderRowIndex(matrixRows) {
+  const limit = Math.min(matrixRows.length, 15);
+  let bestIdx = 0;
+  let bestScore = -1;
+
+  for (let i = 0; i < limit; i++) {
+    const row = Array.isArray(matrixRows[i]) ? matrixRows[i] : [];
+    const nonEmpty = row.map((c) => String(c ?? '').trim()).filter(Boolean);
+    if (nonEmpty.length < 2) continue;
+
+    let score = nonEmpty.length;
+    for (const cell of nonEmpty) {
+      if (SKU_HEADER_REGEX.test(cell)) score += 10;
+      if (NAME_HEADER_REGEX.test(cell)) score += 8;
+      if (/part|sku|model|desc|price|list|item/i.test(cell)) score += 3;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+
+  return bestIdx;
+}
+
+function matrixToStructuredRows(matrixRows, sourceName) {
+  if (!Array.isArray(matrixRows) || matrixRows.length === 0) return { headers: [], rows: [] };
+
+  const headerIdx = findHeaderRowIndex(matrixRows);
+  const rawHeaders = Array.isArray(matrixRows[headerIdx]) ? matrixRows[headerIdx] : [];
+  const headers = rawHeaders.map((h, idx) => {
+    const trimmed = String(h ?? '').trim();
+    return trimmed || `Col_${idx + 1}`;
+  });
+
+  // Filtrar columnas completamente vacías al final
+  const validIndices = [];
+  headers.forEach((h, idx) => {
+    if (!h.startsWith('Col_') || matrixRows.slice(headerIdx + 1, headerIdx + 20).some((r) => String(r?.[idx] ?? '').trim())) {
+      validIndices.push(idx);
+    }
+  });
+
+  const cleanHeaders = validIndices.map((idx) => headers[idx]);
+  const rows = [];
+
+  for (let r = headerIdx + 1; r < matrixRows.length; r++) {
+    const rawRow = Array.isArray(matrixRows[r]) ? matrixRows[r] : [];
+    const rowObj = {};
+    let hasValue = false;
+
+    validIndices.forEach((colIdx, pos) => {
+      const val = rawRow[colIdx] !== undefined && rawRow[colIdx] !== null ? String(rawRow[colIdx]).trim() : '';
+      if (val) hasValue = true;
+      rowObj[cleanHeaders[pos]] = val;
+    });
+
+    if (hasValue) {
+      rows.push({
+        row_id: `${sourceName}#${r + 1}`,
+        source: sourceName,
+        row_data: rowObj,
+      });
+    }
+  }
+
+  return { headers: cleanHeaders, rows };
+}
+
+async function parsePdfToStructuredRows(arrayBuffer, fileName) {
+  const pdfjs = await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+
+  const loadingTask = pdfjs.getDocument({ data: arrayBuffer });
+  const pdfDoc = await loadingTask.promise;
+  const rows = [];
+  const headers = ['SKU', 'Description', 'Raw Line'];
+
+  for (let p = 1; p <= pdfDoc.numPages; p++) {
+    const page = await pdfDoc.getPage(p);
+    const content = await page.getTextContent();
+    const linesMap = new Map();
+
+    for (const item of content.items) {
+      const str = String(item.str || '').trim();
+      if (!str) continue;
+      const y = Math.round((item.transform?.[5] || 0) / 3) * 3;
+      if (!linesMap.has(y)) linesMap.set(y, []);
+      linesMap.get(y).push({ x: item.transform?.[4] || 0, str });
+    }
+
+    const sortedYs = Array.from(linesMap.keys()).sort((a, b) => b - a);
+    sortedYs.forEach((y, lineIdx) => {
+      const tokens = linesMap.get(y).sort((a, b) => a.x - b.x).map((t) => t.str);
+      const fullLine = tokens.join(' ').replace(/\s+/g, ' ').trim();
+      if (!fullLine || fullLine.length < 4) return;
+
+      // Primer token alfanumérico candidato a SKU (ej. C7305, 100074-BKR, 1214K-L)
+      const firstToken = tokens[0] || '';
+      if (!/^[A-Za-z0-9][A-Za-z0-9\-/._]{2,}$/.test(firstToken) || !/\d/.test(firstToken)) return;
+
+      const restText = tokens.slice(1).join(' ').replace(/\$[\d.,]+/g, '').replace(/\s+/g, ' ').trim();
+      const sourceName = `${fileName} (Pág ${p})`;
+
+      rows.push({
+        row_id: `${sourceName}#${lineIdx + 1}`,
+        source: sourceName,
+        row_data: {
+          SKU: firstToken,
+          Description: restText,
+          'Raw Line': fullLine,
+        },
+      });
+    });
+  }
+
+  return { headers, rows };
+}
+
+export default function PriceListMatcherPanel({
+  isDarkMode,
+  apiURL,
+  getAuthHeaders,
+  getActiveTenantKey,
+  catalogName,
+  baseRows,
+  editRows,
+  mcpActiveSkuFilter,
+  onApplySkuFilter,
+  onClearSkuFilter,
+}) {
+  const fileInputRef = useRef(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const [uploadedFileName, setUploadedFileName] = useState('');
+  const [parsedDataset, setParsedDataset] = useState(null); // { headers, rows }
+  const [selectedSkuCol, setSelectedSkuCol] = useState('');
+  const [selectedNameCol, setSelectedNameCol] = useState('');
+
+  const [matchResult, setMatchResult] = useState(null);
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'mismatch' | 'variant' | 'exact'
+  const [expandedRowIds, setExpandedRowIds] = useState({});
+  const [showSheetStats, setShowSheetStats] = useState(false);
+
+  // Fuente de la verdad: base XML actual (csv_raw / csv_edit_raw) sin modificar nada
+  const catalogItems = useMemo(() => {
+    const sourceRows = Array.isArray(baseRows) && baseRows.length > 0 ? baseRows : editRows || [];
+    const seen = new Set();
+    const items = [];
+    for (const r of sourceRows) {
+      const sku = String(r?.['Model #'] || '').trim();
+      if (!sku || seen.has(sku)) continue;
+      seen.add(sku);
+      items.push({
+        sku,
+        model_name: String(r?.['Model Name'] || '').trim(),
+      });
+    }
+    return items;
+  }, [baseRows, editRows]);
+
+  const executeBackendMatch = useCallback(
+    async (dataset, skuCol, nameCol) => {
+      if (!dataset || !Array.isArray(dataset.rows) || dataset.rows.length === 0) {
+        setErrorMsg('No se encontraron filas válidas en el archivo.');
+        return;
+      }
+      if (catalogItems.length === 0) {
+        setErrorMsg('No hay productos XML cargados en Export Data Client.');
+        return;
+      }
+
+      setIsProcessing(true);
+      setErrorMsg('');
+
+      try {
+        const tenantKey = await getActiveTenantKey();
+        const clientRows = dataset.rows.map((r) => ({
+          row_id: r.row_id,
+          source: r.source,
+          raw_sku: skuCol ? String(r.row_data?.[skuCol] ?? '').trim() : '',
+          raw_name: nameCol ? String(r.row_data?.[nameCol] ?? '').trim() : '',
+          row_data: r.row_data,
+        }));
+
+        const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/matrix-editor/match-price-list`, {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            company_name: tenantKey,
+            catalog_items: catalogItems,
+            client_rows: clientRows,
+          }),
+        });
+
+        if (!res.ok) {
+          const errPayload = await res.json().catch(() => ({}));
+          throw new Error(errPayload?.detail || `Error ${res.status} al cruzar Price List`);
+        }
+
+        const data = await res.json();
+        setMatchResult(data);
+        setActiveTab(data?.summary?.name_mismatch_count > 0 ? 'all' : 'all');
+      } catch (err) {
+        setErrorMsg(err?.message || 'Error procesando el cruce contra la base XML.');
+      } finally {
+        setIsProcessing(false);
+      }
+    },
+    [apiURL, catalogItems, getActiveTenantKey, getAuthHeaders]
+  );
+
+  const handleFile = useCallback(
+    async (file) => {
+      if (!file) return;
+      setErrorMsg('');
+      setIsProcessing(true);
+      setMatchResult(null);
+      setUploadedFileName(file.name);
+
+      try {
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        let allHeaders = [];
+        let allRows = [];
+
+        if (ext === 'csv' || ext === 'txt') {
+          const text = await file.text();
+          const parsed = Papa.parse(text, {
+            header: false,
+            skipEmptyLines: true,
+          });
+          const structured = matrixToStructuredRows(parsed.data || [], file.name);
+          allHeaders = structured.headers;
+          allRows = structured.rows;
+        } else if (ext === 'xlsx' || ext === 'xls') {
+          const buffer = await file.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: 'array' });
+          const headerSet = new Set();
+
+          for (const sheetName of workbook.SheetNames) {
+            const sheet = workbook.Sheets[sheetName];
+            const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            const structured = matrixToStructuredRows(matrix, sheetName);
+            structured.headers.forEach((h) => headerSet.add(h));
+            allRows.push(...structured.rows);
+          }
+          allHeaders = Array.from(headerSet);
+        } else if (ext === 'pdf') {
+          const buffer = await file.arrayBuffer();
+          const structured = await parsePdfToStructuredRows(buffer, file.name);
+          allHeaders = structured.headers;
+          allRows = structured.rows;
+        } else {
+          throw new Error('Formato no soportado. Sube un archivo Excel (.xlsx, .xls), .csv o .pdf.');
+        }
+
+        if (allRows.length === 0) {
+          throw new Error('El archivo no contiene filas legibles con productos.');
+        }
+
+        const { skuCol, nameCol } = detectBestColumns(allHeaders);
+        const dataset = { headers: allHeaders, rows: allRows };
+        setParsedDataset(dataset);
+        setSelectedSkuCol(skuCol);
+        setSelectedNameCol(nameCol);
+
+        await executeBackendMatch(dataset, skuCol, nameCol);
+      } catch (err) {
+        setErrorMsg(err?.message || 'No se pudo leer el archivo del cliente.');
+        setIsProcessing(false);
+      }
+    },
+    [executeBackendMatch]
+  );
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleFile(file);
+  };
+
+  const filteredMatches = useMemo(() => {
+    const list = matchResult?.matched_rows || [];
+    if (activeTab === 'mismatch') return list.filter((m) => m.name_status === 'mismatch');
+    if (activeTab === 'variant') return list.filter((m) => m.match_type !== 'exact');
+    if (activeTab === 'exact') return list.filter((m) => m.match_type === 'exact');
+    return list;
+  }, [matchResult, activeTab]);
+
+  const handleExportFilteredExcel = () => {
+    if (!matchResult?.matched_rows?.length) return;
+
+    const exportRows = matchResult.matched_rows.map((m) => {
+      const xmlSkus = (m.matched_xml_skus || []).map((x) => x.sku).join(', ');
+      const xmlNames = (m.matched_xml_skus || []).map((x) => x.model_name).filter(Boolean).slice(0, 3).join(' | ');
+      return {
+        'Origen (Hoja / Pág)': m.source,
+        'XML Matched SKUs': xmlSkus,
+        'XML Model Names': xmlNames,
+        'Tipo de Match': m.match_type,
+        'Check Model Name': m.name_status,
+        'Comentario Sistema': m.comment,
+        ...(m.row_data || {}),
+      };
+    });
+
+    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Coincidencias Catalogo');
+    const safeCatalog = String(catalogName || 'Catalogo').replace(/[^a-zA-Z0-9_-]/g, '_');
+    XLSX.writeFile(wb, `Extracto_PriceList_${safeCatalog}.xlsx`);
+  };
+
+  const handleReset = () => {
+    setUploadedFileName('');
+    setParsedDataset(null);
+    setMatchResult(null);
+    setErrorMsg('');
+    setExpandedRowIds({});
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    onClearSkuFilter?.();
+  };
+
+  const toggleRowExpand = (rowId) => {
+    setExpandedRowIds((prev) => ({ ...prev, [rowId]: !prev[rowId] }));
+  };
+
+  const summary = matchResult?.summary;
+  const matchedXmlSkuList = matchResult?.matched_xml_sku_list || [];
+  const sheetEntries = Object.entries(matchResult?.sheet_stats || {});
+
+  return (
+    <div className="flex flex-col h-full min-h-0 overflow-hidden select-text">
+      {/* Cabecera de la herramienta */}
+      <div
+        className={`px-3.5 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${
+          isDarkMode ? 'border-white/10 bg-zinc-950/60' : 'border-slate-200 bg-slate-50/80'
+        }`}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <Layers className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
+            <span className={`text-[11px] font-bold tracking-wide truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+              Price List SKU Matcher
+            </span>
+          </div>
+          <p className={`text-[9.5px] font-mono truncate mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+            Base XML: {catalogItems.length.toLocaleString()} SKUs (solo lectura)
+          </p>
+        </div>
+
+        {uploadedFileName && (
+          <button
+            type="button"
+            onClick={handleReset}
+            className={`px-2 py-1 text-[10px] font-medium rounded border flex items-center gap-1 transition-colors cursor-pointer ${
+              isDarkMode
+                ? 'border-white/15 text-zinc-300 hover:bg-white/10'
+                : 'border-slate-300 text-slate-700 hover:bg-slate-200/70'
+            }`}
+            title="Cargar otro archivo"
+          >
+            <X className="w-3 h-3" />
+            Limpiar
+          </button>
+        )}
+      </div>
+
+      {/* Contenido principal */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3 custom-scrollbar">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".xlsx,.xls,.csv,.pdf"
+          className="hidden"
+          onChange={(e) => handleFile(e.target.files?.[0])}
+        />
+
+        {/* Dropzone inicial o compacta */}
+        {!matchResult && !isProcessing && (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            className={`p-5 rounded-xl border-2 border-dashed transition-all cursor-pointer text-center space-y-2.5 ${
+              isDragging
+                ? isDarkMode
+                  ? 'border-emerald-400 bg-emerald-500/10'
+                  : 'border-emerald-600 bg-emerald-50'
+                : isDarkMode
+                ? 'border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]'
+                : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-100/80'
+            }`}
+          >
+            <div className="flex justify-center">
+              <div
+                className={`w-10 h-10 rounded-full flex items-center justify-center border ${
+                  isDarkMode ? 'bg-white/5 border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                }`}
+              >
+                <Upload className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <p className={`text-[11.5px] font-semibold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                Arrastra aquí el Price List del cliente
+              </p>
+              <p className={`text-[10px] leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                Soporta <strong>Excel (.xlsx / .xls)</strong>, <strong>CSV</strong> o <strong>PDF</strong>, incluso con múltiples catálogos mezclados.
+              </p>
+            </div>
+            <div className={`pt-2 border-t text-[9.5px] leading-relaxed ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
+              Cruza SKUs exactos y variantes (ej. <code className="font-mono">C7305</code> → <code className="font-mono">C730530-CA</code>), valida por <code className="font-mono">Model Name</code> y extrae toda la info compatible sin tocar precios del XML.
+            </div>
+          </div>
+        )}
+
+        {/* Estado de carga */}
+        {isProcessing && (
+          <div
+            className={`p-5 rounded-xl border text-center space-y-2 ${
+              isDarkMode ? 'bg-white/[0.03] border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-800'
+            }`}
+          >
+            <RefreshCw className="w-5 h-5 animate-spin mx-auto text-emerald-500" />
+            <p className="text-[11px] font-semibold">Analizando {uploadedFileName}...</p>
+            <p className={`text-[10px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Cruzando SKUs y validando Model Name contra {catalogItems.length.toLocaleString()} productos del XML.
+            </p>
+          </div>
+        )}
+
+        {/* Error */}
+        {errorMsg && (
+          <div
+            className={`p-3 rounded-xl border text-[10.5px] flex items-start gap-2 ${
+              isDarkMode ? 'bg-red-500/10 border-red-500/30 text-red-300' : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* Selector de columnas detectadas + Re-ejecutar */}
+        {parsedDataset && !isProcessing && (
+          <div
+            className={`p-2.5 rounded-xl border space-y-2 ${
+              isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {uploadedFileName.toLowerCase().endsWith('.pdf') ? (
+                  <FileText className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                ) : (
+                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+                )}
+                <span className={`text-[10.5px] font-semibold truncate ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                  {uploadedFileName}
+                </span>
+              </div>
+              <span className={`text-[9.5px] font-mono shrink-0 ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+                {parsedDataset.rows.length.toLocaleString()} filas
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <div>
+                <label className={`block text-[9px] uppercase tracking-wider mb-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  Columna SKU
+                </label>
+                <select
+                  value={selectedSkuCol}
+                  onChange={(e) => setSelectedSkuCol(e.target.value)}
+                  className={`w-full px-1.5 py-1 text-[10px] rounded border outline-none ${
+                    isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  {parsedDataset.headers.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={`block text-[9px] uppercase tracking-wider mb-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  Columna Model Name
+                </label>
+                <select
+                  value={selectedNameCol}
+                  onChange={(e) => setSelectedNameCol(e.target.value)}
+                  className={`w-full px-1.5 py-1 text-[10px] rounded border outline-none ${
+                    isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  <option value="">(Sin descripción)</option>
+                  {parsedDataset.headers.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => executeBackendMatch(parsedDataset, selectedSkuCol, selectedNameCol)}
+              className={`w-full py-1 text-[10px] font-semibold rounded border transition-colors cursor-pointer ${
+                isDarkMode
+                  ? 'bg-white/5 border-white/15 text-zinc-200 hover:bg-white/10'
+                  : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+              }`}
+            >
+              Re-analizar con estas columnas
+            </button>
+          </div>
+        )}
+
+        {/* Resultados del cruce */}
+        {matchResult && summary && !isProcessing && (
+          <>
+            {/* KPIs */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className={`p-2 rounded-lg border ${isDarkMode ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-emerald-50 border-emerald-200'}`}>
+                <div className={`text-[9px] uppercase font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                  Coincidencias
+                </div>
+                <div className={`text-[14px] font-bold font-mono ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  {summary.matched_client_rows.toLocaleString()}
+                  <span className={`text-[9.5px] font-normal ml-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                    ({summary.matched_unique_xml_skus} XML SKUs)
+                  </span>
+                </div>
+              </div>
+
+              <div className={`p-2 rounded-lg border ${
+                summary.name_mismatch_count > 0
+                  ? isDarkMode ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-200'
+                  : isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <div className={`text-[9px] uppercase font-bold ${
+                  summary.name_mismatch_count > 0
+                    ? isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                    : isDarkMode ? 'text-zinc-400' : 'text-slate-500'
+                }`}>
+                  Alertas Model Name
+                </div>
+                <div className={`text-[14px] font-bold font-mono ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  {summary.name_mismatch_count.toLocaleString()}
+                  <span className={`text-[9.5px] font-normal ml-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    / {summary.discarded_count.toLocaleString()} otros cat.
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Acciones principales */}
+            <div className="flex flex-wrap gap-1.5">
+              {matchedXmlSkuList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onApplySkuFilter?.(
+                      matchedXmlSkuList,
+                      `Price List: ${uploadedFileName} (${matchedXmlSkuList.length} SKUs)`
+                    )
+                  }
+                  className={`flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg text-[10.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-white text-zinc-950 hover:bg-zinc-200'
+                      : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                  }`}
+                >
+                  <Filter className="w-3.5 h-3.5" />
+                  Filtrar en tabla ({matchedXmlSkuList.length})
+                </button>
+              )}
+
+              {mcpActiveSkuFilter && (
+                <button
+                  type="button"
+                  onClick={() => onClearSkuFilter?.()}
+                  className={`py-1.5 px-2.5 rounded-lg text-[10.5px] font-medium border flex items-center gap-1 cursor-pointer ${
+                    isDarkMode ? 'border-white/15 text-zinc-300 hover:bg-white/10' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <X className="w-3 h-3" />
+                  Quitar filtro
+                </button>
+              )}
+
+              {matchResult.matched_rows?.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleExportFilteredExcel}
+                  className={`flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg text-[10.5px] font-semibold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    isDarkMode
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  }`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Exportar extracto (.xlsx)
+                </button>
+              )}
+            </div>
+
+            {/* Desglose por hoja/página si hay más de 1 origen */}
+            {sheetEntries.length > 1 && (
+              <div className={`rounded-lg border ${isDarkMode ? 'border-white/10 bg-white/[0.02]' : 'border-slate-200 bg-white'}`}>
+                <button
+                  type="button"
+                  onClick={() => setShowSheetStats((v) => !v)}
+                  className="w-full px-2.5 py-1.5 flex items-center justify-between text-[10px] font-semibold cursor-pointer"
+                >
+                  <span className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>
+                    Resumen por hoja / página ({sheetEntries.length})
+                  </span>
+                  {showSheetStats ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                </button>
+                {showSheetStats && (
+                  <div className={`px-2.5 pb-2 space-y-1 border-t text-[9.5px] font-mono ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-600'}`}>
+                    {sheetEntries.map(([name, st]) => (
+                      <div key={name} className="flex items-center justify-between pt-1">
+                        <span className="truncate max-w-[140px]" title={name}>{name}</span>
+                        <span>
+                          <strong className={st.matched > 0 ? 'text-emerald-500' : ''}>{st.matched}</strong>/{st.total} match
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tabs de resultados */}
+            <div className={`flex gap-1 p-1 rounded-lg border text-[9.5px] font-semibold ${isDarkMode ? 'bg-zinc-950/60 border-white/10' : 'bg-slate-100 border-slate-200'}`}>
+              {[
+                { id: 'all', label: `Todos (${summary.matched_client_rows})` },
+                { id: 'mismatch', label: `Alertas (${summary.name_mismatch_count})` },
+                { id: 'variant', label: `Variantes (${summary.variant_count})` },
+                { id: 'exact', label: `Exactos (${summary.exact_count})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`flex-1 py-1 px-1.5 rounded transition-colors cursor-pointer truncate ${
+                    activeTab === t.id
+                      ? isDarkMode
+                        ? 'bg-white text-zinc-950'
+                        : 'bg-white text-slate-900 shadow-xs'
+                      : isDarkMode
+                      ? 'text-zinc-400 hover:text-zinc-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Lista de coincidencias */}
+            <div className="space-y-2">
+              {filteredMatches.length === 0 ? (
+                <div className={`p-4 text-center rounded-xl border text-[10.5px] ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
+                  No hay registros en esta categoría.
+                </div>
+              ) : (
+                filteredMatches.slice(0, 150).map((m) => {
+                  const isMismatch = m.name_status === 'mismatch';
+                  const isExpanded = !!expandedRowIds[m.row_id];
+                  const xmlSkus = (m.matched_xml_skus || []).map((x) => x.sku);
+
+                  return (
+                    <div
+                      key={m.row_id}
+                      className={`p-2.5 rounded-xl border text-[10.5px] space-y-1.5 ${
+                        isMismatch
+                          ? isDarkMode
+                            ? 'bg-amber-500/[0.06] border-amber-500/30'
+                            : 'bg-amber-50/70 border-amber-300'
+                          : isDarkMode
+                          ? 'bg-white/[0.02] border-white/10'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`font-mono font-bold text-[11px] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                              {m.raw_sku}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[8.5px] font-mono uppercase border ${
+                                m.match_type === 'exact'
+                                  ? isDarkMode
+                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                  : isDarkMode
+                                  ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+                                  : 'bg-sky-50 border-sky-200 text-sky-700'
+                              }`}
+                            >
+                              {m.match_type === 'exact' ? 'Exacto' : 'Variante'}
+                            </span>
+                            {isMismatch ? (
+                              <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            )}
+                          </div>
+                          {m.raw_name && (
+                            <p className={`text-[10px] truncate mt-0.5 ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`} title={m.raw_name}>
+                              {m.raw_name}
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleRowExpand(m.row_id)}
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-mono border shrink-0 cursor-pointer ${
+                            isDarkMode ? 'border-white/15 text-zinc-300 hover:bg-white/10' : 'border-slate-300 text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {isExpanded ? 'Ocultar' : 'Ver fila'}
+                        </button>
+                      </div>
+
+                      {/* Comentario de coherencia / Model Name */}
+                      <p className={`text-[9.5px] leading-snug ${isMismatch ? (isDarkMode ? 'text-amber-200' : 'text-amber-900') : isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                        {m.comment}
+                      </p>
+
+                      {/* SKUs del XML emparejados */}
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {xmlSkus.slice(0, 6).map((xSku) => (
+                          <button
+                            key={xSku}
+                            type="button"
+                            onClick={() => onApplySkuFilter?.([xSku], `SKU ${xSku}`)}
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono border cursor-pointer transition-colors ${
+                              isDarkMode
+                                ? 'bg-zinc-900 border-white/10 text-zinc-200 hover:border-white/30'
+                                : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                            }`}
+                            title="Clic para aislar este SKU en la tabla"
+                          >
+                            {xSku}
+                          </button>
+                        ))}
+                        {xmlSkus.length > 6 && (
+                          <span className={`text-[9px] font-mono self-center ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+                            +{xmlSkus.length - 6} más
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Detalle completo de la fila extraída del archivo del cliente */}
+                      {isExpanded && m.row_data && (
+                        <div className={`mt-1.5 p-2 rounded-lg border text-[9.5px] font-mono space-y-1 ${isDarkMode ? 'bg-black/40 border-white/10 text-zinc-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+                          <div className={`text-[8.5px] uppercase font-bold ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                            Datos completos en archivo ({m.source})
+                          </div>
+                          {Object.entries(m.row_data).map(([col, val]) => (
+                            <div key={col} className="flex justify-between gap-2 border-b border-dashed border-white/5 pb-0.5 last:border-b-0">
+                              <span className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>{col}:</span>
+                              <span className="text-right break-all">{String(val || '—')}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+
+              {filteredMatches.length > 150 && (
+                <p className={`text-center text-[9.5px] py-1 ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+                  Mostrando primeros 150 resultados en pantalla. Exporta el Excel para ver los {filteredMatches.length} completos.
+                </p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
