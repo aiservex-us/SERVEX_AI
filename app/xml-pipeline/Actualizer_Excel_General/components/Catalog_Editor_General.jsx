@@ -2464,6 +2464,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
       const protectZeroOptions = options.protectZeroOptions !== false;
       const includeMismatches = options.includeMismatches === true;
+      const applyPercentToOptions = options.applyPercentToOptions === true;
       const selectedOptionUpdates = options.selectedOptionUpdates && typeof options.selectedOptionUpdates === 'object'
         ? options.selectedOptionUpdates
         : {};
@@ -2538,6 +2539,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         const rowData = m?.row_data || {};
         const nextListPrice = listPriceCol ? parseFlexiblePrice(rowData[listPriceCol]) : null;
+        const percentDelta =
+          typeof m?.extracted_percent === 'number' && Number.isFinite(m.extracted_percent)
+            ? m.extracted_percent
+            : null;
         const nextOptions = {};
         for (const { matrixCol, clientCol } of optionColMapping) {
           const parsedOpt = parseFlexiblePrice(rowData[clientCol]);
@@ -2546,13 +2551,14 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           }
         }
 
-        if (nextListPrice === null && Object.keys(nextOptions).length === 0) continue;
+        if (nextListPrice === null && percentDelta === null && Object.keys(nextOptions).length === 0) continue;
 
         for (const xMatch of m.matched_xml_skus || []) {
           const targetSku = String(xMatch?.sku || '').trim();
           if (!targetSku || skuUpdatesMap.has(targetSku)) continue;
           skuUpdatesMap.set(targetSku, {
             listPrice: nextListPrice,
+            percentDelta,
             options: nextOptions,
           });
         }
@@ -2583,6 +2589,38 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           updatedRow['List Price'] = upd.listPrice;
           updatedListPriceCount += 1;
           changed = true;
+        } else if (upd && upd.percentDelta !== null) {
+          const currBase = parseFloat(String(updatedRow['List Price'] ?? '').trim());
+          if (Number.isFinite(currBase) && currBase > 0) {
+            const calc = currBase * (1 + upd.percentDelta / 100);
+            const formatted = String(Number.isInteger(calc) ? calc : Number(calc.toFixed(2)));
+            if (String(updatedRow['List Price'] ?? '').trim() !== formatted) {
+              updatedRow['List Price'] = formatted;
+              updatedListPriceCount += 1;
+              changed = true;
+            }
+          }
+        }
+
+        // Si viene ajuste porcentual y el usuario activó aplicarlo también a Option Prices (> $0)
+        if (upd && upd.percentDelta !== null && applyPercentToOptions) {
+          for (const optCol of matrixOptionCols) {
+            if (!(optCol in updatedRow)) continue;
+            const currOpt = parseFloat(String(updatedRow[optCol] ?? '').trim());
+            if (protectZeroOptions && (!Number.isNaN(currOpt) ? currOpt === 0 : String(updatedRow[optCol] ?? '').trim() === '0')) {
+              protectedZeroCells += 1;
+              continue;
+            }
+            if (Number.isFinite(currOpt) && currOpt > 0) {
+              const calcOpt = currOpt * (1 + upd.percentDelta / 100);
+              const fmtOpt = String(Number.isInteger(calcOpt) ? calcOpt : Number(calcOpt.toFixed(2)));
+              if (String(updatedRow[optCol] ?? '').trim() !== fmtOpt) {
+                updatedRow[optCol] = fmtOpt;
+                updatedOptionPriceCount += 1;
+                changed = true;
+              }
+            }
+          }
         }
 
         const mergedOptions = {

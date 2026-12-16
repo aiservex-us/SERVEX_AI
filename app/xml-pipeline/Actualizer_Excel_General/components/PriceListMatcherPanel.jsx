@@ -40,20 +40,23 @@ function detectBestColumns(headers) {
     if (!nameCol && NAME_HEADER_REGEX.test(clean)) nameCol = clean;
   }
 
-  // Fallback por substring si no hubo match exacto
+  // Fallback por substring si no hubo match exacto (si tampoco hay columna de SKU, dejar '' para modo Model Name)
   if (!skuCol) {
     skuCol =
-      headers.find((h) => /part|sku|model\s*#|item\s*#|code/i.test(String(h || '')) && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
-      headers.find((h) => !PRICE_HEADER_REGEX.test(String(h || ''))) ||
-      headers[0] ||
+      headers.find((h) => h !== nameCol && /part|sku|model\s*#|item\s*#|code/i.test(String(h || '')) && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
       '';
   }
 
   if (!nameCol) {
     nameCol =
-      headers.find((h) => h !== skuCol && /desc|name|title|product/i.test(String(h || '')) && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
+      headers.find((h) => h !== skuCol && /desc|name|title|product|series|line|family|category/i.test(String(h || '')) && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
       headers.find((h) => h !== skuCol && !PRICE_HEADER_REGEX.test(String(h || ''))) ||
       '';
+  }
+
+  // Si no se detectó ni SKU ni Model Name, usar primera columna no-precio como SKU
+  if (!skuCol && !nameCol) {
+    skuCol = headers.find((h) => !PRICE_HEADER_REGEX.test(String(h || ''))) || headers[0] || '';
   }
 
   return { skuCol, nameCol };
@@ -210,12 +213,14 @@ export default function PriceListMatcherPanel({
   const [injectSummary, setInjectSummary] = useState(null);
   const [protectZeroOptions, setProtectZeroOptions] = useState(true);
   const [includeMismatches, setIncludeMismatches] = useState(false);
+  const [applyPercentToOptions, setApplyPercentToOptions] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOptionPrices, setSelectedOptionPrices] = useState({});
   const [expandedRowIds, setExpandedRowIds] = useState({});
   const [openSections, setOpenSections] = useState({
     alerts: true,
     options: true,
+    modelNameOnly: true,
     exact: false,
     variants: false,
     sheets: false,
@@ -380,7 +385,7 @@ export default function PriceListMatcherPanel({
 
           for (const sheetName of workbook.SheetNames) {
             const sheet = workbook.Sheets[sheetName];
-            const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
             const structured = matrixToStructuredRows(matrix, sheetName);
             structured.headers.forEach((h) => headerSet.add(h));
             allRows.push(...structured.rows);
@@ -438,8 +443,9 @@ export default function PriceListMatcherPanel({
   }, [matchResult, searchQuery]);
 
   const alertMatches = useMemo(() => searchedMatches.filter((m) => m.name_status === 'mismatch'), [searchedMatches]);
+  const modelNameMatches = useMemo(() => searchedMatches.filter((m) => m.match_type === 'model_name_only' && m.name_status !== 'mismatch'), [searchedMatches]);
   const exactMatches = useMemo(() => searchedMatches.filter((m) => m.match_type === 'exact' && m.name_status !== 'mismatch'), [searchedMatches]);
-  const variantMatches = useMemo(() => searchedMatches.filter((m) => m.match_type !== 'exact' && m.name_status !== 'mismatch'), [searchedMatches]);
+  const variantMatches = useMemo(() => searchedMatches.filter((m) => m.match_type !== 'exact' && m.match_type !== 'model_name_only' && m.name_status !== 'mismatch'), [searchedMatches]);
 
   const handleExportFilteredExcel = () => {
     if (!matchResult?.matched_rows?.length) return;
@@ -722,6 +728,17 @@ export default function PriceListMatcherPanel({
                       <span>Incluir alertas Model Name ({matchResult.summary.name_mismatch_count})</span>
                     </label>
                   )}
+                  {(matchResult.summary?.model_name_only_count || 0) > 0 && (
+                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={applyPercentToOptions}
+                        onChange={(e) => setApplyPercentToOptions(e.target.checked)}
+                        className="accent-zinc-500 cursor-pointer"
+                      />
+                      <span>Aplicar % también a Option Prices (&gt; $0)</span>
+                    </label>
+                  )}
                 </div>
 
                 <div className="flex gap-1.5">
@@ -739,6 +756,7 @@ export default function PriceListMatcherPanel({
                       const res = onInjectToMatrix(matchResult.matched_rows || [], parsedDataset.headers || [], {
                         protectZeroOptions,
                         includeMismatches,
+                        applyPercentToOptions,
                         selectedOptionUpdates,
                       });
                       if (res) setInjectSummary(res);
@@ -1153,6 +1171,35 @@ export default function PriceListMatcherPanel({
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* SECCIÓN 2B: Actualización por Model Name (%) */}
+              {modelNameMatches.length > 0 && (
+                <div className={`rounded-xl border overflow-hidden ${isDarkMode ? "border-white/15 bg-white/[0.02]" : "border-slate-200 bg-white"}`}>
+                  <button
+                    type="button"
+                    onClick={() => toggleSection("modelNameOnly")}
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className={`text-[10.5px] font-bold flex items-center gap-1.5 ${isDarkMode ? "text-white" : "text-slate-900"}`}>
+                        <span>Por Model Name (%)</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? "border-white/15 bg-white/5 text-zinc-200" : "border-slate-300 bg-slate-100 text-slate-800"}`}>
+                          {modelNameMatches.length}
+                        </span>
+                      </div>
+                      <p className={`text-[9px] mt-0.5 ${isDarkMode ? "text-zinc-400" : "text-slate-500"}`}>
+                        Filas sin SKU emparejadas por Model Name y ajuste porcentual
+                      </p>
+                    </div>
+                    {(openSections.modelNameOnly || isSearching) ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                  {(openSections.modelNameOnly || isSearching) && (
+                    <div className={`px-2.5 pb-2.5 pt-1.5 space-y-2 border-t ${isDarkMode ? "border-white/10" : "border-slate-200"}`}>
+                      {modelNameMatches.slice(0, 80).map(renderMatchCard)}
                     </div>
                   )}
                 </div>
