@@ -370,7 +370,7 @@ export default function MenuInicial() {
         return;
       }
 
-      // Bloquear retroceso re-insertando la URL limpia y mostrar el modal de confirmación
+      // Bloquear retroceso re-insertando la URL limpia
       try {
         const cleanUrl = `${window.location.pathname}${window.location.search}`;
         window.history.pushState(
@@ -379,6 +379,13 @@ export default function MenuInicial() {
           cleanUrl
         );
       } catch (_) {}
+
+      // Si el usuario está en Export Data Client, el botón Back del navegador vuelve al chat abierto sin abrir el modal de cierre de sesión
+      if (isCatalogEditorOpenRef.current) {
+        setIsCatalogEditorOpen(false);
+        setActive('reporting');
+        return;
+      }
 
       setExitActionType('exit');
       setShowExitModal(true);
@@ -407,6 +414,11 @@ export default function MenuInicial() {
   const [isProcessGridOpen, setIsProcessGridOpen] = useState(false);
   const [isXmlViewerOpen, setIsXmlViewerOpen] = useState(false);
   const [isIntroDismissed, setIsIntroDismissed] = useState(true);
+  const isCatalogEditorOpenRef = useRef(false);
+
+  useEffect(() => {
+    isCatalogEditorOpenRef.current = Boolean(isCatalogEditorOpen || active === 'catalog_editor');
+  }, [isCatalogEditorOpen, active]);
 
   useEffect(() => {
     const handleNavigate = (e) => {
