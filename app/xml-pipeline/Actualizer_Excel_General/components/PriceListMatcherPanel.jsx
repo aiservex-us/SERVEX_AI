@@ -185,6 +185,7 @@ export default function PriceListMatcherPanel({
   onApplySkuFilter,
   onClearSkuFilter,
   onMatchComplete,
+  onInjectToMatrix,
 }) {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -197,6 +198,7 @@ export default function PriceListMatcherPanel({
   const [selectedNameCol, setSelectedNameCol] = useState('');
 
   const [matchResult, setMatchResult] = useState(null);
+  const [injectSummary, setInjectSummary] = useState(null);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'mismatch' | 'variant' | 'exact'
   const [expandedRowIds, setExpandedRowIds] = useState({});
   const [showSheetStats, setShowSheetStats] = useState(false);
@@ -377,6 +379,7 @@ export default function PriceListMatcherPanel({
     setUploadedFileName('');
     setParsedDataset(null);
     setMatchResult(null);
+    setInjectSummary(null);
     setErrorMsg('');
     setExpandedRowIds({});
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -509,7 +512,7 @@ export default function PriceListMatcherPanel({
           </div>
         )}
 
-        {/* Selector de columnas detectadas + Re-ejecutar */}
+        {/* Archivo cargado + Inyectar a la matriz */}
         {parsedDataset && !isProcessing && (
           <div
             className={`p-2.5 rounded-xl border space-y-2 ${
@@ -532,57 +535,34 @@ export default function PriceListMatcherPanel({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              <div>
-                <label className={`block text-[9px] uppercase tracking-wider mb-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                  Columna SKU
-                </label>
-                <select
-                  value={selectedSkuCol}
-                  onChange={(e) => setSelectedSkuCol(e.target.value)}
-                  className={`w-full px-1.5 py-1 text-[10px] rounded border outline-none ${
-                    isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                >
-                  {parsedDataset.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={`block text-[9px] uppercase tracking-wider mb-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                  Columna Model Name
-                </label>
-                <select
-                  value={selectedNameCol}
-                  onChange={(e) => setSelectedNameCol(e.target.value)}
-                  className={`w-full px-1.5 py-1 text-[10px] rounded border outline-none ${
-                    isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                >
-                  <option value="">(Sin descripción)</option>
-                  {parsedDataset.headers.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            {matchResult?.matched_rows?.length > 0 && onInjectToMatrix && (
+              <button
+                type="button"
+                onClick={() => {
+                  const res = onInjectToMatrix(matchResult.matched_rows, parsedDataset.headers || []);
+                  if (res) setInjectSummary(res);
+                }}
+                className={`w-full py-1.5 px-2.5 text-[10.5px] font-bold rounded-lg transition-colors cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-white text-zinc-950 hover:bg-zinc-200'
+                    : 'bg-[#18181b] text-white hover:bg-[#27272a]'
+                }`}
+              >
+                Inyectar a la matriz ({matchResult.summary?.matched_unique_xml_skus || 0} SKUs)
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => executeBackendMatch(parsedDataset, selectedSkuCol, selectedNameCol)}
-              className={`w-full py-1 text-[10px] font-semibold rounded border transition-colors cursor-pointer ${
-                isDarkMode
-                  ? 'bg-white/5 border-white/15 text-zinc-200 hover:bg-white/10'
-                  : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
-              }`}
-            >
-              Re-analizar con estas columnas
-            </button>
+            {injectSummary && (
+              <div
+                className={`p-2 rounded-lg border text-[10px] leading-snug ${
+                  isDarkMode ? 'bg-white/[0.04] border-white/20 text-zinc-200' : 'bg-slate-100 border-slate-300 text-slate-800'
+                }`}
+              >
+                Inyección completada: <strong>{injectSummary.updatedRows}</strong> productos actualizados (
+                <strong>{injectSummary.updatedListPriceCount}</strong> List Price,{' '}
+                <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices). Lo que no aparece en el archivo quedó intacto.
+              </div>
+            )}
           </div>
         )}
 

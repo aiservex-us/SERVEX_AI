@@ -2455,6 +2455,142 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     }
   };
 
+  // Inyectar en vivo SOLO List Price y Option Prices de las coincidencias del Price List (sin tocar el resto)
+  const handleInjectPriceListMatches = useCallback(
+    (matchedRows, clientHeaders = []) => {
+      if (!Array.isArray(matchedRows) || matchedRows.length === 0) return null;
+
+      const parseFlexiblePrice = (raw) => {
+        if (raw === null || raw === undefined) return null;
+        let s = String(raw).trim();
+        if (!s) return null;
+        s = s.replace(/[^0-9.,-]/g, '');
+        if (!s || !/\d/.test(s)) return null;
+
+        const lastComma = s.lastIndexOf(',');
+        const lastDot = s.lastIndexOf('.');
+
+        if (lastComma !== -1 && lastDot !== -1) {
+          if (lastComma > lastDot) {
+            // Formato europeo/latino: 1.175,00
+            s = s.replace(/\./g, '').replace(',', '.');
+          } else {
+            // Formato US: 2,802.00
+            s = s.replace(/,/g, '');
+          }
+        } else if (lastComma !== -1) {
+          const decimals = s.length - lastComma - 1;
+          if (decimals === 2 || decimals === 1) {
+            s = s.replace(',', '.');
+          } else {
+            s = s.replace(/,/g, '');
+          }
+        }
+
+        const num = parseFloat(s);
+        if (!Number.isFinite(num) || num < 0) return null;
+        return String(Number.isInteger(num) ? num : Number(num.toFixed(2)));
+      };
+
+      const normKey = (k) => String(k || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+      // 1. Detectar columna de List Price en el archivo del cliente
+      const listPriceCol =
+        clientHeaders.find((h) => /^(202\d\s*)?(list\s*price|list|msrp|base\s*price|unit\s*price|precio(\s*lista)?)$/i.test(String(h || '').trim())) ||
+        clientHeaders.find((h) => /(list\s*price|202\d\s*list|\blist\b|msrp|price|precio)/i.test(String(h || '').trim())) ||
+        null;
+
+      // 2. Detectar columnas de Option Prices comparando headers del cliente vs columnas de opciones de la matriz
+      const matrixOptionCols = (headersRef.current || []).filter((h) => !BASE_HEADERS.includes(h));
+      const optionColMapping = [];
+      for (const mCol of matrixOptionCols) {
+        const mNorm = normKey(mCol);
+        if (!mNorm) continue;
+        const matchedClientCol = clientHeaders.find((cCol) => {
+          if (cCol === listPriceCol) return false;
+          const cNorm = normKey(cCol);
+          return cNorm === mNorm || (mNorm.length >= 2 && (cNorm.endsWith(mNorm) || cNorm.includes(mNorm)));
+        });
+        if (matchedClientCol) {
+          optionColMapping.push({ matrixCol: mCol, clientCol: matchedClientCol });
+        }
+      }
+
+      // 3. Construir mapa SKU XML -> actualizaciones (priorizando exact sobre variant)
+      const skuUpdatesMap = new Map();
+      const sortedMatches = [...matchedRows].sort((a, b) => (a.match_type === 'exact' ? -1 : 1) - (b.match_type === 'exact' ? -1 : 1));
+
+      for (const m of sortedMatches) {
+        const rowData = m?.row_data || {};
+        const nextListPrice = listPriceCol ? parseFlexiblePrice(rowData[listPriceCol]) : null;
+        const nextOptions = {};
+        for (const { matrixCol, clientCol } of optionColMapping) {
+          const parsedOpt = parseFlexiblePrice(rowData[clientCol]);
+          if (parsedOpt !== null) {
+            nextOptions[matrixCol] = parsedOpt;
+          }
+        }
+
+        if (nextListPrice === null && Object.keys(nextOptions).length === 0) continue;
+
+        for (const xMatch of m.matched_xml_skus || []) {
+          const targetSku = String(xMatch?.sku || '').trim();
+          if (!targetSku || skuUpdatesMap.has(targetSku)) continue;
+          skuUpdatesMap.set(targetSku, {
+            listPrice: nextListPrice,
+            options: nextOptions,
+          });
+        }
+      }
+
+      let updatedRowsCount = 0;
+      let updatedListPriceCount = 0;
+      let updatedOptionPriceCount = 0;
+
+      const currentRows = editRowsRef.current || [];
+      const nextRows = currentRows.map((row) => {
+        const sku = String(row['Model #'] || '').trim();
+        const upd = skuUpdatesMap.get(sku);
+        if (!upd) return row;
+
+        let changed = false;
+        const updatedRow = { ...row };
+
+        if (upd.listPrice !== null && String(updatedRow['List Price'] ?? '').trim() !== upd.listPrice) {
+          updatedRow['List Price'] = upd.listPrice;
+          updatedListPriceCount += 1;
+          changed = true;
+        }
+
+        for (const [optCol, optVal] of Object.entries(upd.options)) {
+          if (String(updatedRow[optCol] ?? '').trim() !== optVal) {
+            updatedRow[optCol] = optVal;
+            updatedOptionPriceCount += 1;
+            changed = true;
+          }
+        }
+
+        if (changed) updatedRowsCount += 1;
+        return changed ? updatedRow : row;
+      });
+
+      if (updatedRowsCount > 0) {
+        editRowsRef.current = nextRows;
+        setEditRows(nextRows);
+        markLiveEditActive();
+        persistCsvEditRaw(nextRows, deletedSkusRef.current, headersRef.current, false);
+        setFilterMode('pricelist_matches');
+      }
+
+      return {
+        updatedRows: updatedRowsCount,
+        updatedListPriceCount,
+        updatedOptionPriceCount,
+      };
+    },
+    [markLiveEditActive, persistCsvEditRaw]
+  );
+
   if (loading) {
     return (
       <div className={`w-full h-full flex flex-col items-center justify-center py-16 font-sans ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
@@ -3299,6 +3435,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                 setFilterMode((prev) => (prev === 'pricelist_matches' ? 'all' : prev));
               }
             }}
+            onInjectToMatrix={handleInjectPriceListMatches}
           />
         </aside>
       </div>
