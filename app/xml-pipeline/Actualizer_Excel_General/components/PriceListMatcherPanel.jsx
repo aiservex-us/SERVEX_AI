@@ -303,6 +303,7 @@ export default function PriceListMatcherPanel({
             company_name: tenantKey,
             catalog_items: catalogItems,
             client_rows: clientRows,
+            client_headers: dataset.headers || [],
             option_columns: optionColumnsPayload,
           }),
         });
@@ -705,6 +706,19 @@ export default function PriceListMatcherPanel({
               </span>
             </div>
 
+            {matchResult?.schema_plan && (
+              <div className={`px-2 py-1 rounded border text-[9px] font-mono leading-snug ${isDarkMode ? 'bg-black/30 border-white/10 text-zinc-300' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+                <span className="font-bold uppercase">
+                  {matchResult.schema_plan.document_mode === 'percentage_adjustment'
+                    ? 'Modo: Ajuste Porcentual (%)'
+                    : matchResult.schema_plan.document_mode === 'mixed'
+                    ? 'Modo: Mixto ($ + %)'
+                    : 'Modo: Precios Fijos ($)'}
+                </span>
+                {matchResult.schema_plan.confidence_notes ? ` — ${matchResult.schema_plan.confidence_notes}` : ''}
+              </div>
+            )}
+
             {(matchResult?.matched_rows?.length > 0 || (summary?.matched_options_count || 0) > 0) && onInjectToMatrix && (
               <div className="space-y-1.5">
                 <div className={`flex flex-col gap-1 text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
@@ -758,6 +772,7 @@ export default function PriceListMatcherPanel({
                         includeMismatches,
                         applyPercentToOptions,
                         selectedOptionUpdates,
+                        schemaPlan: matchResult.schema_plan || null,
                       });
                       if (res) setInjectSummary(res);
                     }}

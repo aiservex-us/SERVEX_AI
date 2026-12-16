@@ -2472,9 +2472,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
       const parseFlexiblePrice = (raw) => {
         if (raw === null || raw === undefined) return null;
-        let s = String(raw).trim();
-        if (!s) return null;
-        s = s.replace(/[^0-9.,-]/g, '');
+        const rawStr = String(raw).trim();
+        // Guardrail estricto: un porcentaje (%) JAMÁS se interpreta como precio monetario ($)
+        if (!rawStr || rawStr.includes('%')) return null;
+        let s = rawStr.replace(/[^0-9.,-]/g, '');
         if (!s || !/\d/.test(s)) return null;
 
         const lastComma = s.lastIndexOf(',');
@@ -2502,11 +2503,20 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
       const normKey = (k) => String(k || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-      // 1. Detectar columna de List Price en el archivo del cliente
-      const listPriceCol =
-        clientHeaders.find((h) => /^(202\d\s*)?(list\s*price|list|msrp|base\s*price|unit\s*price|precio(\s*lista)?)$/i.test(String(h || '').trim())) ||
-        clientHeaders.find((h) => /(list\s*price|202\d\s*list|\blist\b|msrp|price|precio)/i.test(String(h || '').trim())) ||
-        null;
+      // 1. Detectar columna de List Price guiada por SchemaPlan MCP (excluyendo siempre columnas de %)
+      const schemaPlan = options.schemaPlan || null;
+      const isPercentCol = (h) => /(%|percent|pct|increase|increment|rate|factor|ajuste|cambio)/i.test(String(h || '').trim());
+      let listPriceCol = null;
+      if (schemaPlan) {
+        if (schemaPlan.document_mode !== 'percentage_adjustment' && Array.isArray(schemaPlan.price_columns) && schemaPlan.price_columns.length > 0) {
+          listPriceCol = schemaPlan.price_columns.find((c) => !isPercentCol(c)) || null;
+        }
+      } else {
+        listPriceCol =
+          clientHeaders.find((h) => !isPercentCol(h) && /^(202\d\s*)?(list\s*price|list|msrp|base\s*price|unit\s*price|precio(\s*lista)?)$/i.test(String(h || '').trim())) ||
+          clientHeaders.find((h) => !isPercentCol(h) && /(list\s*price|202\d\s*list|\blist\b|msrp|price|precio)/i.test(String(h || '').trim())) ||
+          null;
+      }
 
       // 2. Detectar columnas de Option Prices excluyendo BASE_HEADERS y columnas multi-precio base (isBasePriceColumn)
       const matrixOptionCols = (headersRef.current || []).filter(
