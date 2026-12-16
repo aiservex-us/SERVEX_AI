@@ -402,7 +402,7 @@ export default function PriceListMatcherPanel({
       >
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <Layers className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
+            <Layers className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`} />
             <span className={`text-[11px] font-bold tracking-wide truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
               Price List SKU Matcher
             </span>
@@ -452,8 +452,8 @@ export default function PriceListMatcherPanel({
             className={`p-5 rounded-xl border-2 border-dashed transition-all cursor-pointer text-center space-y-2.5 ${
               isDragging
                 ? isDarkMode
-                  ? 'border-emerald-400 bg-emerald-500/10'
-                  : 'border-emerald-600 bg-emerald-50'
+                  ? 'border-white/40 bg-white/10'
+                  : 'border-slate-900 bg-slate-100'
                 : isDarkMode
                 ? 'border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]'
                 : 'border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-100/80'
@@ -489,7 +489,7 @@ export default function PriceListMatcherPanel({
               isDarkMode ? 'bg-white/[0.03] border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-800'
             }`}
           >
-            <RefreshCw className="w-5 h-5 animate-spin mx-auto text-emerald-500" />
+            <RefreshCw className="w-5 h-5 animate-spin mx-auto text-zinc-400" />
             <p className="text-[11px] font-semibold">Analizando {uploadedFileName}...</p>
             <p className={`text-[10px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
               Cruzando SKUs y validando Model Name contra {catalogItems.length.toLocaleString()} productos del XML.
@@ -501,7 +501,7 @@ export default function PriceListMatcherPanel({
         {errorMsg && (
           <div
             className={`p-3 rounded-xl border text-[10.5px] flex items-start gap-2 ${
-              isDarkMode ? 'bg-red-500/10 border-red-500/30 text-red-300' : 'bg-red-50 border-red-200 text-red-700'
+              isDarkMode ? 'bg-white/[0.04] border-white/20 text-zinc-200' : 'bg-slate-100 border-slate-300 text-slate-900'
             }`}
           >
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -519,9 +519,9 @@ export default function PriceListMatcherPanel({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 {uploadedFileName.toLowerCase().endsWith('.pdf') ? (
-                  <FileText className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <FileText className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
                 ) : (
-                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
                 )}
                 <span className={`text-[10.5px] font-semibold truncate ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
                   {uploadedFileName}
@@ -591,8 +591,8 @@ export default function PriceListMatcherPanel({
           <>
             {/* KPIs */}
             <div className="grid grid-cols-2 gap-1.5">
-              <div className={`p-2 rounded-lg border ${isDarkMode ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-emerald-50 border-emerald-200'}`}>
-                <div className={`text-[9px] uppercase font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+              <div className={`p-2 rounded-lg border ${isDarkMode ? 'bg-white/[0.03] border-white/15' : 'bg-white border-slate-200'}`}>
+                <div className={`text-[9px] uppercase font-bold ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
                   Coincidencias
                 </div>
                 <div className={`text-[14px] font-bold font-mono ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
@@ -605,12 +605,12 @@ export default function PriceListMatcherPanel({
 
               <div className={`p-2 rounded-lg border ${
                 summary.name_mismatch_count > 0
-                  ? isDarkMode ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-200'
+                  ? isDarkMode ? 'bg-white/[0.05] border-white/25' : 'bg-slate-100 border-slate-300'
                   : isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'
               }`}>
                 <div className={`text-[9px] uppercase font-bold ${
                   summary.name_mismatch_count > 0
-                    ? isDarkMode ? 'text-amber-300' : 'text-amber-700'
+                    ? isDarkMode ? 'text-white' : 'text-slate-900'
                     : isDarkMode ? 'text-zinc-400' : 'text-slate-500'
                 }`}>
                   Alertas Model Name
@@ -665,8 +665,8 @@ export default function PriceListMatcherPanel({
                   onClick={handleExportFilteredExcel}
                   className={`flex-1 min-w-[130px] py-1.5 px-2.5 rounded-lg text-[10.5px] font-semibold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     isDarkMode
-                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                      : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      ? 'border-white/20 bg-white/10 text-white hover:bg-white/15'
+                      : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'
                   }`}
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -694,7 +694,7 @@ export default function PriceListMatcherPanel({
                       <div key={name} className="flex items-center justify-between pt-1">
                         <span className="truncate max-w-[140px]" title={name}>{name}</span>
                         <span>
-                          <strong className={st.matched > 0 ? 'text-emerald-500' : ''}>{st.matched}</strong>/{st.total} match
+                          <strong className={st.matched > 0 ? 'text-zinc-400' : ''}>{st.matched}</strong>/{st.total} match
                         </span>
                       </div>
                     ))}
@@ -754,8 +754,8 @@ export default function PriceListMatcherPanel({
                       className={`p-2.5 rounded-xl border text-[10.5px] space-y-1.5 ${
                         isMismatch
                           ? isDarkMode
-                            ? 'bg-amber-500/[0.06] border-amber-500/30'
-                            : 'bg-amber-50/70 border-amber-300'
+                            ? 'bg-white/[0.05] border-white/25'
+                            : 'bg-slate-100/80 border-slate-400'
                           : isDarkMode
                           ? 'bg-white/[0.02] border-white/10'
                           : 'bg-white border-slate-200'
@@ -771,19 +771,19 @@ export default function PriceListMatcherPanel({
                               className={`px-1.5 py-0.5 rounded text-[8.5px] font-mono uppercase border ${
                                 m.match_type === 'exact'
                                   ? isDarkMode
-                                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                    ? 'bg-white/10 border-white/20 text-zinc-200'
+                                    : 'bg-white border-slate-200 text-slate-700'
                                   : isDarkMode
-                                  ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
-                                  : 'bg-sky-50 border-sky-200 text-sky-700'
+                                  ? 'bg-white/5 border-white/15 text-zinc-300'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700'
                               }`}
                             >
                               {m.match_type === 'exact' ? 'Exacto' : 'Variante'}
                             </span>
                             {isMismatch ? (
-                              <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                              <ShieldAlert className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                             ) : (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                              <CheckCircle2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                             )}
                           </div>
                           {m.raw_name && (
@@ -815,8 +815,8 @@ export default function PriceListMatcherPanel({
                                 className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${
                                   isPrice
                                     ? isDarkMode
-                                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
-                                      : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                      ? 'bg-white/[0.03] border-white/15 text-zinc-300'
+                                      : 'bg-slate-100 border-slate-300 text-slate-900'
                                     : isDarkMode
                                     ? 'bg-white/[0.04] border-white/10 text-zinc-300'
                                     : 'bg-slate-100 border-slate-200 text-slate-700'
@@ -836,7 +836,7 @@ export default function PriceListMatcherPanel({
                       )}
 
                       {/* Comentario de coherencia / Model Name */}
-                      <p className={`text-[9.5px] leading-snug ${isMismatch ? (isDarkMode ? 'text-amber-200' : 'text-amber-900') : isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                      <p className={`text-[9.5px] leading-snug ${isMismatch ? (isDarkMode ? 'text-zinc-200' : 'text-slate-900') : isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
                         {m.comment}
                       </p>
 

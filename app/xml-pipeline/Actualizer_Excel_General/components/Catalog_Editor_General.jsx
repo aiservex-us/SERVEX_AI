@@ -2615,11 +2615,11 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                     } ${
                       filterMode === 'pricelist_matches'
                         ? isDarkMode
-                          ? 'bg-emerald-400 text-zinc-950 font-bold'
-                          : 'bg-emerald-600 text-white font-bold'
+                          ? 'bg-white text-zinc-950 font-bold'
+                          : 'bg-[#18181b] text-white font-bold'
                         : isDarkMode
-                          ? 'text-emerald-300 hover:text-emerald-200'
-                          : 'text-emerald-700 hover:text-emerald-900'
+                          ? 'text-zinc-400 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="Mostrar únicamente los productos que coinciden con el Price List para editarlos"
                   >
