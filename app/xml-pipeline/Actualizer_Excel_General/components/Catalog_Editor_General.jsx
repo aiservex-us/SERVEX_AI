@@ -234,6 +234,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   const [chatInputUi, setChatInputUi] = useState('');
   const [chatMessages, setChatMessages] = useState([]);
   const [isMcpThinking, setIsMcpThinking] = useState(false);
+  const [rightPanelMode, setRightPanelMode] = useState('matcher'); // 'matcher' | 'chat'
   const [mcpActiveSkuFilter, setMcpActiveSkuFilter] = useState(null);
   const [selectedFamilyFilter, setSelectedFamilyFilter] = useState('');
   const [selectedTypologyFilter, setSelectedTypologyFilter] = useState('');
@@ -3526,46 +3527,220 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           )}
         </div>
 
-        {/* ── COLUMNA DERECHA: PRICE LIST SKU MATCHER (SUSTITUYE CHAT, RESIZABLE HASTA 50VW) ── */}
+        {/* ── COLUMNA DERECHA: PRICE LIST SKU MATCHER + CHAT ALYSA (RESIZABLE HASTA 50VW) ── */}
         <aside
           style={isLgScreen ? { width: `${chatWidthPercent}%` } : undefined}
           className={`w-full shrink-0 h-[340px] lg:h-full border-t lg:border-t-0 flex flex-col overflow-hidden relative ${
             isDarkMode ? 'bg-transparent' : 'bg-white/60'
           }`}
         >
-          <PriceListMatcherPanel
-            isDarkMode={isDarkMode}
-            apiURL={apiURL}
-            getAuthHeaders={getAuthHeaders}
-            getActiveTenantKey={getActiveTenantKey}
-            catalogName={catalogName}
-            matrixHeaders={headers}
-            baseRows={baseRows}
-            editRows={editRows}
-            mcpActiveSkuFilter={mcpActiveSkuFilter}
-            onApplySkuFilter={(skus, label) => {
-              if (!Array.isArray(skus) || skus.length === 0) return;
-              setMcpActiveSkuFilter({
-                label: label || `Price List (${skus.length} SKUs)`,
-                targetCol: null,
-                skuSet: new Set(skus)
-              });
-            }}
-            onClearSkuFilter={() => {
-              setMcpActiveSkuFilter(null);
-            }}
-            onMatchComplete={(skus) => {
-              if (Array.isArray(skus) && skus.length > 0) {
-                setPriceListMatchedSkuSet(new Set(skus));
-              } else {
-                setPriceListMatchedSkuSet(null);
-                setFilterMode((prev) => (prev === 'pricelist_matches' ? 'all' : prev));
-              }
-            }}
-            onInjectToMatrix={handleInjectPriceListMatches}
-            canUndoInject={canUndoPriceListInject}
-            onUndoInject={handleUndoPriceListInject}
-          />
+          {/* Selector superior sobre el recuadro para alternar entre Price List Matcher y Chat Alysa */}
+          <div
+            className={`px-3 py-1.5 border-b flex items-center gap-1 shrink-0 ${
+              isDarkMode ? 'border-white/10 bg-zinc-950/70' : 'border-slate-200 bg-slate-100/80'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setRightPanelMode('matcher')}
+              className={`flex-1 py-1 px-2 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                rightPanelMode === 'matcher'
+                  ? isDarkMode
+                    ? 'bg-white text-zinc-950 font-bold'
+                    : 'bg-[#18181b] text-white font-bold'
+                  : isDarkMode
+                    ? 'text-zinc-400 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Price List Matcher
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightPanelMode('chat')}
+              className={`flex-1 py-1 px-2 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                rightPanelMode === 'chat'
+                  ? isDarkMode
+                    ? 'bg-white text-zinc-950 font-bold'
+                    : 'bg-[#18181b] text-white font-bold'
+                  : isDarkMode
+                    ? 'text-zinc-400 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Chat Alysa (MCP)
+            </button>
+          </div>
+
+          {rightPanelMode === 'matcher' ? (
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <PriceListMatcherPanel
+                isDarkMode={isDarkMode}
+                apiURL={apiURL}
+                getAuthHeaders={getAuthHeaders}
+                getActiveTenantKey={getActiveTenantKey}
+                catalogName={catalogName}
+                matrixHeaders={headers}
+                baseRows={baseRows}
+                editRows={editRows}
+                mcpActiveSkuFilter={mcpActiveSkuFilter}
+                onApplySkuFilter={(skus, label) => {
+                  if (!Array.isArray(skus) || skus.length === 0) return;
+                  setMcpActiveSkuFilter({
+                    label: label || `Price List (${skus.length} SKUs)`,
+                    targetCol: null,
+                    skuSet: new Set(skus)
+                  });
+                }}
+                onClearSkuFilter={() => {
+                  setMcpActiveSkuFilter(null);
+                }}
+                onMatchComplete={(skus) => {
+                  if (Array.isArray(skus) && skus.length > 0) {
+                    setPriceListMatchedSkuSet(new Set(skus));
+                  } else {
+                    setPriceListMatchedSkuSet(null);
+                    setFilterMode((prev) => (prev === 'pricelist_matches' ? 'all' : prev));
+                  }
+                }}
+                onInjectToMatrix={handleInjectPriceListMatches}
+                canUndoInject={canUndoPriceListInject}
+                onUndoInject={handleUndoPriceListInject}
+              />
+            </div>
+          ) : (
+            <>
+              {/* Área de mensajes del chat conectado al MCP del Backend */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-4 space-y-3.5 custom-scrollbar select-text cursor-text">
+                <div className="flex items-start gap-2.5">
+                  <div className="flex-shrink-0 flex items-center justify-center pt-0.5">
+                    <svg viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 flex-shrink-0 drop-shadow-sm">
+                      <rect x="593" y="197" width="153" height="149" rx="32" fill={isDarkMode ? '#d4d4d8' : '#27272a'} />
+                      <rect x="766" y="232" width="106" height="101" rx="22" fill="#a1a1aa" />
+                      <rect x="740" y="350" width="176" height="174" rx="36" fill={isDarkMode ? '#ffffff' : '#18181b'} />
+                      <path
+                        d="M 353 202 L 340 221 L 223 471 L 72 773 L 69 784 L 72 795 L 88 805 L 258 805 L 269 801 L 278 791 L 440 452 L 445 449 L 527 606 L 389 608 L 383 611 L 375 626 L 371 697 L 377 706 L 567 707 L 581 718 L 621 793 L 629 801 L 640 805 L 840 804 L 847 799 L 852 789 L 849 776 L 702 542 L 590 356 L 506 205 L 491 197 L 365 197 Z"
+                        fill={isDarkMode ? '#ffffff' : '#18181b'}
+                      />
+                    </svg>
+                  </div>
+                  <div className="flex flex-col min-w-0 flex-1 gap-1.5">
+                    <div className="flex items-baseline gap-1.5 px-0.5">
+                      <span className={`text-[10px] font-bold tracking-wide ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>Alysa</span>
+                      <span className={`text-[9px] font-mono ${isDarkMode ? 'text-zinc-500' : 'text-gray-400'}`}>mcp::csv_edit_matrix + RAG</span>
+                    </div>
+                    <div className={`p-3 border rounded-xl text-[11px] leading-relaxed space-y-2 shadow-sm ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 text-zinc-300' : 'bg-white border-slate-200 text-gray-700'}`}>
+                      <p>
+                        Welcome to the <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Catalog Matrix Live Editor</strong>. Ask me to filter by price, category, or Model Name, or apply batch updates on <code className="font-mono text-[10px]">csv_edit_raw</code>.
+                      </p>
+                      <div className={`pt-2 border-t text-[10px] font-mono ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-600'}`}>
+                        Type <strong className={isDarkMode ? 'text-white' : 'text-zinc-900'}>/</strong> to filter by options and typologies.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {chatMessages.map((msg) =>
+                  msg.role === 'user' ? (
+                    <div key={msg.id} className="flex justify-end">
+                      <div className={`max-w-[88%] px-3 py-2 border rounded-xl text-[11px] leading-relaxed ${isDarkMode ? 'bg-white/10 border-white/15 text-white' : 'bg-zinc-900 border-zinc-900 text-white'}`}>
+                        {msg.text}
+                      </div>
+                    </div>
+                  ) : (
+                    <div key={msg.id} className="flex items-start gap-2.5">
+                      <div className="flex flex-col min-w-0 flex-1 gap-1">
+                        <div className={`p-3 border rounded-xl text-[11px] leading-relaxed ${isDarkMode ? 'bg-[#09090b]/80 border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-800'}`}>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.text || ''}</ReactMarkdown>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                )}
+
+                {isMcpThinking && (
+                  <div className={`px-3 py-2 rounded-xl border text-[10.5px] font-mono ${isDarkMode ? 'bg-white/[0.03] border-white/10 text-zinc-400' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
+                    Alysa está procesando tu solicitud en la matriz...
+                  </div>
+                )}
+                <div ref={chatScrollEndRef} />
+              </div>
+
+              {/* Footer de entrada del chat + menú / */}
+              <footer className={`p-3 border-t relative shrink-0 ${isDarkMode ? 'border-white/10 bg-zinc-950/60' : 'border-slate-200 bg-white/90'}`}>
+                {activeSlashMatch && (
+                  <div className={`absolute bottom-full left-3 right-3 mb-2 max-h-48 overflow-y-auto rounded-xl border shadow-xl z-40 p-1.5 space-y-0.5 ${isDarkMode ? 'bg-zinc-950 border-white/15 text-zinc-200' : 'bg-white border-slate-200 text-slate-800'}`}>
+                    {filteredSlashCommands.length === 0 ? (
+                      <div className="px-2.5 py-2 text-[10px] opacity-60">
+                        No tools found matching &quot;{`/${activeSlashMatch.query}`}&quot;
+                      </div>
+                    ) : (
+                      filteredSlashCommands.slice(0, 12).map((tool) => (
+                        <button
+                          key={tool.id || tool.command || tool.label}
+                          type="button"
+                          onClick={() => handleToolCommandClick(tool)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[10.5px] flex items-center justify-between gap-2 cursor-pointer ${isDarkMode ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`}
+                        >
+                          <span className="font-mono font-semibold truncate">{tool.displayName || tool.label}</span>
+                          <span className="text-[9px] opacity-60 truncate">{tool.group || tool.description || ''}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                <div className={`rounded-xl border p-2 space-y-1.5 ${isDarkMode ? 'bg-black/40 border-white/15' : 'bg-slate-50 border-slate-300'}`}>
+                  <textarea
+                    rows={2}
+                    value={chatInputUi}
+                    onChange={(e) => setChatInputUi(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMatrixChat();
+                      }
+                    }}
+                    placeholder="Pregunta o instruye a Alysa (ej. 'Filter chairs', '+5% List Price', '/undo')..."
+                    className={`w-full bg-transparent text-[11px] outline-none resize-none ${isDarkMode ? 'text-white placeholder:text-zinc-500' : 'text-slate-900 placeholder:text-slate-400'}`}
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-[9px] font-mono ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                      {chatInputUi.length > 0 ? `${chatInputUi.length} chars` : 'Escribe / para comandos'}
+                    </span>
+                    {isMcpThinking ? (
+                      <button
+                        type="button"
+                        onClick={handleStopMatrixChat}
+                        className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-semibold cursor-pointer border ${isDarkMode ? 'bg-white/10 text-white border-white/25 hover:bg-white/15' : 'bg-slate-200 text-slate-900 border-slate-300'}`}
+                      >
+                        <Square size={10} className="fill-current" />
+                        <span>Stop</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSendMatrixChat()}
+                        disabled={!chatInputUi.trim()}
+                        className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-semibold transition-all ${
+                          chatInputUi.trim()
+                            ? isDarkMode
+                              ? 'bg-white text-zinc-950 hover:bg-zinc-200 font-bold cursor-pointer'
+                              : 'bg-[#18181b] text-white hover:bg-[#27272a] cursor-pointer'
+                            : isDarkMode
+                              ? 'bg-white/10 text-zinc-500 border border-white/10 cursor-not-allowed'
+                              : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
+                        }`}
+                      >
+                        <span>Send</span>
+                        <SendHorizonal size={11} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </footer>
+            </>
+          )}
         </aside>
       </div>
 
