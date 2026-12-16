@@ -2464,6 +2464,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
       const protectZeroOptions = options.protectZeroOptions !== false;
       const includeMismatches = options.includeMismatches === true;
+      const selectedOptionUpdates = options.selectedOptionUpdates && typeof options.selectedOptionUpdates === 'object'
+        ? options.selectedOptionUpdates
+        : {};
+      const hasGlobalOptionUpdates = Object.keys(selectedOptionUpdates).length > 0;
 
       const parseFlexiblePrice = (raw) => {
         if (raw === null || raw === undefined) return null;
@@ -2565,23 +2569,29 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       const nextRows = currentRows.map((row) => {
         const sku = String(row['Model #'] || '').trim();
         const upd = skuUpdatesMap.get(sku);
-        if (!upd) return row;
+        if (!upd && !hasGlobalOptionUpdates) return row;
 
         if (activeDeleted.has(sku)) {
-          skippedDeleted += 1;
+          if (upd) skippedDeleted += 1;
           return row;
         }
 
         let changed = false;
         const updatedRow = { ...row };
 
-        if (upd.listPrice !== null && String(updatedRow['List Price'] ?? '').trim() !== upd.listPrice) {
+        if (upd && upd.listPrice !== null && String(updatedRow['List Price'] ?? '').trim() !== upd.listPrice) {
           updatedRow['List Price'] = upd.listPrice;
           updatedListPriceCount += 1;
           changed = true;
         }
 
-        for (const [optCol, optVal] of Object.entries(upd.options)) {
+        const mergedOptions = {
+          ...selectedOptionUpdates,
+          ...(upd?.options || {}),
+        };
+
+        for (const [optCol, optVal] of Object.entries(mergedOptions)) {
+          if (!(optCol in updatedRow)) continue;
           const currOptNum = parseFloat(String(updatedRow[optCol] ?? '').trim());
           // Regla CET de protección de acabados estándar $0
           if (protectZeroOptions && (!Number.isNaN(currOptNum) ? currOptNum === 0 : String(updatedRow[optCol] ?? '').trim() === '0')) {
@@ -3481,6 +3491,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             getAuthHeaders={getAuthHeaders}
             getActiveTenantKey={getActiveTenantKey}
             catalogName={catalogName}
+            matrixHeaders={headers}
             baseRows={baseRows}
             editRows={editRows}
             mcpActiveSkuFilter={mcpActiveSkuFilter}

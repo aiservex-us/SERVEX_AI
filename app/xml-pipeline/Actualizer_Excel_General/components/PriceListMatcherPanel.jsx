@@ -23,6 +23,7 @@ import {
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { getActiveTenantKeySync } from '@/app/lib/supabaseClient';
+import { BASE_HEADERS, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 
 const SKU_HEADER_REGEX = /^(part\s*no\.?|part\s*#|part\s*number|model\s*#|model\s*no\.?|model|sku|item\s*#?|item\s*no\.?|code|catalog\s*#?|cat\s*#?|product\s*code|codigo)$/i;
 const NAME_HEADER_REGEX = /^(description|model\s*name|product\s*name|item\s*description|desc|title|name|nombre|descripcion)$/i;
@@ -184,6 +185,7 @@ export default function PriceListMatcherPanel({
   getAuthHeaders,
   getActiveTenantKey,
   catalogName,
+  matrixHeaders = [],
   baseRows,
   editRows,
   mcpActiveSkuFilter,
@@ -208,8 +210,9 @@ export default function PriceListMatcherPanel({
   const [injectSummary, setInjectSummary] = useState(null);
   const [protectZeroOptions, setProtectZeroOptions] = useState(true);
   const [includeMismatches, setIncludeMismatches] = useState(false);
-  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'mismatch' | 'variant' | 'exact'
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'options' | 'mismatch' | 'variant' | 'exact'
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedOptionPrices, setSelectedOptionPrices] = useState({});
   const [expandedRowIds, setExpandedRowIds] = useState({});
   const [showSheetStats, setShowSheetStats] = useState(false);
 
@@ -229,6 +232,31 @@ export default function PriceListMatcherPanel({
     }
     return items;
   }, [baseRows, editRows]);
+
+  // Diccionario de columnas dinámicas de Option Prices de la matriz XML
+  const optionColumnsPayload = useMemo(() => {
+    const sourceRows = Array.isArray(baseRows) && baseRows.length > 0 ? baseRows : editRows || [];
+    const optCols = (matrixHeaders || []).filter((h) => !BASE_HEADERS.includes(h) && !isBasePriceColumn(h));
+    return optCols.map((colName) => {
+      let activeCount = 0;
+      let minVal = null;
+      let maxVal = null;
+      for (const r of sourceRows) {
+        const num = parseFloat(String(r?.[colName] ?? '').trim());
+        if (Number.isFinite(num) && num > 0) {
+          activeCount += 1;
+          if (minVal === null || num < minVal) minVal = num;
+          if (maxVal === null || num > maxVal) maxVal = num;
+        }
+      }
+      return {
+        column_name: colName,
+        active_sku_count: activeCount,
+        min_price: minVal,
+        max_price: maxVal,
+      };
+    });
+  }, [matrixHeaders, baseRows, editRows]);
 
   const executeBackendMatch = useCallback(
     async (dataset, skuCol, nameCol) => {
@@ -261,6 +289,7 @@ export default function PriceListMatcherPanel({
             company_name: tenantKey,
             catalog_items: catalogItems,
             client_rows: clientRows,
+            option_columns: optionColumnsPayload,
           }),
         });
 
@@ -271,7 +300,28 @@ export default function PriceListMatcherPanel({
 
         const data = await res.json();
         setMatchResult(data);
-        setActiveTab(data?.summary?.name_mismatch_count > 0 ? 'all' : 'all');
+        setActiveTab('all');
+
+        // Preseleccionar automáticamente el mejor candidato sin conflicto para cada Option Price detectada
+        const initOptions = {};
+        for (const opt of data?.matched_options || []) {
+          const topWithPrice = (opt.candidates || []).find((c) => c.extracted_price !== null && c.extracted_price !== undefined);
+          if (topWithPrice && !opt.has_price_conflict) {
+            initOptions[opt.column_name] = {
+              enabled: true,
+              price: topWithPrice.extracted_price,
+              candidateId: topWithPrice.row_id,
+            };
+          } else if (topWithPrice) {
+            initOptions[opt.column_name] = {
+              enabled: false,
+              price: topWithPrice.extracted_price,
+              candidateId: topWithPrice.row_id,
+            };
+          }
+        }
+        setSelectedOptionPrices(initOptions);
+
         onMatchComplete?.(data?.matched_xml_sku_list || []);
 
         recordClientAction({
@@ -420,6 +470,31 @@ export default function PriceListMatcherPanel({
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Catalog Data');
+
+    // Segunda hoja opcional con el diagnóstico de Option Prices detectadas
+    const optionExportRows = [];
+    for (const opt of matchResult.matched_options || []) {
+      for (const cand of opt.candidates || []) {
+        optionExportRows.push({
+          'XML Option Column': opt.column_name,
+          'Active XML SKUs (> $0)': opt.active_sku_count,
+          'Client Origin': sanitizeFormulaCell(cand.source),
+          'Client SKU': sanitizeFormulaCell(cand.raw_sku),
+          'Client Description': sanitizeFormulaCell(cand.raw_name),
+          'Extracted Price': cand.extracted_price ?? '',
+          'Match Score': cand.score,
+          'Match Reason': sanitizeFormulaCell(cand.reason),
+        });
+      }
+    }
+    if (optionExportRows.length > 0) {
+      const optHeaders = Object.keys(optionExportRows[0]);
+      const optWs = XLSX.utils.json_to_sheet(optionExportRows, { header: optHeaders });
+      optWs['!cols'] = optHeaders.map((h) => ({ wch: Math.max(String(h || '').length + 5, 16) }));
+      optWs['!rows'] = [{ hpt: 28 }, ...optionExportRows.map(() => ({ hpt: 20 }))];
+      if (optWs['!ref']) optWs['!autofilter'] = { ref: optWs['!ref'] };
+      XLSX.utils.book_append_sheet(wb, optWs, 'Option Prices Match');
+    }
     const safeCatalog = String(catalogName || 'Catalogo').replace(/[^a-zA-Z0-9_-]/g, '_');
     const fileName = `Extracto_PriceList_${safeCatalog}.xlsx`;
 
@@ -459,6 +534,7 @@ export default function PriceListMatcherPanel({
     setParsedDataset(null);
     setMatchResult(null);
     setInjectSummary(null);
+    setSelectedOptionPrices({});
     setSearchQuery('');
     setErrorMsg('');
     setExpandedRowIds({});
@@ -615,7 +691,7 @@ export default function PriceListMatcherPanel({
               </span>
             </div>
 
-            {matchResult?.matched_rows?.length > 0 && onInjectToMatrix && (
+            {(matchResult?.matched_rows?.length > 0 || (summary?.matched_options_count || 0) > 0) && onInjectToMatrix && (
               <div className="space-y-1.5">
                 <div className={`flex flex-col gap-1 text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
@@ -644,9 +720,18 @@ export default function PriceListMatcherPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      const res = onInjectToMatrix(matchResult.matched_rows, parsedDataset.headers || [], {
+                      const selectedOptionUpdates = {};
+                      Object.entries(selectedOptionPrices).forEach(([colName, cfg]) => {
+                        if (cfg?.enabled && cfg.price !== null && cfg.price !== undefined) {
+                          selectedOptionUpdates[colName] = String(
+                            Number.isInteger(cfg.price) ? cfg.price : Number(Number(cfg.price).toFixed(2))
+                          );
+                        }
+                      });
+                      const res = onInjectToMatrix(matchResult.matched_rows || [], parsedDataset.headers || [], {
                         protectZeroOptions,
                         includeMismatches,
+                        selectedOptionUpdates,
                       });
                       if (res) setInjectSummary(res);
                     }}
@@ -843,6 +928,7 @@ export default function PriceListMatcherPanel({
             <div className={`flex gap-1 p-1 rounded-lg border text-[9.5px] font-semibold ${isDarkMode ? 'bg-zinc-950/60 border-white/10' : 'bg-slate-100 border-slate-200'}`}>
               {[
                 { id: 'all', label: `Todos (${summary.matched_client_rows})` },
+                { id: 'options', label: `Opciones (${summary.matched_options_count || 0})` },
                 { id: 'mismatch', label: `Alertas (${summary.name_mismatch_count})` },
                 { id: 'variant', label: `Variantes (${summary.variant_count})` },
                 { id: 'exact', label: `Exactos (${summary.exact_count})` },
@@ -866,7 +952,128 @@ export default function PriceListMatcherPanel({
               ))}
             </div>
 
-            {/* Lista de coincidencias */}
+            {/* Lista de coincidencias o vista de Option Prices */}
+            {activeTab === 'options' ? (
+              <div className="space-y-2">
+                {(matchResult?.matched_options || []).length === 0 ? (
+                  <div className={`p-4 text-center rounded-xl border text-[10.5px] ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
+                    Este catálogo no tiene columnas dinámicas de Option Prices.
+                  </div>
+                ) : (
+                  (matchResult.matched_options || [])
+                    .filter((opt) => {
+                      const q = searchQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      if (String(opt.column_name || '').toLowerCase().includes(q)) return true;
+                      return (opt.candidates || []).some(
+                        (c) => String(c.raw_sku || '').toLowerCase().includes(q) || String(c.raw_name || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((opt) => {
+                      const sel = selectedOptionPrices[opt.column_name];
+                      const hasCands = (opt.candidates || []).length > 0;
+                      return (
+                        <div
+                          key={opt.column_name}
+                          className={`p-2.5 rounded-xl border text-[10.5px] space-y-1.5 ${
+                            isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`font-mono font-bold text-[11px] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                                  {opt.column_name}
+                                </span>
+                                <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-mono border ${isDarkMode ? 'bg-white/5 border-white/15 text-zinc-300' : 'bg-slate-100 border-slate-300 text-slate-700'}`}>
+                                  {opt.active_sku_count} SKUs activos
+                                </span>
+                              </div>
+                              {opt.min_price !== null && opt.max_price !== null && (
+                                <p className={`text-[9.5px] font-mono mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                                  Actual en XML: ${opt.min_price} {opt.max_price !== opt.min_price ? `- $${opt.max_price}` : ''}
+                                </p>
+                              )}
+                            </div>
+
+                            {hasCands && sel && (
+                              <label className="flex items-center gap-1 text-[9.5px] cursor-pointer select-none shrink-0">
+                                <input
+                                  type="checkbox"
+                                  checked={!!sel.enabled}
+                                  onChange={(e) =>
+                                    setSelectedOptionPrices((prev) => ({
+                                      ...prev,
+                                      [opt.column_name]: { ...prev[opt.column_name], enabled: e.target.checked },
+                                    }))
+                                  }
+                                  className="accent-zinc-500 cursor-pointer"
+                                />
+                                <span className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>Inyectar</span>
+                              </label>
+                            )}
+                          </div>
+
+                          {opt.has_price_conflict && (
+                            <p className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-300' : 'text-slate-800'}`}>
+                              Se detectaron múltiples precios en el archivo; selecciona cuál aplicar:
+                            </p>
+                          )}
+
+                          {!hasCands ? (
+                            <p className={`text-[9.5px] ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                              Sin coincidencias detectadas en este archivo.
+                            </p>
+                          ) : (
+                            <div className="space-y-1 pt-0.5">
+                              {opt.candidates.slice(0, 5).map((cand) => {
+                                const isChosen = sel?.candidateId === cand.row_id;
+                                return (
+                                  <div
+                                    key={`${opt.column_name}-${cand.row_id}`}
+                                    onClick={() => {
+                                      if (cand.extracted_price === null || cand.extracted_price === undefined) return;
+                                      setSelectedOptionPrices((prev) => ({
+                                        ...prev,
+                                        [opt.column_name]: {
+                                          enabled: true,
+                                          price: cand.extracted_price,
+                                          candidateId: cand.row_id,
+                                        },
+                                      }));
+                                    }}
+                                    className={`p-1.5 rounded-lg border text-[9.5px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                      isChosen
+                                        ? isDarkMode
+                                          ? 'bg-white/10 border-white/30 text-white'
+                                          : 'bg-slate-100 border-slate-400 text-slate-900'
+                                        : isDarkMode
+                                        ? 'bg-black/20 border-white/10 text-zinc-300 hover:border-white/20'
+                                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-mono font-semibold truncate">
+                                        {cand.raw_sku || '—'} · {cand.raw_name || cand.reason}
+                                      </div>
+                                      <div className={`text-[8.5px] truncate ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                                        {cand.source} · {cand.reason}
+                                      </div>
+                                    </div>
+                                    <span className={`font-mono font-bold shrink-0 px-1.5 py-0.5 rounded border ${isDarkMode ? 'border-white/15 bg-white/5 text-white' : 'border-slate-300 bg-white text-slate-900'}`}>
+                                      {cand.extracted_price !== null && cand.extracted_price !== undefined ? `$${cand.extracted_price}` : 'Sin precio'}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            ) : (
             <div className="space-y-2">
               {filteredMatches.length === 0 ? (
                 <div className={`p-4 text-center rounded-xl border text-[10.5px] ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
@@ -1025,6 +1232,7 @@ export default function PriceListMatcherPanel({
                 </p>
               )}
             </div>
+            )}
           </>
         )}
       </div>
