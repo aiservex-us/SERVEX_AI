@@ -184,6 +184,7 @@ export default function PriceListMatcherPanel({
   mcpActiveSkuFilter,
   onApplySkuFilter,
   onClearSkuFilter,
+  onMatchComplete,
 }) {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -259,6 +260,7 @@ export default function PriceListMatcherPanel({
         const data = await res.json();
         setMatchResult(data);
         setActiveTab(data?.summary?.name_mismatch_count > 0 ? 'all' : 'all');
+        onMatchComplete?.(data?.matched_xml_sku_list || []);
       } catch (err) {
         setErrorMsg(err?.message || 'Error procesando el cruce contra la base XML.');
       } finally {
@@ -379,6 +381,7 @@ export default function PriceListMatcherPanel({
     setExpandedRowIds({});
     if (fileInputRef.current) fileInputRef.current.value = '';
     onClearSkuFilter?.();
+    onMatchComplete?.([]);
   };
 
   const toggleRowExpand = (rowId) => {
@@ -738,6 +741,12 @@ export default function PriceListMatcherPanel({
                   const isMismatch = m.name_status === 'mismatch';
                   const isExpanded = !!expandedRowIds[m.row_id];
                   const xmlSkus = (m.matched_xml_skus || []).map((x) => x.sku);
+                  const extraCols = Object.entries(m.row_data || {}).filter(([col, val]) => {
+                    const strVal = String(val ?? '').trim();
+                    if (!strVal) return false;
+                    if (col === selectedSkuCol || col === selectedNameCol) return false;
+                    return true;
+                  });
 
                   return (
                     <div
@@ -794,6 +803,37 @@ export default function PriceListMatcherPanel({
                           {isExpanded ? 'Ocultar' : 'Ver fila'}
                         </button>
                       </div>
+
+                      {/* Datos extraídos directamente del archivo del cliente (List Price, Option Prices, etc.) */}
+                      {extraCols.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {extraCols.slice(0, 6).map(([col, val]) => {
+                            const isPrice = PRICE_HEADER_REGEX.test(col) || /^\$?\s*[\d.,]+$/.test(String(val).trim());
+                            return (
+                              <span
+                                key={col}
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${
+                                  isPrice
+                                    ? isDarkMode
+                                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                                      : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : isDarkMode
+                                    ? 'bg-white/[0.04] border-white/10 text-zinc-300'
+                                    : 'bg-slate-100 border-slate-200 text-slate-700'
+                                }`}
+                                title={`${col}: ${val}`}
+                              >
+                                <span className="opacity-70">{col}:</span> <strong>{String(val)}</strong>
+                              </span>
+                            );
+                          })}
+                          {extraCols.length > 6 && (
+                            <span className={`text-[9px] font-mono self-center ${isDarkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+                              +{extraCols.length - 6} cols
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Comentario de coherencia / Model Name */}
                       <p className={`text-[9.5px] leading-snug ${isMismatch ? (isDarkMode ? 'text-amber-200' : 'text-amber-900') : isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>

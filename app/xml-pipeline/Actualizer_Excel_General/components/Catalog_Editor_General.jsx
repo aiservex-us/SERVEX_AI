@@ -175,7 +175,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
   // Filtros y virtualización de scroll continuo
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'modified' | 'new_deleted'
+  const [filterMode, setFilterMode] = useState('all'); // 'all' | 'modified' | 'new_deleted' | 'pricelist_matches'
+  const [priceListMatchedSkuSet, setPriceListMatchedSkuSet] = useState(null);
   const tableScrollRef = useRef(null);
   const scrollRafRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -1145,6 +1146,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         if (filterMode === 'modified' && !isMod && !isDeleted) return false;
         if (filterMode === 'new_deleted' && !isNew && !isDeleted) return false;
+        if (filterMode === 'pricelist_matches' && priceListMatchedSkuSet && !priceListMatchedSkuSet.has(sku)) return false;
 
         if (!rawQ) return true;
 
@@ -1223,7 +1225,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         return false;
       });
-  }, [editRows, searchTerm, filterMode, deletedSkus, baseRowMap, diffMetrics.modifiedSkuSet, mcpActiveSkuFilter]);
+  }, [editRows, searchTerm, filterMode, deletedSkus, baseRowMap, diffMetrics.modifiedSkuSet, mcpActiveSkuFilter, priceListMatchedSkuSet]);
 
   const visibleFilteredSkusRef = useRef([]);
   const hasAnyUiFilterRef = useRef(false);
@@ -2604,6 +2606,26 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                     Altas / Bajas ({diffMetrics.newProductsCount + diffMetrics.deletedCount})
                   </button>
                 )}
+                {priceListMatchedSkuSet && priceListMatchedSkuSet.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterMode('pricelist_matches')}
+                    className={`px-2.5 py-1 text-[10px] font-semibold transition-all cursor-pointer border-l ${
+                      isDarkMode ? 'border-white/10' : 'border-slate-200'
+                    } ${
+                      filterMode === 'pricelist_matches'
+                        ? isDarkMode
+                          ? 'bg-emerald-400 text-zinc-950 font-bold'
+                          : 'bg-emerald-600 text-white font-bold'
+                        : isDarkMode
+                          ? 'text-emerald-300 hover:text-emerald-200'
+                          : 'text-emerald-700 hover:text-emerald-900'
+                    }`}
+                    title="Mostrar únicamente los productos que coinciden con el Price List para editarlos"
+                  >
+                    Coincidencias ({priceListMatchedSkuSet.size})
+                  </button>
+                )}
               </div>
 
               {/* Indicador de filtro activo ejecutado por el MCP o Tipología */}
@@ -3268,6 +3290,14 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             }}
             onClearSkuFilter={() => {
               setMcpActiveSkuFilter(null);
+            }}
+            onMatchComplete={(skus) => {
+              if (Array.isArray(skus) && skus.length > 0) {
+                setPriceListMatchedSkuSet(new Set(skus));
+              } else {
+                setPriceListMatchedSkuSet(null);
+                setFilterMode((prev) => (prev === 'pricelist_matches' ? 'all' : prev));
+              }
             }}
           />
         </aside>
