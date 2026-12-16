@@ -177,6 +177,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'modified' | 'new_deleted' | 'pricelist_matches'
   const [priceListMatchedSkuSet, setPriceListMatchedSkuSet] = useState(null);
+  const preInjectRowsRef = useRef(null);
+  const [canUndoPriceListInject, setCanUndoPriceListInject] = useState(false);
   const tableScrollRef = useRef(null);
   const scrollRafRef = useRef(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -2455,10 +2457,13 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     }
   };
 
-  // Inyectar en vivo SOLO List Price y Option Prices de las coincidencias del Price List (sin tocar el resto)
+  // Inyectar en vivo SOLO List Price y Option Prices de las coincidencias del Price List (cumpliendo estándares CET/SERVEX)
   const handleInjectPriceListMatches = useCallback(
-    (matchedRows, clientHeaders = []) => {
+    (matchedRows, clientHeaders = [], options = {}) => {
       if (!Array.isArray(matchedRows) || matchedRows.length === 0) return null;
+
+      const protectZeroOptions = options.protectZeroOptions !== false;
+      const includeMismatches = options.includeMismatches === true;
 
       const parseFlexiblePrice = (raw) => {
         if (raw === null || raw === undefined) return null;
@@ -2472,10 +2477,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         if (lastComma !== -1 && lastDot !== -1) {
           if (lastComma > lastDot) {
-            // Formato europeo/latino: 1.175,00
             s = s.replace(/\./g, '').replace(',', '.');
           } else {
-            // Formato US: 2,802.00
             s = s.replace(/,/g, '');
           }
         } else if (lastComma !== -1) {
@@ -2500,8 +2503,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         clientHeaders.find((h) => /(list\s*price|202\d\s*list|\blist\b|msrp|price|precio)/i.test(String(h || '').trim())) ||
         null;
 
-      // 2. Detectar columnas de Option Prices comparando headers del cliente vs columnas de opciones de la matriz
-      const matrixOptionCols = (headersRef.current || []).filter((h) => !BASE_HEADERS.includes(h));
+      // 2. Detectar columnas de Option Prices excluyendo BASE_HEADERS y columnas multi-precio base (isBasePriceColumn)
+      const matrixOptionCols = (headersRef.current || []).filter(
+        (h) => !BASE_HEADERS.includes(h) && !isBasePriceColumn(h)
+      );
       const optionColMapping = [];
       for (const mCol of matrixOptionCols) {
         const mNorm = normKey(mCol);
@@ -2516,11 +2521,17 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         }
       }
 
-      // 3. Construir mapa SKU XML -> actualizaciones (priorizando exact sobre variant)
+      // 3. Construir mapa SKU XML -> actualizaciones (respetando exclusión de alertas Model Name)
       const skuUpdatesMap = new Map();
+      let skippedMismatches = 0;
       const sortedMatches = [...matchedRows].sort((a, b) => (a.match_type === 'exact' ? -1 : 1) - (b.match_type === 'exact' ? -1 : 1));
 
       for (const m of sortedMatches) {
+        if (!includeMismatches && m.name_status === 'mismatch') {
+          skippedMismatches += 1;
+          continue;
+        }
+
         const rowData = m?.row_data || {};
         const nextListPrice = listPriceCol ? parseFlexiblePrice(rowData[listPriceCol]) : null;
         const nextOptions = {};
@@ -2546,12 +2557,20 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       let updatedRowsCount = 0;
       let updatedListPriceCount = 0;
       let updatedOptionPriceCount = 0;
+      let protectedZeroCells = 0;
+      let skippedDeleted = 0;
 
       const currentRows = editRowsRef.current || [];
+      const activeDeleted = deletedSkusRef.current || new Set();
       const nextRows = currentRows.map((row) => {
         const sku = String(row['Model #'] || '').trim();
         const upd = skuUpdatesMap.get(sku);
         if (!upd) return row;
+
+        if (activeDeleted.has(sku)) {
+          skippedDeleted += 1;
+          return row;
+        }
 
         let changed = false;
         const updatedRow = { ...row };
@@ -2563,6 +2582,14 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         }
 
         for (const [optCol, optVal] of Object.entries(upd.options)) {
+          const currOptNum = parseFloat(String(updatedRow[optCol] ?? '').trim());
+          // Regla CET de protección de acabados estándar $0
+          if (protectZeroOptions && (!Number.isNaN(currOptNum) ? currOptNum === 0 : String(updatedRow[optCol] ?? '').trim() === '0')) {
+            if (parseFloat(optVal) !== 0) {
+              protectedZeroCells += 1;
+            }
+            continue;
+          }
           if (String(updatedRow[optCol] ?? '').trim() !== optVal) {
             updatedRow[optCol] = optVal;
             updatedOptionPriceCount += 1;
@@ -2575,21 +2602,62 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       });
 
       if (updatedRowsCount > 0) {
+        preInjectRowsRef.current = currentRows.map((r) => ({ ...r }));
+        setCanUndoPriceListInject(true);
         editRowsRef.current = nextRows;
         setEditRows(nextRows);
         markLiveEditActive();
         persistCsvEditRaw(nextRows, deletedSkusRef.current, headersRef.current, false);
         setFilterMode('pricelist_matches');
+
+        recordClientAction({
+          companyName: getActiveTenantKeySync(),
+          eventType: 'PRICE_LIST_INJECTED',
+          title: 'Inyección de Price List en Export Data Client',
+          description: `${updatedRowsCount} productos actualizados (${updatedListPriceCount} List Price, ${updatedOptionPriceCount} Option Prices; ${protectedZeroCells} celdas $0 protegidas).`,
+          metadata: {
+            catalogName,
+            updatedRowsCount,
+            updatedListPriceCount,
+            updatedOptionPriceCount,
+            protectedZeroCells,
+            skippedMismatches,
+            skippedDeleted,
+          },
+        });
       }
 
       return {
         updatedRows: updatedRowsCount,
         updatedListPriceCount,
         updatedOptionPriceCount,
+        protectedZeroCells,
+        skippedMismatches,
+        skippedDeleted,
       };
     },
-    [markLiveEditActive, persistCsvEditRaw]
+    [catalogName, markLiveEditActive, persistCsvEditRaw]
   );
+
+  const handleUndoPriceListInject = useCallback(() => {
+    if (!preInjectRowsRef.current) return false;
+    const restoredRows = preInjectRowsRef.current.map((r) => ({ ...r }));
+    preInjectRowsRef.current = null;
+    setCanUndoPriceListInject(false);
+    editRowsRef.current = restoredRows;
+    setEditRows(restoredRows);
+    markLiveEditActive();
+    persistCsvEditRaw(restoredRows, deletedSkusRef.current, headersRef.current, false);
+
+    recordClientAction({
+      companyName: getActiveTenantKeySync(),
+      eventType: 'PRICE_LIST_INJECT_UNDONE',
+      title: 'Reversión de Inyección de Price List',
+      description: 'Se revirtió la última inyección de precios desde Price List SKU Matcher.',
+      metadata: { catalogName },
+    });
+    return true;
+  }, [catalogName, markLiveEditActive, persistCsvEditRaw]);
 
   if (loading) {
     return (
@@ -3436,6 +3504,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
               }
             }}
             onInjectToMatrix={handleInjectPriceListMatches}
+            canUndoInject={canUndoPriceListInject}
+            onUndoInject={handleUndoPriceListInject}
           />
         </aside>
       </div>

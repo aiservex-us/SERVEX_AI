@@ -17,7 +17,11 @@ import {
   ChevronRight,
   Layers,
   ShieldAlert,
+  Undo2,
 } from 'lucide-react';
+import { applyExcelVisualStyling } from './XML_Results_General.jsx';
+import { recordClientAction } from '@/app/lib/trackingClient';
+import { getActiveTenantKeySync } from '@/app/lib/supabaseClient';
 
 const SKU_HEADER_REGEX = /^(part\s*no\.?|part\s*#|part\s*number|model\s*#|model\s*no\.?|model|sku|item\s*#?|item\s*no\.?|code|catalog\s*#?|cat\s*#?|product\s*code|codigo)$/i;
 const NAME_HEADER_REGEX = /^(description|model\s*name|product\s*name|item\s*description|desc|title|name|nombre|descripcion)$/i;
@@ -186,6 +190,8 @@ export default function PriceListMatcherPanel({
   onClearSkuFilter,
   onMatchComplete,
   onInjectToMatrix,
+  canUndoInject = false,
+  onUndoInject,
 }) {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -199,6 +205,8 @@ export default function PriceListMatcherPanel({
 
   const [matchResult, setMatchResult] = useState(null);
   const [injectSummary, setInjectSummary] = useState(null);
+  const [protectZeroOptions, setProtectZeroOptions] = useState(true);
+  const [includeMismatches, setIncludeMismatches] = useState(false);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'mismatch' | 'variant' | 'exact'
   const [expandedRowIds, setExpandedRowIds] = useState({});
   const [showSheetStats, setShowSheetStats] = useState(false);
@@ -263,6 +271,17 @@ export default function PriceListMatcherPanel({
         setMatchResult(data);
         setActiveTab(data?.summary?.name_mismatch_count > 0 ? 'all' : 'all');
         onMatchComplete?.(data?.matched_xml_sku_list || []);
+
+        recordClientAction({
+          companyName: tenantKey,
+          eventType: 'PRICE_LIST_MATCHED',
+          title: 'Análisis de Price List en Export Data Client',
+          description: `${data?.summary?.matched_client_rows || 0} filas coincidentes (${data?.summary?.matched_unique_xml_skus || 0} XML SKUs) en ${uploadedFileName || 'archivo'}.`,
+          metadata: {
+            catalogName,
+            summary: data?.summary || {},
+          },
+        });
       } catch (err) {
         setErrorMsg(err?.message || 'Error procesando el cruce contra la base XML.');
       } finally {
@@ -354,25 +373,72 @@ export default function PriceListMatcherPanel({
   const handleExportFilteredExcel = () => {
     if (!matchResult?.matched_rows?.length) return;
 
+    const sanitizeFormulaCell = (val) => {
+      if (val === null || val === undefined) return '';
+      const s = String(val);
+      return /^[=+\-@]/.test(s) ? `'${s}` : s;
+    };
+
     const exportRows = matchResult.matched_rows.map((m) => {
       const xmlSkus = (m.matched_xml_skus || []).map((x) => x.sku).join(', ');
       const xmlNames = (m.matched_xml_skus || []).map((x) => x.model_name).filter(Boolean).slice(0, 3).join(' | ');
+      const sanitizedRowData = {};
+      Object.entries(m.row_data || {}).forEach(([k, v]) => {
+        sanitizedRowData[k] = sanitizeFormulaCell(v);
+      });
       return {
-        'Origen (Hoja / Pág)': m.source,
-        'XML Matched SKUs': xmlSkus,
-        'XML Model Names': xmlNames,
+        'Origen (Hoja / Pág)': sanitizeFormulaCell(m.source),
+        'XML Matched SKUs': sanitizeFormulaCell(xmlSkus),
+        'XML Model Names': sanitizeFormulaCell(xmlNames),
         'Tipo de Match': m.match_type,
         'Check Model Name': m.name_status,
-        'Comentario Sistema': m.comment,
-        ...(m.row_data || {}),
+        'Comentario Sistema': sanitizeFormulaCell(m.comment),
+        ...sanitizedRowData,
       };
     });
 
-    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const exportHeaders = Object.keys(exportRows[0] || {});
+    const ws = XLSX.utils.json_to_sheet(exportRows, { header: exportHeaders });
+    ws['!cols'] = exportHeaders.map((h) => ({ wch: Math.max(String(h || '').length + 5, 16) }));
+    ws['!rows'] = [{ hpt: 28 }, ...exportRows.map(() => ({ hpt: 20 }))];
+    if (ws['!ref']) {
+      ws['!autofilter'] = { ref: ws['!ref'] };
+    }
+
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Coincidencias Catalogo');
+    XLSX.utils.book_append_sheet(wb, ws, 'Catalog Data');
     const safeCatalog = String(catalogName || 'Catalogo').replace(/[^a-zA-Z0-9_-]/g, '_');
-    XLSX.writeFile(wb, `Extracto_PriceList_${safeCatalog}.xlsx`);
+    const fileName = `Extracto_PriceList_${safeCatalog}.xlsx`;
+
+    const rawBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    let styledBytes;
+    try {
+      styledBytes = applyExcelVisualStyling(rawBuffer, exportHeaders);
+    } catch (_) {
+      styledBytes = rawBuffer;
+    }
+
+    const blob = new Blob([styledBytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8',
+    });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', fileName);
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    }, 150);
+
+    recordClientAction({
+      companyName: getActiveTenantKeySync(),
+      eventType: 'PRICE_LIST_EXTRACT_EXPORTED',
+      title: 'Exportación de Extracto Price List (.xlsx)',
+      description: `Descargado ${fileName} con ${exportRows.length} filas compatibles.`,
+      metadata: { catalogName, rowsCount: exportRows.length },
+    });
   };
 
   const handleReset = () => {
@@ -536,20 +602,68 @@ export default function PriceListMatcherPanel({
             </div>
 
             {matchResult?.matched_rows?.length > 0 && onInjectToMatrix && (
-              <button
-                type="button"
-                onClick={() => {
-                  const res = onInjectToMatrix(matchResult.matched_rows, parsedDataset.headers || []);
-                  if (res) setInjectSummary(res);
-                }}
-                className={`w-full py-1.5 px-2.5 text-[10.5px] font-bold rounded-lg transition-colors cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-white text-zinc-950 hover:bg-zinc-200'
-                    : 'bg-[#18181b] text-white hover:bg-[#27272a]'
-                }`}
-              >
-                Inyectar a la matriz ({matchResult.summary?.matched_unique_xml_skus || 0} SKUs)
-              </button>
+              <div className="space-y-1.5">
+                <div className={`flex flex-col gap-1 text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={protectZeroOptions}
+                      onChange={(e) => setProtectZeroOptions(e.target.checked)}
+                      className="accent-zinc-500 cursor-pointer"
+                    />
+                    <span>Proteger opciones $0 (estándar CET)</span>
+                  </label>
+                  {(matchResult.summary?.name_mismatch_count || 0) > 0 && (
+                    <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={includeMismatches}
+                        onChange={(e) => setIncludeMismatches(e.target.checked)}
+                        className="accent-zinc-500 cursor-pointer"
+                      />
+                      <span>Incluir alertas Model Name ({matchResult.summary.name_mismatch_count})</span>
+                    </label>
+                  )}
+                </div>
+
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = onInjectToMatrix(matchResult.matched_rows, parsedDataset.headers || [], {
+                        protectZeroOptions,
+                        includeMismatches,
+                      });
+                      if (res) setInjectSummary(res);
+                    }}
+                    className={`flex-1 py-1.5 px-2.5 text-[10.5px] font-bold rounded-lg transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-white text-zinc-950 hover:bg-zinc-200'
+                        : 'bg-[#18181b] text-white hover:bg-[#27272a]'
+                    }`}
+                  >
+                    Inyectar a la matriz ({matchResult.summary?.matched_unique_xml_skus || 0} SKUs)
+                  </button>
+
+                  {canUndoInject && onUndoInject && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onUndoInject()) setInjectSummary(null);
+                      }}
+                      className={`px-2 py-1.5 text-[10px] font-semibold rounded-lg border flex items-center gap-1 transition-colors cursor-pointer ${
+                        isDarkMode
+                          ? 'border-white/20 text-zinc-200 hover:bg-white/10'
+                          : 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                      }`}
+                      title="Revertir la última inyección de precios"
+                    >
+                      <Undo2 className="w-3 h-3" />
+                      Deshacer
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
 
             {injectSummary && (
@@ -560,7 +674,9 @@ export default function PriceListMatcherPanel({
               >
                 Inyección completada: <strong>{injectSummary.updatedRows}</strong> productos actualizados (
                 <strong>{injectSummary.updatedListPriceCount}</strong> List Price,{' '}
-                <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices). Lo que no aparece en el archivo quedó intacto.
+                <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices
+                {injectSummary.protectedZeroCells > 0 ? `, ${injectSummary.protectedZeroCells} celdas $0 protegidas` : ''}
+                {injectSummary.skippedMismatches > 0 ? `, ${injectSummary.skippedMismatches} alertas omitidas` : ''}). Lo que no aparece quedó intacto.
               </div>
             )}
           </div>
