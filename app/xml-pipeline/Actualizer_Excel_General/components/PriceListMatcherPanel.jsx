@@ -18,6 +18,7 @@ import {
   Layers,
   ShieldAlert,
   Undo2,
+  Search,
 } from 'lucide-react';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
@@ -208,6 +209,7 @@ export default function PriceListMatcherPanel({
   const [protectZeroOptions, setProtectZeroOptions] = useState(true);
   const [includeMismatches, setIncludeMismatches] = useState(false);
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'mismatch' | 'variant' | 'exact'
+  const [searchQuery, setSearchQuery] = useState('');
   const [expandedRowIds, setExpandedRowIds] = useState({});
   const [showSheetStats, setShowSheetStats] = useState(false);
 
@@ -363,12 +365,23 @@ export default function PriceListMatcherPanel({
   };
 
   const filteredMatches = useMemo(() => {
-    const list = matchResult?.matched_rows || [];
-    if (activeTab === 'mismatch') return list.filter((m) => m.name_status === 'mismatch');
-    if (activeTab === 'variant') return list.filter((m) => m.match_type !== 'exact');
-    if (activeTab === 'exact') return list.filter((m) => m.match_type === 'exact');
-    return list;
-  }, [matchResult, activeTab]);
+    let list = matchResult?.matched_rows || [];
+    if (activeTab === 'mismatch') list = list.filter((m) => m.name_status === 'mismatch');
+    else if (activeTab === 'variant') list = list.filter((m) => m.match_type !== 'exact');
+    else if (activeTab === 'exact') list = list.filter((m) => m.match_type === 'exact');
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return list;
+
+    return list.filter((m) => {
+      if (String(m.raw_sku || '').toLowerCase().includes(q)) return true;
+      if (String(m.raw_name || '').toLowerCase().includes(q)) return true;
+      if ((m.matched_xml_skus || []).some((x) => String(x.sku || '').toLowerCase().includes(q) || String(x.model_name || '').toLowerCase().includes(q))) {
+        return true;
+      }
+      return Object.values(m.row_data || {}).some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [matchResult, activeTab, searchQuery]);
 
   const handleExportFilteredExcel = () => {
     if (!matchResult?.matched_rows?.length) return;
@@ -446,6 +459,7 @@ export default function PriceListMatcherPanel({
     setParsedDataset(null);
     setMatchResult(null);
     setInjectSummary(null);
+    setSearchQuery('');
     setErrorMsg('');
     setExpandedRowIds({});
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -798,6 +812,32 @@ export default function PriceListMatcherPanel({
                 )}
               </div>
             )}
+
+            {/* Buscador de productos extraídos */}
+            <div className="relative">
+              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filtrar producto por SKU, Model Name o precio..."
+                className={`w-full pl-8 pr-7 py-1.5 text-[10.5px] rounded-lg border outline-none transition-colors ${
+                  isDarkMode
+                    ? 'bg-zinc-950/60 border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-white/30'
+                    : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-slate-400'
+                }`}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
+                  title="Limpiar búsqueda"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
 
             {/* Tabs de resultados */}
             <div className={`flex gap-1 p-1 rounded-lg border text-[9.5px] font-semibold ${isDarkMode ? 'bg-zinc-950/60 border-white/10' : 'bg-slate-100 border-slate-200'}`}>
