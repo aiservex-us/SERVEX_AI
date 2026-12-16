@@ -26,7 +26,7 @@ import { getActiveTenantKeySync } from '@/app/lib/supabaseClient';
 import { BASE_HEADERS, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 
 const SKU_HEADER_REGEX = /^(part\s*no\.?|part\s*#|part\s*number|model\s*#|model\s*no\.?|model|sku|item\s*#?|item\s*no\.?|code|catalog\s*#?|cat\s*#?|product\s*code|codigo)$/i;
-const NAME_HEADER_REGEX = /^(description|model\s*name|product\s*name|item\s*description|desc|title|name|nombre|descripcion)$/i;
+const NAME_HEADER_REGEX = /^(description|model\s*name|product\s*name|base\s*product\s*title|product\s*title|item\s*description|desc|title|name|nombre|descripcion)$/i;
 const PRICE_HEADER_REGEX = /(price|list|msrp|cost|net|upcharge|option|adder|\$)/i;
 
 function detectBestColumns(headers) {
@@ -847,8 +847,13 @@ export default function PriceListMatcherPanel({
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className={`font-mono font-bold text-[11px] ${isDarkMode ? "text-white" : "text-slate-900"}`}>
-                        {m.raw_sku}
+                        {m.raw_sku || m.raw_name}
                       </span>
+                      {m.extracted_percent !== null && m.extracted_percent !== undefined && (
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${isDarkMode ? "border-white/25 bg-white/10 text-white" : "border-slate-400 bg-white text-slate-900"}`}>
+                          {m.extracted_percent > 0 ? `+${m.extracted_percent}%` : `${m.extracted_percent}%`}
+                        </span>
+                      )}
                       {isMismatch ? (
                         <ShieldAlert className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                       ) : (
@@ -1053,8 +1058,8 @@ export default function PriceListMatcherPanel({
                 )}
               </div>
 
-              {/* SECCIÓN 2: Option Prices Detectadas */}
-              {(matchResult?.matched_options || []).length > 0 && (
+              {/* SECCIÓN 2: Option Prices Detectadas (solo mostrar si hay opciones coincidentes en el archivo) */}
+              {(summary.matched_options_count || 0) > 0 && (
                 <div className={`rounded-xl border overflow-hidden ${isDarkMode ? "border-white/15 bg-white/[0.02]" : "border-slate-200 bg-white"}`}>
                   <button
                     type="button"
@@ -1065,7 +1070,7 @@ export default function PriceListMatcherPanel({
                       <div className={`text-[10.5px] font-bold flex items-center gap-1.5 ${isDarkMode ? "text-white" : "text-slate-900"}`}>
                         <span>Option Prices del Catálogo</span>
                         <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? "border-white/15 bg-white/5 text-zinc-200" : "border-slate-300 bg-slate-100 text-slate-800"}`}>
-                          {summary.matched_options_count || 0}/{filteredOptions.length}
+                          {summary.matched_options_count}/{matchResult.matched_options.length}
                         </span>
                       </div>
                       <p className={`text-[9px] mt-0.5 ${isDarkMode ? "text-zinc-400" : "text-slate-500"}`}>
@@ -1076,7 +1081,7 @@ export default function PriceListMatcherPanel({
                   </button>
                   {(openSections.options || isSearching) && (
                     <div className={`px-2.5 pb-2.5 pt-1.5 space-y-2 border-t ${isDarkMode ? "border-white/10" : "border-slate-200"}`}>
-                      {filteredOptions.map((opt) => {
+                      {filteredOptions.filter((opt) => (opt.candidates || []).length > 0).map((opt) => {
                         const sel = selectedOptionPrices[opt.column_name];
                         const hasCands = (opt.candidates || []).length > 0;
                         return (
