@@ -613,8 +613,9 @@ export default function PriceListMatcherPanel({
           onChange={(e) => handleFile(e.target.files?.[0])}
         />
 
-        {/* Dropzone inicial o compacta */}
+        {/* Dropzone inicial + recuadro de soporte/QR (se oculta al subir un archivo) */}
         {!matchResult && !isProcessing && (
+          <div className="space-y-3">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -653,6 +654,48 @@ export default function PriceListMatcherPanel({
             <div className={`pt-2 border-t text-[9.5px] leading-relaxed ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
               Cruza SKUs exactos y variantes (ej. <code className="font-mono">C7305</code> → <code className="font-mono">C730530-CA</code>), valida por <code className="font-mono">Model Name</code> y extrae toda la info compatible sin tocar precios del XML.
             </div>
+          </div>
+
+          {/* Recuadro informativo, QR y acceso a soporte (exclusivo Servex Copilot) */}
+          <div
+            className={`p-3.5 rounded-xl border space-y-3 ${
+              isDarkMode ? 'bg-white/[0.02] border-white/10 text-zinc-300' : 'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className={`p-1 rounded-lg border shrink-0 bg-white ${
+                  isDarkMode ? 'border-white/15' : 'border-slate-200'
+                }`}
+              >
+                <img
+                  src="/servex_qr.jpg"
+                  alt="QR Soporte Servex Copilot"
+                  className="w-14 h-14 object-contain rounded"
+                />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className={`text-[10.5px] italic leading-snug ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                  &ldquo;La precisión en el origen es la libertad en el resultado.&rdquo;
+                </p>
+                <a
+                  href="mailto:servex@servex-us.com?subject=Soporte%20Servex%20Copilot%20-%20Price%20List%20Matcher"
+                  className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[10px] font-semibold border transition-colors ${
+                    isDarkMode
+                      ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
+                      : 'bg-[#18181b] text-white border-[#18181b] hover:bg-[#27272a]'
+                  }`}
+                >
+                  Acceder a soporte
+                </a>
+              </div>
+            </div>
+
+            <div className={`pt-2 border-t text-[9px] leading-relaxed font-mono ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
+              <strong className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>USO EXCLUSIVO DE SERVEX COPILOT:</strong>{' '}
+              Herramienta operativa privada de GLYNNE S.A.S. Procesamiento aislado por sesión; prohibida la distribución externa de matrices o catálogos certificados.
+            </div>
+          </div>
           </div>
         )}
 
