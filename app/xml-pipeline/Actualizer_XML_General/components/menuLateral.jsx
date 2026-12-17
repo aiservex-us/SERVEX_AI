@@ -802,7 +802,7 @@ export default function MenuLateral({
               <div className="flex items-center justify-between px-3.5 mb-3.5">
                 <button
                   type="button"
-                  onClick={() => window.open('https://axglynne.com', '_blank', 'noopener,noreferrer')}
+                  onClick={() => window.open('https://axglynne.com/Servex_solution', '_blank', 'noopener,noreferrer')}
                   title="ALYSA · SERVEXCOPILOT"
                   className="flex items-center gap-2.5 bg-transparent border-0 p-0 text-left group focus:outline-none cursor-pointer"
                 >
@@ -943,7 +943,7 @@ export default function MenuLateral({
           >
             <button
               type="button"
-              onClick={() => window.open('https://axglynne.com', '_blank', 'noopener,noreferrer')}
+              onClick={() => window.open('https://axglynne.com/Servex_solution', '_blank', 'noopener,noreferrer')}
               title="ALYSA · SERVEXCOPILOT"
               className={`flex items-center ${isExpanded ? 'gap-2.5 min-w-0' : 'justify-center'} bg-transparent border-0 p-0 text-left group focus:outline-none cursor-pointer`}
             >

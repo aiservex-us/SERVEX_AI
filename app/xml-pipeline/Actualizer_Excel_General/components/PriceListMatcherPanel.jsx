@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import {
@@ -19,6 +20,8 @@ import {
   ShieldAlert,
   Undo2,
   Search,
+  Mail,
+  ExternalLink,
 } from 'lucide-react';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
@@ -217,6 +220,9 @@ export default function PriceListMatcherPanel({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOptionPrices, setSelectedOptionPrices] = useState({});
   const [expandedRowIds, setExpandedRowIds] = useState({});
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [supportSubject, setSupportSubject] = useState('');
+  const [supportBody, setSupportBody] = useState('');
   const [openSections, setOpenSections] = useState({
     alerts: true,
     options: true,
@@ -656,43 +662,54 @@ export default function PriceListMatcherPanel({
             </div>
           </div>
 
-          {/* Recuadro informativo, QR y acceso a soporte (exclusivo Servex Copilot) */}
+          {/* Recuadro informativo centrado, QR más grande y acceso a soporte (exclusivo Servex Copilot) */}
           <div
-            className={`p-3.5 rounded-xl border space-y-3 ${
-              isDarkMode ? 'bg-white/[0.02] border-white/10 text-zinc-300' : 'bg-white border-slate-200 text-slate-700'
+            className={`p-5 rounded-xl border text-center space-y-3.5 ${
+              isDarkMode ? 'bg-white/[0.03] border-white/15 text-zinc-300' : 'bg-white border-slate-200 text-slate-700 shadow-xs'
             }`}
           >
-            <div className="flex items-center gap-3">
+            <div className="flex justify-center">
               <div
-                className={`p-1 rounded-lg border shrink-0 bg-white ${
-                  isDarkMode ? 'border-white/15' : 'border-slate-200'
+                className={`p-2 rounded-xl border bg-white shadow-sm ${
+                  isDarkMode ? 'border-white/20' : 'border-slate-200'
                 }`}
               >
                 <img
                   src="/servex_qr.jpg"
-                  alt="QR Soporte Servex Copilot"
-                  className="w-14 h-14 object-contain rounded"
+                  alt="QR Soporte GLYNNE / Servex Copilot"
+                  className="w-24 h-24 object-contain rounded"
                 />
-              </div>
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <p className={`text-[10.5px] italic leading-snug ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
-                  &ldquo;La precisión en el origen es la libertad en el resultado.&rdquo;
-                </p>
-                <a
-                  href="mailto:servex@servex-us.com?subject=Soporte%20Servex%20Copilot%20-%20Price%20List%20Matcher"
-                  className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[10px] font-semibold border transition-colors ${
-                    isDarkMode
-                      ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
-                      : 'bg-[#18181b] text-white border-[#18181b] hover:bg-[#27272a]'
-                  }`}
-                >
-                  Acceder a soporte
-                </a>
               </div>
             </div>
 
-            <div className={`pt-2 border-t text-[9px] leading-relaxed font-mono ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
-              <strong className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>USO EXCLUSIVO DE SERVEX COPILOT:</strong>{' '}
+            <div className="space-y-1.5">
+              <p className={`text-[12px] font-medium italic leading-relaxed max-w-[260px] mx-auto ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                &ldquo;La precisión en el origen es la libertad en el resultado.&rdquo;
+              </p>
+              <p className={`text-[10px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                ¿Dudas con algún catálogo, variante o formato?
+              </p>
+            </div>
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(true)}
+                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
+                    : 'bg-[#18181b] text-white border-[#18181b] hover:bg-[#27272a]'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5" />
+                Acceder a soporte
+              </button>
+            </div>
+
+            <div className={`pt-3 border-t text-[9.5px] leading-relaxed font-mono ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-600'}`}>
+              <div className={`font-bold uppercase tracking-wider mb-0.5 ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                Uso exclusivo de Servex Copilot
+              </div>
               Herramienta operativa privada de GLYNNE S.A.S. Procesamiento aislado por sesión; prohibida la distribución externa de matrices o catálogos certificados.
             </div>
           </div>
@@ -1390,6 +1407,115 @@ export default function PriceListMatcherPanel({
           );
         })()}
       </div>
+
+      {/* Modal de Soporte Servex Copilot / GLYNNE */}
+      {showSupportModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 select-text"
+            onClick={() => setShowSupportModal(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-md rounded-xl border shadow-2xl overflow-hidden font-sans ${
+                isDarkMode ? 'bg-[#09090b] border-white/20 text-zinc-100' : 'bg-white border-slate-300 text-slate-900'
+              }`}
+            >
+              <div
+                className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${
+                  isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4" />
+                  <span className="text-[12px] font-bold tracking-wide">Soporte Servex Copilot · GLYNNE</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSupportModal(false)}
+                  className={`p-1 rounded cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                  Envía tu consulta directamente a <strong className="font-mono">gateway@axglynne.com</strong> o abre nuestro portal de contacto.
+                </p>
+
+                <div className="space-y-2">
+                  <div>
+                    <label className={`block text-[10px] font-semibold mb-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                      Asunto
+                    </label>
+                    <input
+                      type="text"
+                      value={supportSubject}
+                      onChange={(e) => setSupportSubject(e.target.value)}
+                      placeholder={`Consulta catálogo ${catalogName || 'Export Data Client'}`}
+                      className={`w-full px-3 py-1.5 text-[11px] rounded-lg border outline-none ${
+                        isDarkMode
+                          ? 'bg-zinc-900 border-white/15 text-white placeholder:text-zinc-500 focus:border-white/35'
+                          : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-slate-500'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[10px] font-semibold mb-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                      Mensaje
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={supportBody}
+                      onChange={(e) => setSupportBody(e.target.value)}
+                      placeholder="Describe tu consulta o el detalle del Price List..."
+                      className={`w-full px-3 py-1.5 text-[11px] rounded-lg border outline-none resize-none ${
+                        isDarkMode
+                          ? 'bg-zinc-900 border-white/15 text-white placeholder:text-zinc-500 focus:border-white/35'
+                          : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-slate-500'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                  <a
+                    href={`mailto:gateway@axglynne.com?subject=${encodeURIComponent(
+                      supportSubject.trim() || `Soporte Servex Copilot - ${catalogName || 'Price List Matcher'}`
+                    )}&body=${encodeURIComponent(supportBody.trim())}`}
+                    className={`flex-1 py-2 px-3 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                      isDarkMode
+                        ? 'bg-white text-zinc-950 hover:bg-zinc-200'
+                        : 'bg-[#18181b] text-white hover:bg-[#27272a]'
+                    }`}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    Enviar a gateway@axglynne.com
+                  </a>
+
+                  <a
+                    href="https://axglynne.com/contact"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`py-2 px-3 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
+                      isDarkMode
+                        ? 'border-white/20 text-zinc-200 hover:bg-white/10'
+                        : 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    axglynne.com/contact
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
