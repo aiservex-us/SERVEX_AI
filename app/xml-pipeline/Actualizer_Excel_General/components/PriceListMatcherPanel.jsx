@@ -1472,7 +1472,17 @@ export default function PriceListMatcherPanel({
               </div>
 
               <div className="p-4 space-y-3.5">
-                <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                <div className="flex justify-center">
+                  <div className={`p-2 rounded-xl border bg-white ${isDarkMode ? 'border-white/15' : 'border-slate-200'}`}>
+                    <img
+                      src="/servex_qr.jpg"
+                      alt="Servex Copilot Support QR"
+                      className="w-28 h-28 object-contain rounded"
+                    />
+                  </div>
+                </div>
+
+                <p className={`text-[11px] text-center leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
                   Official technical support, operational assistance, and engineering service channels by <strong>GLYNNE S.A.S.</strong> for <strong>Servex Copilot</strong>:
                 </p>
 
