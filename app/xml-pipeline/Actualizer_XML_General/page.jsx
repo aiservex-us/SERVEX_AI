@@ -415,9 +415,31 @@ export default function MenuInicial() {
   const [isXmlViewerOpen, setIsXmlViewerOpen] = useState(false);
   const [isIntroDismissed, setIsIntroDismissed] = useState(true);
   const isCatalogEditorOpenRef = useRef(false);
+  const hasHydratedEditorStateRef = useRef(false);
+
+  // Restaurar Export Data Client al refrescar la página si el usuario estaba dentro
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && sessionStorage.getItem('servex_catalog_editor_open') === '1') {
+        setIsCatalogEditorOpen(true);
+      }
+    } catch (_) {}
+    hasHydratedEditorStateRef.current = true;
+  }, []);
 
   useEffect(() => {
-    isCatalogEditorOpenRef.current = Boolean(isCatalogEditorOpen || active === 'catalog_editor');
+    const isOpen = Boolean(isCatalogEditorOpen || active === 'catalog_editor');
+    isCatalogEditorOpenRef.current = isOpen;
+    if (!hasHydratedEditorStateRef.current) return;
+    try {
+      if (typeof window !== 'undefined') {
+        if (isOpen) {
+          sessionStorage.setItem('servex_catalog_editor_open', '1');
+        } else {
+          sessionStorage.removeItem('servex_catalog_editor_open');
+        }
+      }
+    } catch (_) {}
   }, [isCatalogEditorOpen, active]);
 
   useEffect(() => {
