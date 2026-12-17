@@ -27,6 +27,7 @@ import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { getActiveTenantKeySync } from '@/app/lib/supabaseClient';
 import { BASE_HEADERS, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
+import ServexLogo from '@/app/components/ServexLogo';
 
 const SKU_HEADER_REGEX = /^(part\s*no\.?|part\s*#|part\s*number|model\s*#|model\s*no\.?|model|sku|item\s*#?|item\s*no\.?|code|catalog\s*#?|cat\s*#?|product\s*code|codigo)$/i;
 const NAME_HEADER_REGEX = /^(description|model\s*name|product\s*name|base\s*product\s*title|product\s*title|item\s*description|desc|title|name|nombre|descripcion)$/i;
@@ -617,41 +618,42 @@ export default function PriceListMatcherPanel({
           onChange={(e) => handleFile(e.target.files?.[0])}
         />
 
-        {/* Contenedor principal inicial (Título + Info del flujo + Dropzone) + recuadro de soporte/QR */}
+        {/* Contenedor principal inicial (Extractor protagonista) + recuadro compacto de soporte/QR abajo */}
         {!matchResult && !isProcessing && (
-          <div className="space-y-3">
+          <div className="min-h-full flex flex-col justify-between gap-3">
           <div
-            className={`p-4 rounded-xl border space-y-3.5 shadow-sm ${
+            className={`p-5 rounded-xl border space-y-4 shadow-sm ${
               isDarkMode
-                ? 'bg-[#09090b]/80 border-white/10 text-zinc-300 shadow-[0_4px_20px_rgba(0,0,0,0.35)]'
-                : 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                ? 'bg-[#09090b]/85 border-white/15 text-zinc-300 shadow-[0_6px_28px_rgba(0,0,0,0.45)]'
+                : 'bg-white border-slate-200 text-slate-700 shadow-sm'
             }`}
           >
-            {/* Cabecera informativa del módulo */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className={`text-[12px] font-bold tracking-wide ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                  Extractor e Inyector de Price List
-                </span>
-                <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-mono uppercase border ${isDarkMode ? 'bg-white/5 border-white/15 text-zinc-300' : 'bg-slate-100 border-slate-300 text-slate-700'}`}>
+            {/* Cabecera informativa del módulo con logo SVG oficial de Servex */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-dashed border-white/10">
+                <ServexLogo className={`h-4 w-auto ${isDarkMode ? 'text-white' : 'text-[#18181b]'}`} />
+                <span className={`px-2 py-0.5 rounded text-[8.5px] font-mono font-semibold uppercase border ${isDarkMode ? 'bg-white/10 border-white/20 text-white' : 'bg-slate-100 border-slate-300 text-slate-800'}`}>
                   MCP Engine
                 </span>
               </div>
-              <p className={`text-[10px] leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                Analiza automáticamente la lista de precios del cliente frente a la matriz XML cargada, aislando únicamente los productos compatibles de este catálogo.
+              <div className={`text-[13.5px] font-bold tracking-wide ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                Price List Extractor &amp; Injector
+              </div>
+              <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                Automatically analyzes the client&apos;s price list against the loaded XML matrix, isolating only the compatible products for this catalog.
               </p>
             </div>
 
             {/* Qué hace el motor paso a paso */}
-            <ul className={`space-y-1.5 pl-3.5 list-disc text-[10px] leading-snug ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+            <ul className={`space-y-2 pl-4 list-disc text-[10.5px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
               <li>
-                <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Cruce inteligente:</strong> detecta SKUs exactos, variantes por raíz (ej. <code className="font-mono text-[9.5px]">C7305</code> → <code className="font-mono text-[9.5px]">C730530-CA</code>) y archivos sin SKU por <code className="font-mono text-[9.5px]">Model Name</code> + <code className="font-mono text-[9.5px]">%</code>.
+                <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Smart matching:</strong> detects exact SKUs, root variants (e.g. <code className="font-mono text-[10px]">C7305</code> → <code className="font-mono text-[10px]">C730530-CA</code>), and SKU-less files by <code className="font-mono text-[10px]">Model Name</code> + <code className="font-mono text-[10px]">%</code>.
               </li>
               <li>
-                <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Validación y opciones:</strong> verifica coherencia de <code className="font-mono text-[9.5px]">Model Name</code>, detecta recargos de <code className="font-mono text-[9.5px]">Option Prices</code> y descarta otros catálogos mezclados.
+                <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Validation &amp; options:</strong> verifies <code className="font-mono text-[10px]">Model Name</code> consistency, detects <code className="font-mono text-[10px]">Option Prices</code> surcharges, and filters out mixed catalogs.
               </li>
               <li>
-                <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Control total:</strong> revisa resultados, exporta un extracto limpio o inyecta en vivo con protección <code className="font-mono text-[9.5px]">$0</code> y opción de deshacer.
+                <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Full control:</strong> review matches, export a clean extract, or inject live with <code className="font-mono text-[10px]">$0</code> protection and undo support.
               </li>
             </ul>
 
@@ -664,87 +666,80 @@ export default function PriceListMatcherPanel({
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              className={`p-4 rounded-xl border-2 border-dashed transition-all cursor-pointer text-center space-y-2 ${
+              className={`p-6 rounded-xl border-2 border-dashed transition-all cursor-pointer text-center space-y-2.5 ${
                 isDragging
                   ? isDarkMode
-                    ? 'border-white/45 bg-white/10'
+                    ? 'border-white/50 bg-white/10'
                     : 'border-slate-900 bg-slate-100'
                   : isDarkMode
-                  ? 'border-white/15 bg-black/30 hover:border-white/30 hover:bg-white/[0.04]'
-                  : 'border-slate-300 bg-slate-50/80 hover:border-slate-400 hover:bg-slate-100/80'
+                  ? 'border-white/20 bg-black/35 hover:border-white/40 hover:bg-white/[0.04]'
+                  : 'border-slate-300 bg-slate-50/90 hover:border-slate-500 hover:bg-slate-100/80'
               }`}
             >
               <div className="flex justify-center">
                 <div
-                  className={`w-9 h-9 rounded-full flex items-center justify-center border ${
-                    isDarkMode ? 'bg-white/5 border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                  className={`w-11 h-11 rounded-full flex items-center justify-center border ${
+                    isDarkMode ? 'bg-white/10 border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800 shadow-xs'
                   }`}
                 >
-                  <Upload className="w-4 h-4" />
+                  <Upload className="w-5 h-5" />
                 </div>
               </div>
-              <div className="space-y-0.5">
-                <p className={`text-[11px] font-semibold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                  Arrastra aquí o haz clic para seleccionar el archivo
+              <div className="space-y-1">
+                <p className={`text-[12px] font-semibold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  Drag &amp; drop here or click to select file
                 </p>
-                <p className={`text-[9.5px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                <p className={`text-[10px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                   .XLSX · .XLS · .CSV · .PDF
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Recuadro informativo centrado, QR grande y acceso a soporte (exclusivo Servex Copilot) */}
+          {/* Recuadro compacto inferior: QR + Soporte + Uso exclusivo */}
           <div
-            className={`p-5 rounded-xl border text-center space-y-4 shadow-sm ${
+            className={`mt-auto p-3 rounded-xl border space-y-2 ${
               isDarkMode
-                ? 'bg-[#09090b]/80 border-white/10 text-zinc-300 shadow-[0_4px_20px_rgba(0,0,0,0.35)]'
-                : 'bg-white border-slate-200 text-slate-700 shadow-xs'
+                ? 'bg-[#09090b]/70 border-white/10 text-zinc-400'
+                : 'bg-slate-50/90 border-slate-200 text-slate-600'
             }`}
           >
-            <div className="flex justify-center">
+            <div className="flex items-center gap-3">
               <div
-                className={`p-2.5 rounded-xl border bg-white ${
+                className={`p-1 rounded-lg border bg-white shrink-0 ${
                   isDarkMode ? 'border-white/15' : 'border-slate-200'
                 }`}
               >
                 <img
                   src="/servex_qr.jpg"
-                  alt="QR Soporte Servex Copilot"
-                  className="w-36 h-36 object-contain rounded-lg"
+                  alt="Servex Copilot Support QR"
+                  className="w-14 h-14 object-contain rounded"
                 />
               </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <p className={`text-[12.5px] font-medium italic leading-relaxed max-w-[270px] mx-auto ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                &ldquo;La precisión en el origen es la libertad en el resultado.&rdquo;
-              </p>
-              <p className={`text-[10px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                ¿Dudas con algún catálogo, variante o formato?
-              </p>
-            </div>
-
-            <div className="flex justify-center">
-              <button
-                type="button"
-                onClick={() => setShowSupportModal(true)}
-                className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                  isDarkMode
-                    ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
-                    : 'bg-[#18181b] text-white border-[#18181b] hover:bg-[#27272a]'
-                }`}
-              >
-                <Mail className="w-3.5 h-3.5" />
-                Acceder a soporte
-              </button>
-            </div>
-
-            <div className={`pt-3 border-t text-[9.5px] leading-relaxed font-mono ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-600'}`}>
-              <div className={`font-bold uppercase tracking-wider mb-0.5 ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
-                Uso exclusivo de Servex Copilot
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className={`text-[10px] italic leading-snug ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                  &ldquo;Precision at the source is freedom in the outcome.&rdquo;
+                </p>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[9px]">Questions about any format?</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSupportModal(true)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[9.5px] font-semibold border transition-colors cursor-pointer ${
+                      isDarkMode
+                        ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
+                        : 'bg-[#18181b] text-white border-[#18181b] hover:bg-[#27272a]'
+                    }`}
+                  >
+                    <Mail className="w-3 h-3" />
+                    Access Support
+                  </button>
+                </div>
               </div>
-              Herramienta operativa privada de Servex Copilot. Procesamiento aislado por sesión; prohibida la distribución externa de matrices o catálogos certificados.
+            </div>
+
+            <div className={`pt-2 border-t text-[8.5px] leading-relaxed font-mono text-center ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
+              <strong className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>EXCLUSIVE TO SERVEX COPILOT</strong> · Private operational tool; session-isolated processing.
             </div>
           </div>
           </div>
@@ -1465,7 +1460,7 @@ export default function PriceListMatcherPanel({
               >
                 <div className="flex items-center gap-2">
                   <Mail className="w-4 h-4" />
-                  <span className="text-[12px] font-bold tracking-wide">Soporte Servex Copilot · GLYNNE</span>
+                  <span className="text-[12px] font-bold tracking-wide">Servex Copilot Support · GLYNNE</span>
                 </div>
                 <button
                   type="button"
@@ -1478,18 +1473,18 @@ export default function PriceListMatcherPanel({
 
               <div className="p-4 space-y-3.5">
                 <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-                  Canales oficiales de atención técnica, soporte operativo y servicio de ingeniería de <strong>GLYNNE S.A.S.</strong> para <strong>Servex Copilot</strong>:
+                  Official technical support, operational assistance, and engineering service channels by <strong>GLYNNE S.A.S.</strong> for <strong>Servex Copilot</strong>:
                 </p>
 
                 <div className="space-y-2">
                   <div className={`p-3 rounded-lg border space-y-1.5 ${isDarkMode ? 'bg-white/[0.03] border-white/15' : 'bg-slate-50 border-slate-200'}`}>
                     <div className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      Correo directo de soporte
+                      Direct Support Email
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11.5px] font-semibold">gateway@axglynne.com</span>
                       <a
-                        href={`mailto:gateway@axglynne.com?subject=${encodeURIComponent(`Soporte Servex Copilot - ${catalogName || 'Price List Matcher'}`)}`}
+                        href={`mailto:gateway@axglynne.com?subject=${encodeURIComponent(`Servex Copilot Support - ${catalogName || 'Price List Matcher'}`)}`}
                         className={`px-3 py-1.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1.5 transition-colors ${
                           isDarkMode
                             ? 'bg-white text-zinc-950 hover:bg-zinc-200'
@@ -1497,14 +1492,14 @@ export default function PriceListMatcherPanel({
                         }`}
                       >
                         <Mail className="w-3.5 h-3.5" />
-                        Enviar correo
+                        Send Email
                       </a>
                     </div>
                   </div>
 
                   <div className={`p-3 rounded-lg border space-y-1.5 ${isDarkMode ? 'bg-white/[0.03] border-white/15' : 'bg-slate-50 border-slate-200'}`}>
                     <div className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      Portal de contacto y servicios GLYNNE
+                      GLYNNE Contact &amp; Services Portal
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11.5px] font-semibold truncate">https://axglynne.com/contact</span>
@@ -1519,7 +1514,7 @@ export default function PriceListMatcherPanel({
                         }`}
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
-                        Abrir portal
+                        Open Portal
                       </a>
                     </div>
                   </div>
