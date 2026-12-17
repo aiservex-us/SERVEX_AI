@@ -719,7 +719,10 @@ export default function PriceListMatcherPanel({
               </div>
             )}
 
-            {(matchResult?.matched_rows?.length > 0 || (summary?.matched_options_count || 0) > 0) && onInjectToMatrix && (
+            {(matchResult?.matched_rows?.length > 0 || (summary?.matched_options_count || 0) > 0) && onInjectToMatrix && (() => {
+              const enabledOptionsCount = Object.values(selectedOptionPrices).filter((c) => c?.enabled && c.price !== null && c.price !== undefined).length;
+              const conflictOptionsCount = (matchResult?.matched_options || []).filter((o) => o.has_price_conflict && !(selectedOptionPrices[o.column_name]?.enabled)).length;
+              return (
               <div className="space-y-1.5">
                 <div className={`flex flex-col gap-1 text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
@@ -782,7 +785,7 @@ export default function PriceListMatcherPanel({
                         : 'bg-[#18181b] text-white hover:bg-[#27272a]'
                     }`}
                   >
-                    Inyectar a la matriz ({matchResult.summary?.matched_unique_xml_skus || 0} SKUs)
+                    Inyectar a la matriz ({matchResult.summary?.matched_unique_xml_skus || 0} SKUs{enabledOptionsCount > 0 ? ` + ${enabledOptionsCount} opc.` : ''})
                   </button>
 
                   {canUndoInject && onUndoInject && (
@@ -803,8 +806,14 @@ export default function PriceListMatcherPanel({
                     </button>
                   )}
                 </div>
+                {conflictOptionsCount > 0 && (
+                  <p className={`text-[9.5px] leading-snug ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                    {conflictOptionsCount} opción(es) tienen múltiples precios en el archivo; selecciona el precio deseado en <strong>Option Prices del Catálogo</strong> para incluirlas.
+                  </p>
+                )}
               </div>
-            )}
+              );
+            })()}
 
             {injectSummary && (
               <div
@@ -1139,6 +1148,12 @@ export default function PriceListMatcherPanel({
                                 </label>
                               )}
                             </div>
+
+                            {opt.has_price_conflict && (
+                              <p className={`text-[9px] font-medium ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                                Múltiples precios encontrados; haz clic en uno para activar su inyección:
+                              </p>
+                            )}
 
                             {!hasCands ? (
                               <p className={`text-[9px] ${isDarkMode ? "text-zinc-500" : "text-slate-400"}`}>
