@@ -2461,7 +2461,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   // Inyectar en vivo SOLO List Price y Option Prices de las coincidencias del Price List (cumpliendo estándares CET/SERVEX)
   const handleInjectPriceListMatches = useCallback(
     (matchedRows, clientHeaders = [], options = {}) => {
-      if (!Array.isArray(matchedRows) || matchedRows.length === 0) return null;
+      const canonicalPriceUpdates = Array.isArray(options.canonicalPriceUpdates) ? options.canonicalPriceUpdates : null;
+      const canonicalOptionUpdates = Array.isArray(options.canonicalOptionUpdates) ? options.canonicalOptionUpdates : null;
+      const isCanonicalMode = Boolean(canonicalPriceUpdates || canonicalOptionUpdates);
+      if (!isCanonicalMode && (!Array.isArray(matchedRows) || matchedRows.length === 0)) return null;
 
       const protectZeroOptions = options.protectZeroOptions !== false;
       const includeMismatches = options.includeMismatches === true;
@@ -2537,41 +2540,62 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         }
       }
 
-      // 3. Construir mapa SKU XML -> actualizaciones (respetando exclusión de alertas Model Name)
+      // 3. Construir mapa SKU XML -> actualizaciones (modo canónico exacto o modo legacy)
       const skuUpdatesMap = new Map();
       let skippedMismatches = 0;
-      const sortedMatches = [...matchedRows].sort((a, b) => (a.match_type === 'exact' ? -1 : 1) - (b.match_type === 'exact' ? -1 : 1));
 
-      for (const m of sortedMatches) {
-        if (!includeMismatches && m.name_status === 'mismatch') {
-          skippedMismatches += 1;
-          continue;
+      if (isCanonicalMode) {
+        for (const item of canonicalPriceUpdates || []) {
+          const targetSku = String(item?.xml_sku || '').trim();
+          const nextLp = parseFlexiblePrice(item?.proposed_list_price);
+          if (!targetSku || nextLp === null) continue;
+          const prev = skuUpdatesMap.get(targetSku) || { listPrice: null, percentDelta: null, options: {} };
+          prev.listPrice = nextLp;
+          skuUpdatesMap.set(targetSku, prev);
         }
+        for (const optItem of canonicalOptionUpdates || []) {
+          const targetSku = String(optItem?.xml_sku || '').trim();
+          const optCol = String(optItem?.option_column || '').trim();
+          const nextOpt = parseFlexiblePrice(optItem?.proposed_option_price);
+          if (!targetSku || !optCol || nextOpt === null) continue;
+          const prev = skuUpdatesMap.get(targetSku) || { listPrice: null, percentDelta: null, options: {} };
+          prev.options[optCol] = nextOpt;
+          skuUpdatesMap.set(targetSku, prev);
+        }
+      } else {
+        const sortedMatches = [...(matchedRows || [])].sort((a, b) => (a.match_type === 'exact' ? -1 : 1) - (b.match_type === 'exact' ? -1 : 1));
 
-        const rowData = m?.row_data || {};
-        const nextListPrice = listPriceCol ? parseFlexiblePrice(rowData[listPriceCol]) : null;
-        const percentDelta =
-          typeof m?.extracted_percent === 'number' && Number.isFinite(m.extracted_percent)
-            ? m.extracted_percent
-            : null;
-        const nextOptions = {};
-        for (const { matrixCol, clientCol } of optionColMapping) {
-          const parsedOpt = parseFlexiblePrice(rowData[clientCol]);
-          if (parsedOpt !== null) {
-            nextOptions[matrixCol] = parsedOpt;
+        for (const m of sortedMatches) {
+          if (!includeMismatches && m.name_status === 'mismatch') {
+            skippedMismatches += 1;
+            continue;
           }
-        }
 
-        if (nextListPrice === null && percentDelta === null && Object.keys(nextOptions).length === 0) continue;
+          const rowData = m?.row_data || {};
+          const nextListPrice = listPriceCol ? parseFlexiblePrice(rowData[listPriceCol]) : null;
+          const percentDelta =
+            typeof m?.extracted_percent === 'number' && Number.isFinite(m.extracted_percent)
+              ? m.extracted_percent
+              : null;
+          const nextOptions = {};
+          for (const { matrixCol, clientCol } of optionColMapping) {
+            const parsedOpt = parseFlexiblePrice(rowData[clientCol]);
+            if (parsedOpt !== null) {
+              nextOptions[matrixCol] = parsedOpt;
+            }
+          }
 
-        for (const xMatch of m.matched_xml_skus || []) {
-          const targetSku = String(xMatch?.sku || '').trim();
-          if (!targetSku || skuUpdatesMap.has(targetSku)) continue;
-          skuUpdatesMap.set(targetSku, {
-            listPrice: nextListPrice,
-            percentDelta,
-            options: nextOptions,
-          });
+          if (nextListPrice === null && percentDelta === null && Object.keys(nextOptions).length === 0) continue;
+
+          for (const xMatch of m.matched_xml_skus || []) {
+            const targetSku = String(xMatch?.sku || '').trim();
+            if (!targetSku || skuUpdatesMap.has(targetSku)) continue;
+            skuUpdatesMap.set(targetSku, {
+              listPrice: nextListPrice,
+              percentDelta,
+              options: nextOptions,
+            });
+          }
         }
       }
 
