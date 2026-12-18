@@ -891,7 +891,12 @@ export default function PriceListMatcherPanel({
 
             {/* Mini Resumen IA + Acceso a Chat Alysa (MCP) */}
             {(() => {
-              const deltas = priceUpdates
+              const rawPriceUpdates = rec?.price_updates || [];
+              const rawOptionUpdates = rec?.option_updates || [];
+              const rawVerified = rec?.verified_unchanged || [];
+              const rawMissing = rec?.missing_in_client || [];
+              const rawNew = rec?.new_in_client || [];
+              const deltas = rawPriceUpdates
                 .map((p) => Number(p?.delta_pct))
                 .filter((v) => Number.isFinite(v));
               const avgPct = deltas.length > 0 ? (deltas.reduce((a, b) => a + b, 0) / deltas.length) : null;
@@ -904,9 +909,9 @@ export default function PriceListMatcherPanel({
 
               const alisaContextPrompt = [
                 `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
-                `• Cambios de List Price: ${priceUpdates.length}${avgPct !== null ? ` (promedio ${fmtPct(avgPct)}, rango ${fmtPct(minPct)} a ${fmtPct(maxPct)})` : ''}.`,
-                `• Option Prices acotados: ${optionUpdates.length}.`,
-                `• Verificados sin cambio: ${verifiedUnchanged.length} | Ausentes en archivo: ${missingInClient.length} | Nuevos SKUs: ${newInClient.length}.`,
+                `• Cambios de List Price: ${rawPriceUpdates.length}${avgPct !== null ? ` (promedio ${fmtPct(avgPct)}, rango ${fmtPct(minPct)} a ${fmtPct(maxPct)})` : ''}.`,
+                `• Option Prices acotados: ${rawOptionUpdates.length}.`,
+                `• Verificados sin cambio: ${rawVerified.length} | Ausentes en archivo: ${rawMissing.length} | Nuevos SKUs: ${rawNew.length}.`,
                 `Ayúdame a revisar anomalías, validar opciones o aplicar ajustes masivos sobre estos SKUs.`,
               ].join('\n');
 
@@ -929,7 +934,7 @@ export default function PriceListMatcherPanel({
                     </p>
                     <ul className="space-y-0.5 pl-3 list-disc">
                       <li>
-                        <span className="font-semibold">List Price:</span> {priceUpdates.length} cambios
+                        <span className="font-semibold">List Price:</span> {rawPriceUpdates.length} cambios
                         {avgPct !== null && (
                           <span className={`ml-1 font-mono ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
                             (promedio {fmtPct(avgPct)} · rango {fmtPct(minPct)} a {fmtPct(maxPct)})
@@ -937,11 +942,11 @@ export default function PriceListMatcherPanel({
                         )}
                       </li>
                       <li>
-                        <span className="font-semibold">Option Prices:</span> {optionUpdates.length} actualizaciones acotadas ·{' '}
-                        <span className="font-semibold">Sin cambio:</span> {verifiedUnchanged.length}
+                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas ·{' '}
+                        <span className="font-semibold">Sin cambio:</span> {rawVerified.length}
                       </li>
                       <li>
-                        <span className="font-semibold">Brechas:</span> {missingInClient.length} ausentes en archivo · {newInClient.length} nuevos SKUs
+                        <span className="font-semibold">Brechas:</span> {rawMissing.length} ausentes en archivo · {rawNew.length} nuevos SKUs
                       </li>
                     </ul>
                   </div>
