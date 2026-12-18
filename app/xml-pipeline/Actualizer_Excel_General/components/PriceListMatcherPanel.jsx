@@ -903,9 +903,9 @@ export default function PriceListMatcherPanel({
               const minPct = deltas.length > 0 ? Math.min(...deltas) : null;
               const maxPct = deltas.length > 0 ? Math.max(...deltas) : null;
               const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
-              const covPct = coverage?.coverage_pct ?? 0;
-              const totalXml = coverage?.total_xml_skus ?? 0;
-              const coveredCnt = coverage?.covered_xml_skus ?? 0;
+              const covPct = cov?.coverage_pct ?? 0;
+              const totalXml = cov?.total_xml_skus ?? 0;
+              const coveredCnt = cov?.covered_xml_skus ?? 0;
 
               const alisaContextPrompt = [
                 `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
