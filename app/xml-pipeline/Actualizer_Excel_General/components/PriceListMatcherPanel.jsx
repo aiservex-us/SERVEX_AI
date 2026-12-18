@@ -99,6 +99,7 @@ export default function PriceListMatcherPanel({
   const [reconcileResult, setReconcileResult] = useState(null);
   const [injectSummary, setInjectSummary] = useState(null);
   const [protectZeroOptions, setProtectZeroOptions] = useState(true);
+  const [applyPercentToOptions, setApplyPercentToOptions] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [approvedPriceSkus, setApprovedPriceSkus] = useState({});
   const [approvedOptionKeys, setApprovedOptionKeys] = useState({});
@@ -216,6 +217,7 @@ export default function PriceListMatcherPanel({
           const key = `${ou.xml_sku}::${ou.option_column}`;
           initOpts[key] = (ou.match_confidence || 0) >= 0.65;
         }
+        setApplyPercentToOptions(true);
         setApprovedOptionKeys(initOpts);
 
         const coveredSkus = [
@@ -752,6 +754,29 @@ export default function PriceListMatcherPanel({
                     />
                     <span>Proteger opciones $0 (estándar CET)</span>
                   </label>
+                  {(rec?.option_updates || []).some((o) => o.is_percent_option) && (
+                    <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                      <input
+                        type="checkbox"
+                        checked={applyPercentToOptions}
+                        onChange={(e) => {
+                          const nextVal = e.target.checked;
+                          setApplyPercentToOptions(nextVal);
+                          setApprovedOptionKeys((prev) => {
+                            const updated = { ...prev };
+                            for (const ou of rec?.option_updates || []) {
+                              if (ou.is_percent_option) {
+                                updated[`${ou.xml_sku}::${ou.option_column}`] = nextVal;
+                              }
+                            }
+                            return updated;
+                          });
+                        }}
+                        className="accent-zinc-500 cursor-pointer"
+                      />
+                      <span>Aplicar % también a Option Prices (&gt; $0)</span>
+                    </label>
+                  )}
 
                   <div className="flex gap-1.5">
                     <button
