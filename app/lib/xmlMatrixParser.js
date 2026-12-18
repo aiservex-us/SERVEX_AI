@@ -301,6 +301,25 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
       };
     }
 
+    // 0. Extraer jerarquía de colecciones (<Level> -> <ProductRef><ProductCode>)
+    const productCollectionMap = new Map();
+    const allLevels = Array.from(xmlDoc.getElementsByTagName('Level'));
+    for (const lv of allLevels) {
+      // Solo procesar nodos <Level> raíz (cuyo padre directo no sea otro <Level>)
+      if (lv.parentNode && lv.parentNode.nodeName === 'Level') continue;
+      const topDesc = getDirectDescription(lv);
+      if (!topDesc) continue;
+      const cleanTopDesc = topDesc.replace(/\s*\(CHILD\)\s*$/i, '').trim();
+      if (!cleanTopDesc) continue;
+      const pRefs = lv.getElementsByTagName('ProductRef');
+      for (let rIdx = 0; rIdx < pRefs.length; rIdx++) {
+        const pCode = pRefs[rIdx].getElementsByTagName('ProductCode')[0]?.textContent?.trim();
+        if (pCode && !productCollectionMap.has(pCode)) {
+          productCollectionMap.set(pCode, cleanTopDesc);
+        }
+      }
+    }
+
     // 1. Extraer opciones comerciales con recargo activo (> $0 USD) y detectar si hay múltiples List Price base
     const optionMap = new Map();
     const extraBasePriceColsSet = new Set();
@@ -364,6 +383,11 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
         p.getElementsByTagName('ModelNumber')[0]?.textContent?.trim() ||
         p.getElementsByTagName('Code')[0]?.textContent?.trim() ||
         '';
+      const productCode = getDirectCode(p) || '';
+      const collectionName =
+        productCollectionMap.get(productCode) ||
+        productCollectionMap.get(model) ||
+        '';
       const basePrices = productPricesCache[i] || [{ colName: 'List Price', priceVal: 0 }];
       const listPrice = basePrices[0]?.priceVal || 0;
       const weightElem = getDirectChild(p, 'Weight') || p.getElementsByTagName('Weight')[0];
@@ -419,6 +443,10 @@ export function parseXmlToCatalogMatrix(xmlText, options = { includeCsvString: t
       for (const col of validColumns) {
         const val = pOptionPrices.get(col.optCode);
         row[col.label] = val !== undefined && val > 0 ? val : '';
+      }
+
+      if (collectionName) {
+        row.__collection = collectionName;
       }
 
       rows[i] = row;

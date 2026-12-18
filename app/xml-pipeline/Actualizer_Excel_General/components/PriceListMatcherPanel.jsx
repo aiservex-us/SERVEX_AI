@@ -48,9 +48,11 @@ async function extractPdfSpatialPages(arrayBuffer) {
     for (const item of content.items || []) {
       const str = String(item.str || '').trim();
       if (!str) continue;
-      const x = Number(item.transform?.[4] || 0);
-      const yPdf = Number(item.transform?.[5] || 0);
-      const yTop = Math.max(0, viewport.height - yPdf);
+      const tx = pdfjs.Util?.transform && item.transform ? pdfjs.Util.transform(viewport.transform, item.transform) : item.transform;
+      const x = Number(tx?.[4] || 0);
+      const yTop = pdfjs.Util?.transform && item.transform
+        ? Math.max(0, Number(tx?.[5] || 0))
+        : Math.max(0, viewport.height - Number(item.transform?.[5] || 0));
       const w = Number(item.width || 0);
       const h = Number(item.height || Math.abs(item.transform?.[3] || 9));
       spans.push({ x, y: yTop, w, h, str });
@@ -164,6 +166,7 @@ export default function PriceListMatcherPanel({
         sku,
         model_name: String(r?.['Model Name'] || '').trim(),
         category: String(r?.['Classic/ Premium'] || '').trim(),
+        collection: String(r?.__collection || '').trim(),
         list_price: r?.['List Price'] ?? '',
         options: opts,
       });
