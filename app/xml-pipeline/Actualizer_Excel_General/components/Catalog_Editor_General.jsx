@@ -3630,6 +3630,12 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                 onInjectToMatrix={handleInjectPriceListMatches}
                 canUndoInject={canUndoPriceListInject}
                 onUndoInject={handleUndoPriceListInject}
+                onOpenAlysaChat={(summaryPrompt) => {
+                  setRightPanelMode('chat');
+                  if (summaryPrompt) {
+                    setChatInputUi(summaryPrompt);
+                  }
+                }}
               />
             </div>
           ) : (

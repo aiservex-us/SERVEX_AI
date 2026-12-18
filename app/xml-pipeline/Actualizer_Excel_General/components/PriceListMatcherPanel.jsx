@@ -24,6 +24,8 @@ import {
   ExternalLink,
   CheckSquare,
   Square,
+  Sparkles,
+  MessageSquare,
 } from 'lucide-react';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
@@ -91,6 +93,7 @@ export default function PriceListMatcherPanel({
   onInjectToMatrix,
   canUndoInject = false,
   onUndoInject,
+  onOpenAlysaChat,
 }) {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -885,6 +888,83 @@ export default function PriceListMatcherPanel({
                 )}
               </div>
             </div>
+
+            {/* Mini Resumen IA + Acceso a Chat Alysa (MCP) */}
+            {(() => {
+              const deltas = priceUpdates
+                .map((p) => Number(p?.delta_pct))
+                .filter((v) => Number.isFinite(v));
+              const avgPct = deltas.length > 0 ? (deltas.reduce((a, b) => a + b, 0) / deltas.length) : null;
+              const minPct = deltas.length > 0 ? Math.min(...deltas) : null;
+              const maxPct = deltas.length > 0 ? Math.max(...deltas) : null;
+              const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+              const covPct = coverage?.coverage_pct ?? 0;
+              const totalXml = coverage?.total_xml_skus ?? 0;
+              const coveredCnt = coverage?.covered_xml_skus ?? 0;
+
+              const alisaContextPrompt = [
+                `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
+                `• Cambios de List Price: ${priceUpdates.length}${avgPct !== null ? ` (promedio ${fmtPct(avgPct)}, rango ${fmtPct(minPct)} a ${fmtPct(maxPct)})` : ''}.`,
+                `• Option Prices acotados: ${optionUpdates.length}.`,
+                `• Verificados sin cambio: ${verifiedUnchanged.length} | Ausentes en archivo: ${missingInClient.length} | Nuevos SKUs: ${newInClient.length}.`,
+                `Ayúdame a revisar anomalías, validar opciones o aplicar ajustes masivos sobre estos SKUs.`,
+              ].join('\n');
+
+              return (
+                <div className={`rounded-xl border p-3 space-y-2 ${isDarkMode ? 'border-emerald-500/25 bg-emerald-500/[0.05]' : 'border-emerald-200 bg-emerald-50/60'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className={`flex items-center gap-1.5 text-[10.5px] font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>Resumen IA · Análisis Price List</span>
+                    </div>
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : 'border-emerald-300 bg-white text-emerald-800'}`}>
+                      {covPct}% cobertura
+                    </span>
+                  </div>
+
+                  <div className={`text-[10px] leading-relaxed space-y-1 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
+                    <p>
+                      Se procesó <span className="font-semibold">{uploadedFileName || 'el archivo'}</span> frente a{' '}
+                      <span className="font-semibold">{totalXml} SKUs</span> del XML ({coveredCnt} cubiertos).
+                    </p>
+                    <ul className="space-y-0.5 pl-3 list-disc">
+                      <li>
+                        <span className="font-semibold">List Price:</span> {priceUpdates.length} cambios
+                        {avgPct !== null && (
+                          <span className={`ml-1 font-mono ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                            (promedio {fmtPct(avgPct)} · rango {fmtPct(minPct)} a {fmtPct(maxPct)})
+                          </span>
+                        )}
+                      </li>
+                      <li>
+                        <span className="font-semibold">Option Prices:</span> {optionUpdates.length} actualizaciones acotadas ·{' '}
+                        <span className="font-semibold">Sin cambio:</span> {verifiedUnchanged.length}
+                      </li>
+                      <li>
+                        <span className="font-semibold">Brechas:</span> {missingInClient.length} ausentes en archivo · {newInClient.length} nuevos SKUs
+                      </li>
+                    </ul>
+                  </div>
+
+                  {onOpenAlysaChat && (
+                    <div className="pt-0.5 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => onOpenAlysaChat(alisaContextPrompt)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer ${
+                          isDarkMode
+                            ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30'
+                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        }`}
+                      >
+                        <MessageSquare className="w-3 h-3" />
+                        <span>Pasar a Chat Alysa (MCP)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Buscador */}
             <div className="relative">
