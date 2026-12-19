@@ -274,10 +274,12 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       const tenantKey = await getActiveTenantKey();
       let userId = getActiveUserIdSync();
       let userEmail = '';
+      let userAvatarFallback = '';
       try {
         const { data: sData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
         if (!userId) userId = sData?.session?.user?.id || null;
         userEmail = sData?.session?.user?.email || '';
+        userAvatarFallback = sData?.session?.user?.user_metadata?.avatar_url || '';
       } catch (_) {}
 
       // 0. Consultar ficha de perfil del usuario en AI_Users
@@ -287,11 +289,22 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
             .from('AI_Users')
             .select('user_personal_data, user_personal_data_complete')
             .eq('user_id', userId)
+            .order('id', { ascending: false })
             .limit(1)
             .maybeSingle();
           if (profileRow) {
-            const pBase = profileRow.user_personal_data || {};
-            const pComp = profileRow.user_personal_data_complete || {};
+            const rawBase = profileRow.user_personal_data;
+            const rawComp = profileRow.user_personal_data_complete;
+            const pBase = typeof rawBase === 'string' ? JSON.parse(rawBase) : (rawBase || {});
+            const pComp = typeof rawComp === 'string' ? JSON.parse(rawComp) : (rawComp || {});
+            const resolvedPhoto =
+              pComp.fotoBase64 ||
+              pComp.foto ||
+              pComp.avatar ||
+              pComp.avatar_url ||
+              pBase.fotoBase64 ||
+              userAvatarFallback ||
+              '';
             setUserProfile({
               nombre: pBase.nombre || '',
               cargo: pBase.cargo || '',
@@ -300,7 +313,19 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               comentarios: pBase.comentarios || '',
               telefono: pComp.telefono || '',
               ubicacion: pComp.ubicacion || '',
-              fotoBase64: pComp.fotoBase64 || '',
+              fotoBase64: resolvedPhoto,
+              email: userEmail,
+            });
+          } else if (userEmail || userAvatarFallback) {
+            setUserProfile({
+              nombre: '',
+              cargo: '',
+              funcion: '',
+              delegadoPor: '',
+              comentarios: '',
+              telefono: '',
+              ubicacion: '',
+              fotoBase64: userAvatarFallback,
               email: userEmail,
             });
           }

@@ -508,7 +508,7 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
                   }`}
                 >
                   <p className="text-[13px] leading-relaxed mb-3">
-                    Ahora, sube una <strong>foto de perfil</strong> para identificarte en el panel y en las auditorías del sistema:
+                    Ahora, sube una <strong>foto de perfil real</strong> <span className="text-rose-400">*</span> (obligatoria) para identificarte en tu perfil y en las auditorías del sistema:
                   </p>
                   <div className="flex flex-col items-center justify-center gap-3 py-2">
                     {fotoBase64 ? (
@@ -558,17 +558,9 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setChatStep(6)}
-                  className={`px-3 py-1.5 text-xs border rounded-none cursor-pointer transition-colors ${
-                    isDarkMode ? 'border-white/10 text-zinc-400 hover:text-white hover:bg-white/5' : 'border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  Omitir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChatStep(6)}
-                  className={`px-4 py-2 text-xs font-semibold rounded-none border flex items-center gap-1.5 cursor-pointer transition-all ${
+                  onClick={() => fotoBase64 && setChatStep(6)}
+                  disabled={!fotoBase64}
+                  className={`px-4 py-2 text-xs font-semibold rounded-none border flex items-center gap-1.5 cursor-pointer disabled:opacity-40 transition-all ${
                     isDarkMode
                       ? 'bg-white text-zinc-950 font-bold border-white'
                       : 'bg-[#18181b] text-white border-[#18181b]'
