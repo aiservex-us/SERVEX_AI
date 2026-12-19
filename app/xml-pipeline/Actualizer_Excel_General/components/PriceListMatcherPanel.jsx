@@ -1199,7 +1199,13 @@ export default function PriceListMatcherPanel({
                         </li>
                       )}
                       <li>
-                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas ·{' '}
+                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas
+                        {cov?.options_update_mode && cov.options_update_mode !== 'none' && (
+                          <span className={`ml-1 px-1 py-0.5 rounded text-[8.5px] font-semibold border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-200' : 'border-slate-300 bg-white text-slate-700'}`}>
+                            {cov.options_update_mode === 'selective' ? 'Selectiva' : cov.options_update_mode === 'general' ? 'General (%)' : 'Híbrida'}
+                          </span>
+                        )}
+                        {' · '}
                         <span className="font-semibold">Sin cambio:</span> {rawVerified.length}
                       </li>
                       <li>
@@ -1373,7 +1379,14 @@ export default function PriceListMatcherPanel({
                           >
                             {checked ? <CheckSquare className="w-3.5 h-3.5 shrink-0" /> : <Square className="w-3.5 h-3.5 shrink-0 opacity-50" />}
                             <div className="min-w-0">
-                              <div className="font-mono font-bold truncate">{o.xml_sku} · {o.option_column}</div>
+                              <div className="font-mono font-bold truncate flex items-center gap-1.5">
+                                <span className="truncate">{o.xml_sku} · {o.option_column}</span>
+                                {o.option_rule_label && (
+                                  <span className={`px-1 py-0.2 rounded text-[8px] font-sans font-semibold border shrink-0 ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-300' : 'border-slate-300 bg-white text-slate-700'}`}>
+                                    {o.option_rule_label}
+                                  </span>
+                                )}
+                              </div>
                               <div className="opacity-70 truncate">{o.source_ref?.page_or_sheet} · {o.option_hint}</div>
                             </div>
                           </button>
