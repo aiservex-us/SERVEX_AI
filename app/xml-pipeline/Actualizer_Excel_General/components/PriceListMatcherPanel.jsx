@@ -107,6 +107,7 @@ export default function PriceListMatcherPanel({
   const [applyPercentToOptions, setApplyPercentToOptions] = useState(true);
   const [roundingMode, setRoundingMode] = useState('exact'); // 'exact' | 'round' | 'ceil'
   const [mergeWithCurrent, setMergeWithCurrent] = useState(false);
+  const [stagedFiles, setStagedFiles] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [approvedPriceSkus, setApprovedPriceSkus] = useState({});
   const [approvedOptionKeys, setApprovedOptionKeys] = useState({});
@@ -191,7 +192,7 @@ export default function PriceListMatcherPanel({
   }, [sourceMatrixRows, optionColumnsPayload, extraListPriceCols]);
 
   const executeCompileAndReconcile = useCallback(
-    async ({ fileName, fileType, pdfPages = null, sheetMatrices = null }) => {
+    async ({ fileName, fileType, pdfPages = null, sheetMatrices = null, filesBundle = null }) => {
       if (catalogRowsPayload.length === 0) {
         setErrorMsg('No hay productos XML cargados en Export Data Client.');
         return;
@@ -211,6 +212,7 @@ export default function PriceListMatcherPanel({
             file_type: fileType,
             pdf_pages: pdfPages,
             sheet_matrices: sheetMatrices,
+            files_bundle: filesBundle,
             catalog_rows: catalogRowsPayload,
             option_columns: optionColumnsPayload,
           }),
@@ -332,60 +334,95 @@ export default function PriceListMatcherPanel({
     [apiURL, catalogRowsPayload, optionColumnsPayload, getActiveTenantKey, getAuthHeaders, catalogName, onMatchComplete]
   );
 
+  const parseClientFilePayload = useCallback(async (file) => {
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (ext === 'pdf') {
+      const buffer = await file.arrayBuffer();
+      const pages = await extractPdfSpatialPages(buffer);
+      if (!pages.length || pages.every((p) => !p.spans?.length)) {
+        throw new Error('El PDF no contiene texto vectorial legible (puede ser un documento escaneado como imagen).');
+      }
+      return { file_name: file.name, file_type: 'pdf', pdf_pages: pages, sheet_matrices: null };
+    }
+    if (ext === 'xlsx' || ext === 'xls') {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const sheetMatrices = workbook.SheetNames.map((sheetName) => ({
+        sheet_name: sheetName,
+        matrix: XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false }),
+      }));
+      return { file_name: file.name, file_type: 'excel', pdf_pages: null, sheet_matrices: sheetMatrices };
+    }
+    if (ext === 'csv' || ext === 'txt') {
+      const text = await file.text();
+      const parsed = Papa.parse(text, { header: false, skipEmptyLines: true });
+      return {
+        file_name: file.name,
+        file_type: 'csv',
+        pdf_pages: null,
+        sheet_matrices: [{ sheet_name: file.name, matrix: parsed.data || [] }],
+      };
+    }
+    throw new Error('Formato no soportado. Sube un archivo Excel (.xlsx, .xls), .csv o .pdf.');
+  }, []);
+
+  const handleAnalyzeStagedFiles = useCallback(async () => {
+    if (!stagedFiles.length) return;
+    if (stagedFiles.length === 1) {
+      const f = stagedFiles[0];
+      setUploadedFileName(f.file_name);
+      await executeCompileAndReconcile({
+        fileName: f.file_name,
+        fileType: f.file_type,
+        pdfPages: f.pdf_pages,
+        sheetMatrices: f.sheet_matrices,
+      });
+    } else {
+      const combinedName = stagedFiles.map((f) => f.file_name).join(' + ');
+      setUploadedFileName(combinedName);
+      await executeCompileAndReconcile({
+        fileName: combinedName,
+        fileType: stagedFiles[0].file_type,
+        filesBundle: stagedFiles,
+      });
+    }
+    setStagedFiles([]);
+  }, [stagedFiles, executeCompileAndReconcile]);
+
   const handleFile = useCallback(
     async (file) => {
       if (!file) return;
       setErrorMsg('');
-      setIsProcessing(true);
-      if (!mergeWithCurrent) {
-        setReconcileResult(null);
-        setUploadedFileName(file.name);
-      }
       setInjectSummary(null);
 
       try {
-        const ext = (file.name.split('.').pop() || '').toLowerCase();
-
-        if (ext === 'pdf') {
-          const buffer = await file.arrayBuffer();
-          const pages = await extractPdfSpatialPages(buffer);
-          if (!pages.length || pages.every((p) => !p.spans?.length)) {
-            throw new Error('El PDF no contiene texto vectorial legible (puede ser un documento escaneado como imagen).');
-          }
-          await executeCompileAndReconcile({
-            fileName: file.name,
-            fileType: 'pdf',
-            pdfPages: pages,
+        const parsed = await parseClientFilePayload(file);
+        if (!reconcileResult && !mergeWithCurrent) {
+          // Pre-análisis guiado: encolar archivo para confirmar si es único o lleva complemento
+          setStagedFiles((prev) => {
+            const filtered = prev.filter((x) => x.file_name !== parsed.file_name);
+            return [...filtered, parsed];
           });
-        } else if (ext === 'xlsx' || ext === 'xls') {
-          const buffer = await file.arrayBuffer();
-          const workbook = XLSX.read(buffer, { type: 'array' });
-          const sheetMatrices = workbook.SheetNames.map((sheetName) => ({
-            sheet_name: sheetName,
-            matrix: XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false }),
-          }));
-          await executeCompileAndReconcile({
-            fileName: file.name,
-            fileType: 'excel',
-            sheetMatrices,
-          });
-        } else if (ext === 'csv' || ext === 'txt') {
-          const text = await file.text();
-          const parsed = Papa.parse(text, { header: false, skipEmptyLines: true });
-          await executeCompileAndReconcile({
-            fileName: file.name,
-            fileType: 'csv',
-            sheetMatrices: [{ sheet_name: file.name, matrix: parsed.data || [] }],
-          });
-        } else {
-          throw new Error('Formato no soportado. Sube un archivo Excel (.xlsx, .xls), .csv o .pdf.');
+          if (fileInputRef.current) fileInputRef.current.value = '';
+          return;
         }
+
+        if (!mergeWithCurrent) {
+          setReconcileResult(null);
+          setUploadedFileName(file.name);
+        }
+        await executeCompileAndReconcile({
+          fileName: parsed.file_name,
+          fileType: parsed.file_type,
+          pdfPages: parsed.pdf_pages,
+          sheetMatrices: parsed.sheet_matrices,
+        });
       } catch (err) {
         setErrorMsg(err?.message || 'No se pudo leer el archivo del cliente.');
         setIsProcessing(false);
       }
     },
-    [executeCompileAndReconcile]
+    [parseClientFilePayload, reconcileResult, mergeWithCurrent, executeCompileAndReconcile]
   );
 
   const handleDrop = (e) => {
@@ -398,6 +435,7 @@ export default function PriceListMatcherPanel({
 
   const handleReset = () => {
     setUploadedFileName('');
+    setStagedFiles([]);
     setReconcileResult(null);
     setInjectSummary(null);
     setApprovedPriceSkus({});
@@ -723,13 +761,83 @@ export default function PriceListMatcherPanel({
                 </div>
                 <div className="space-y-1">
                   <p className={`text-[12px] font-semibold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                    Arrastra aquí o haz clic para seleccionar archivo
+                    {stagedFiles.length > 0
+                      ? 'Arrastra otro archivo complemento aquí si lo necesitas'
+                      : 'Arrastra aquí o haz clic para seleccionar archivo'}
                   </p>
                   <p className={`text-[10px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                     .PDF · .XLSX · .XLS · .CSV
                   </p>
                 </div>
               </div>
+
+              {stagedFiles.length > 0 && (
+                <div className={`p-3.5 rounded-xl border space-y-3 ${isDarkMode ? 'bg-emerald-500/[0.06] border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'}`}>
+                  <div className="space-y-1">
+                    <div className={`text-[11px] font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
+                      {stagedFiles.length === 1
+                        ? 'Archivo cargado. ¿Solo es este archivo o hay un complemento (Opciones / %)?'
+                        : `${stagedFiles.length} archivos listos para correlación cruzada contra el XML:`}
+                    </div>
+                    <div className="space-y-1">
+                      {stagedFiles.map((sf, idx) => (
+                        <div
+                          key={sf.file_name}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[10.5px] ${
+                            isDarkMode ? 'bg-black/40 border-white/10 text-zinc-200' : 'bg-white border-emerald-200 text-slate-800'
+                          }`}
+                        >
+                          <span className="truncate font-medium">
+                            {idx + 1}. {sf.file_name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setStagedFiles((prev) => prev.filter((x) => x.file_name !== sf.file_name));
+                            }}
+                            className={`p-0.5 rounded hover:bg-white/10 cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
+                            title="Quitar archivo"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleAnalyzeStagedFiles();
+                      }}
+                      className={`flex-1 py-2 px-3 rounded-lg text-[10.5px] font-bold transition-colors cursor-pointer ${
+                        isDarkMode ? 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      }`}
+                    >
+                      {stagedFiles.length === 1
+                        ? 'Solo es este archivo — Analizar ahora'
+                        : `Analizar paquete completo (${stagedFiles.length} archivos)`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        fileInputRef.current?.click();
+                      }}
+                      className={`py-2 px-3 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
+                        isDarkMode
+                          ? 'border-white/20 text-zinc-200 hover:bg-white/10'
+                          : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      + Agregar archivo complemento
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div
