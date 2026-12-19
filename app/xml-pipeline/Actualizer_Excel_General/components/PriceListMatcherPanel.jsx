@@ -752,9 +752,13 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
+                  e.stopPropagation();
                   setIsDragging(true);
                 }}
-                onDragLeave={() => setIsDragging(false)}
+                onDragLeave={(e) => {
+                  e.stopPropagation();
+                  setIsDragging(false);
+                }}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
                 className={`p-6 rounded-xl border-2 border-dashed transition-all cursor-pointer text-center space-y-2.5 ${

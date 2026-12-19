@@ -44,6 +44,10 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onResultsReady
           return;
         }
 
+        // Ceder un frame para mantener fluido el render del chat antes de parsear matrices grandes
+        await new Promise((r) => setTimeout(r, 30));
+        if (!mounted) return;
+
         const firstLine = csvText.split(/\r?\n/)[0] || '';
         const delimiter = firstLine.includes(';') ? ';' : ',';
         const parsed = Papa.parse(csvText, {
@@ -61,11 +65,13 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onResultsReady
           'Catalog';
 
         if (mounted) {
-          setMatrixState({
-            loading: false,
-            headers,
-            rows,
-            catalogName: catName,
+          React.startTransition(() => {
+            setMatrixState({
+              loading: false,
+              headers,
+              rows,
+              catalogName: catName,
+            });
           });
         }
       } catch (_) {

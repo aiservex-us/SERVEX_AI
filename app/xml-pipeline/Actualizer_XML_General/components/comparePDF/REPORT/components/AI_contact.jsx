@@ -5017,11 +5017,22 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     });
   }, [messages, isDarkMode, dbCsvRaw, dbXmlRaw, activeCatalogName, context, renderTool, handleCommandSelect, handleDownloadXml, handleDownloadUpdatedExcel, handleExportDiscrepanciesCsv, handleDownloadAuditPdf, downloadingAuditPdfId, downloadingExcelId, exportingCsvId, handleExecuteXmlInjection, isInjectingXml, onOpenToolPanel]);
 
+  const hasMasterCatalogLoaded = Boolean(dbXmlRaw || dbCsvRaw);
+
   return (
     <div
-      onDragOver={(e) => { e.preventDefault(); setDragActiveXml(true); }}
-      onDragLeave={(e) => { e.preventDefault(); setDragActiveXml(false); }}
+      onDragOver={(e) => {
+        if (hasMasterCatalogLoaded) return;
+        e.preventDefault();
+        setDragActiveXml(true);
+      }}
+      onDragLeave={(e) => {
+        if (hasMasterCatalogLoaded) return;
+        e.preventDefault();
+        setDragActiveXml(false);
+      }}
       onDrop={(e) => {
+        if (hasMasterCatalogLoaded) return;
         e.preventDefault();
         setDragActiveXml(false);
         const file = e.dataTransfer.files?.[0];
@@ -5030,7 +5041,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       className="w-full h-full flex flex-col font-sans text-gray-900 overflow-hidden relative bg-transparent"
     >
       {/* Overlay al arrastrar archivo XML o Matriz CSV */}
-      {dragActiveXml && (
+      {!hasMasterCatalogLoaded && dragActiveXml && (
         <div className="absolute inset-0 z-50 bg-[#09090b]/80 backdrop-blur-md border-2 border-dashed border-white/40 rounded-xl flex flex-col items-center justify-center pointer-events-none p-6 animate-fadeIn">
           <UploadCloud size={56} className="text-white animate-bounce mb-3" />
           <h3 className="text-base sm:text-lg font-bold text-white tracking-wide">Drop your master XML file or CSV Matrix here</h3>

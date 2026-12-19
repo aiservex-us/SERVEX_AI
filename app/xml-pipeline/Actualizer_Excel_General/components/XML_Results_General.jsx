@@ -428,8 +428,9 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
         setXmlBaseName(detectedBaseName);
       }
 
-      // Fallback 1: Si no hay XML pero existe csv_raw en la BD, desglosar e inicializar la matriz al instante
+      // Fallback 1: Si no hay XML pero existe csv_raw en la BD, desglosar e inicializar la matriz sin bloquear el hilo UI
       if (!rawXmlStr && existingCsvRaw && existingCsvRaw.trim()) {
+        await new Promise((r) => setTimeout(r, 16));
         const parsedCsv = Papa.parse(existingCsvRaw.trim(), { header: true, skipEmptyLines: true });
         if (parsedCsv.data && parsedCsv.data.length > 0) {
           const headers = parsedCsv.meta.fields || Object.keys(parsedCsv.data[0]);
@@ -442,11 +443,13 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
             });
             return clean;
           });
-          setMatrixHeaders(headers);
-          setProducts(sanitizedRows);
-          setTotalProductsInXml(sanitizedRows.length);
-          setProcessedIndex(sanitizedRows.length);
-          setLoading(false);
+          React.startTransition(() => {
+            setMatrixHeaders(headers);
+            setProducts(sanitizedRows);
+            setTotalProductsInXml(sanitizedRows.length);
+            setProcessedIndex(sanitizedRows.length);
+            setLoading(false);
+          });
           return;
         }
       }
@@ -483,6 +486,7 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
 
       if (!rawXmlStr) {
         if (existingCsvRaw && existingCsvRaw.trim()) {
+          await new Promise((r) => setTimeout(r, 16));
           const parsedCsv = Papa.parse(existingCsvRaw.trim(), { header: true, skipEmptyLines: true });
           if (parsedCsv.data && parsedCsv.data.length > 0) {
             const headers = parsedCsv.meta.fields || Object.keys(parsedCsv.data[0]);
@@ -495,11 +499,13 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
               });
               return clean;
             });
-            setMatrixHeaders(headers);
-            setProducts(sanitizedRows);
-            setTotalProductsInXml(sanitizedRows.length);
-            setProcessedIndex(sanitizedRows.length);
-            setLoading(false);
+            React.startTransition(() => {
+              setMatrixHeaders(headers);
+              setProducts(sanitizedRows);
+              setTotalProductsInXml(sanitizedRows.length);
+              setProcessedIndex(sanitizedRows.length);
+              setLoading(false);
+            });
             return;
           }
         }
