@@ -902,7 +902,7 @@ export default function PriceListMatcherPanel({
                           (o) => approvedOptionKeys[`${o.xml_sku}::${o.option_column}`]
                         );
                         const canonicalExtraPriceUpdates = (rec?.extra_price_updates || []).filter(
-                          (ep) => approvedPriceSkus[ep.xml_sku] !== false
+                          (ep) => approvedPriceSkus[ep.xml_sku] && !ep.extreme_change
                         );
                         const res = onInjectToMatrix([], [], {
                           protectZeroOptions,

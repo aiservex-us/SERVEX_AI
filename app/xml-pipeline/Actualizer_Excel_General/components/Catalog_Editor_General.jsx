@@ -2706,9 +2706,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         for (const [optCol, optVal] of Object.entries(mergedOptions)) {
           if (!(optCol in updatedRow)) continue;
-          const currOptNum = parseFloat(String(updatedRow[optCol] ?? '').trim());
-          // Regla CET de protección de acabados estándar $0
-          if (protectZeroOptions && (!Number.isNaN(currOptNum) ? currOptNum === 0 : String(updatedRow[optCol] ?? '').trim() === '0')) {
+          const currOptStr = String(updatedRow[optCol] ?? '').trim();
+          const currOptNum = parseFloat(currOptStr);
+          // Regla CET de protección de acabados estándar $0 o inactivos ('')
+          if (protectZeroOptions && (currOptStr === '' || currOptStr === '0' || (!Number.isNaN(currOptNum) && currOptNum === 0))) {
             if (parseFloat(optVal) !== 0) {
               protectedZeroCells += 1;
             }
