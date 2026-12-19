@@ -510,9 +510,15 @@ function AiCatalogIngestionReport({
 
       {/* ── CONCLUSIÓN Y BARRA DE ACCIÓN RÁPIDA DE LA IA ── */}
       <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-lg border space-y-3 transition-colors`}>
-        <p className={`text-[13px] ${isDarkMode ? 'text-zinc-300' : 'text-gray-700'} leading-relaxed`}>
-          The master catalog is ready in memory and registered in <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Historial de Procesos &amp; Catálogos</strong>. You can query products directly in this chat or preview the XML catalog in matrix format:
-        </p>
+        <div className="space-y-1.5">
+          <p className={`text-[13px] ${isDarkMode ? 'text-zinc-200' : 'text-gray-800'} leading-relaxed`}>
+            He completado la desestructuración del catálogo XML en memoria, indexando sus modelos base, familias estructurales y recargos comerciales, y dejé su respaldo registrado en{' '}
+            <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Historial de Procesos &amp; Catálogos</strong>.
+          </p>
+          <p className={`text-[12.5px] ${isDarkMode ? 'text-zinc-400' : 'text-gray-600'} leading-relaxed`}>
+            El siguiente paso es transformar esta estructura XML a su tabla editable para que puedas revisar los SKUs y cargar tus Price Lists de actualización. Haz clic abajo para generar la vista previa en matriz:
+          </p>
+        </div>
 
         {/* Barra de Acción Rápida: únicamente /exportCETcsv */}
         <div className="flex items-center gap-2 flex-wrap pt-0.5">

@@ -4549,39 +4549,46 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                                 : 'bg-white border-zinc-300 text-zinc-900 shadow-sm'
                                 }`}
                             >
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                                <div>
+                              <div className="flex flex-col gap-3.5">
+                                <div className="space-y-2">
                                   <div className="flex items-center gap-2">
                                     <div className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
                                     <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-200' : 'text-zinc-800'}`}>
-                                      Step 2 of 2: XML Catalog Injection
+                                      Step 2 of 2: XML Catalog Injection · Acción Crítica
                                     </span>
                                   </div>
-                                  <p className={`text-[11.5px] mt-1 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                                    Audited and cross-referenced {msg.comparisonReport.detected_changes.length} commercial modifications. Click to inject these changes into the master XML file (<span className="font-mono text-zinc-300">xml_actualizer_raw</span>) while preserving CET structure and namespaces.
+                                  <p className={`text-[12px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
+                                    He completado la auditoría comparativa entre tu matriz base original y la matriz actualizada, validando{' '}
+                                    <strong className={isDarkMode ? 'text-white' : 'text-zinc-950'}>{msg.comparisonReport.detected_changes.length} modificaciones comerciales</strong>.{' '}
+                                    Hasta este punto los cambios viven únicamente en la matriz editable; tu archivo XML maestro aún conserva los precios anteriores.
+                                  </p>
+                                  <p className={`text-[11.5px] leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
+                                    Este es el <strong>paso crítico</strong> para cerrar el proceso: si deseas actualizar el XML definitivo e integrarlo a <strong>CET Designer</strong> (generando <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`}>xml_actualizer_raw</span> con sus namespaces, <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`}>FeatureRef</span> y aislamiento de opciones intactos), haz clic en el botón:
                                   </p>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleExecuteXmlInjection(msg.comparisonReport)}
-                                  disabled={isInjectingXml}
-                                  className={`px-4 py-2.5 rounded-md text-xs font-mono font-bold tracking-wider uppercase inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${isDarkMode
-                                    ? 'bg-white hover:bg-zinc-200 text-zinc-950 disabled:bg-zinc-700 disabled:text-zinc-400'
-                                    : 'bg-zinc-950 hover:bg-zinc-800 text-white disabled:bg-zinc-300 disabled:text-zinc-500'
-                                    }`}
-                                >
-                                  {isInjectingXml ? (
-                                    <>
-                                      <RefreshCw size={13} className="animate-spin" />
-                                      <span>Injecting into XML...</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Zap size={13} />
-                                      <span>Inject {msg.comparisonReport.detected_changes.length} Changes into XML</span>
-                                    </>
-                                  )}
-                                </button>
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleExecuteXmlInjection(msg.comparisonReport)}
+                                    disabled={isInjectingXml}
+                                    className={`px-4 py-2.5 rounded-md text-xs font-mono font-bold tracking-wider uppercase inline-flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 ${isDarkMode
+                                      ? 'bg-white hover:bg-zinc-200 text-zinc-950 disabled:bg-zinc-700 disabled:text-zinc-400'
+                                      : 'bg-zinc-950 hover:bg-zinc-800 text-white disabled:bg-zinc-300 disabled:text-zinc-500'
+                                      }`}
+                                  >
+                                    {isInjectingXml ? (
+                                      <>
+                                        <RefreshCw size={13} className="animate-spin" />
+                                        <span>Injecting into XML...</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Zap size={13} />
+                                        <span>Inject {msg.comparisonReport.detected_changes.length} Changes into XML</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
                               </div>
                             </motion.div>
                           )}
