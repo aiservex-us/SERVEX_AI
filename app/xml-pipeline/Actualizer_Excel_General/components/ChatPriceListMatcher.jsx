@@ -18,7 +18,7 @@ import {
 } from '@/app/lib/supabaseClient';
 import { vaultGet, vaultSet } from '@/app/lib/localVault';
 import { getActiveChatSessionIdSync } from '@/app/lib/chatSessionsClient';
-import { BASE_HEADERS } from '@/app/lib/xmlMatrixParser';
+import { BASE_HEADERS, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 import { recordClientAction } from '@/app/lib/trackingClient';
 
 const _chatMatcherMemCache = new Map();
@@ -93,18 +93,47 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
       try {
         const tenantKey = getActiveTenantKeySync();
         const cacheKey = getCacheKey(tenantKey);
+        const currentSessionId = getActiveChatSessionIdSync() || '';
+        const currentHistId = getActiveProcessHistoryIdSync();
 
-        const [rawSource, localCachedReconcile] = await Promise.all([
-          (async () =>
+        const [localCachedReconcile, resolvedHistId] = await Promise.all([
+          typeof window !== 'undefined' ? vaultGet(cacheKey).catch(() => null) : null,
+          currentHistId ? Promise.resolve(currentHistId) : resolveActiveHistoryId(currentSessionId),
+        ]);
+
+        let rawSource = '';
+        let histCatalogName = '';
+        let histPlUrl = null;
+        let histPlFiles = [];
+
+        // 1. Fuente prioritaria por chat/proceso: fila propia en ClientsSERVEX_Process_History
+        if (resolvedHistId) {
+          try {
+            const { data: histRow } = await supabase
+              .from('ClientsSERVEX_Process_History')
+              .select('csv_edit_raw, csv_new_raw, csv_raw, file_name, xml_name, pricelist_reconcile_url, pricelist_files')
+              .eq('id', Number(resolvedHistId))
+              .maybeSingle();
+            if (histRow) {
+              rawSource = histRow.csv_edit_raw || histRow.csv_new_raw || histRow.csv_raw || '';
+              histCatalogName = histRow.file_name || histRow.xml_name || '';
+              histPlUrl = histRow.pricelist_reconcile_url || null;
+              histPlFiles = Array.isArray(histRow.pricelist_files) ? histRow.pricelist_files : [];
+            }
+          } catch (_) {}
+        }
+
+        // 2. Fallback al workspace activo solo si el proceso aún no tiene matriz en historial
+        if (!rawSource) {
+          rawSource =
             (typeof window !== 'undefined' && (await vaultGet(`csv_edit_raw_${tenantKey}`))) ||
             (typeof window !== 'undefined' && localStorage.getItem(`csv_edit_raw_${tenantKey}`)) ||
             (typeof window !== 'undefined' && sessionStorage.getItem('csv_edit_raw')) ||
             (typeof window !== 'undefined' && (await vaultGet(`csv_raw_${tenantKey}`))) ||
             (typeof window !== 'undefined' && localStorage.getItem(`csv_raw_${tenantKey}`)) ||
             (typeof window !== 'undefined' && sessionStorage.getItem('csv_raw')) ||
-            '')(),
-          typeof window !== 'undefined' ? vaultGet(cacheKey).catch(() => null) : null,
-        ]);
+            '';
+        }
 
         const csvText = rawSource ? await resolveStorageContent(rawSource) : '';
         const firstLine = csvText ? csvText.split(/\r?\n/)[0] || '' : '';
@@ -120,13 +149,12 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
         const headers = parsed.meta?.fields || [];
         const rows = parsed.data || [];
         const catName =
+          histCatalogName ||
           (typeof window !== 'undefined' &&
             (localStorage.getItem(`active_catalog_name_${tenantKey}`) ||
               sessionStorage.getItem('active_catalog_name'))) ||
           'Catalog';
 
-        const currentSessionId = getActiveChatSessionIdSync() || '';
-        const currentHistId = getActiveProcessHistoryIdSync();
         const currentSkuCount = rows.length;
 
         const isCompatibleReconcile = (candidate) => {
@@ -178,6 +206,9 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
             if (sessPlState?.pricelist_reconcile_url) {
               candidateUrl = sessPlState.pricelist_reconcile_url;
               candidateFiles = Array.isArray(sessPlState.pricelist_files) ? sessPlState.pricelist_files : [];
+            } else if (histPlUrl) {
+              candidateUrl = histPlUrl;
+              candidateFiles = histPlFiles;
             } else if (resolvedHistId) {
               const { data: histRow } = await supabase
                 .from('ClientsSERVEX_Process_History')
@@ -486,7 +517,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
     setSyncNotice('Guardando cambios en Export Data Client...');
     try {
       const resolvedTenant = await getActiveTenantKey();
-      const activeHistId = getActiveProcessHistoryIdSync();
+      const activeHistId = await resolveActiveHistoryId(getActiveChatSessionIdSync() || '');
       let csvValueToPersist = csvString;
 
       const shouldUploadToBucket = activeHistId ? csvString.length > 12_000 : csvString.length > 200_000;
@@ -873,14 +904,32 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
               </div>
             </div>
 
-            {/* Tabla scrollable de matriz actualizada */}
-            <div className="overflow-x-auto max-h-[420px] overflow-y-auto custom-scrollbar">
-              <table className="w-full text-left border-collapse text-[10.5px]">
-                <thead className={`sticky top-0 z-10 ${isDarkMode ? 'bg-zinc-950 text-zinc-300 border-b border-white/10' : 'bg-slate-100 text-slate-700 border-b border-slate-200'}`}>
+            {/* Tabla scrollable de matriz actualizada (mismo formato Export Data Client) */}
+            <div
+              className={`alysa-x-scroll custom-scrollbar w-full max-w-full min-w-0 overflow-x-auto pb-1.5 relative max-h-[380px] ${
+                isDarkMode ? 'bg-transparent' : 'alysa-light-scroll bg-white/90'
+              }`}
+            >
+              <table className="table-auto border-collapse text-left text-[10px] w-max min-w-full bg-transparent">
+                <thead className={`sticky top-0 z-20 backdrop-blur-md border-b ${
+                  isDarkMode ? 'bg-zinc-900/90 border-white/10' : 'bg-slate-100/95 border-slate-200'
+                }`}>
                   <tr>
+                    <th className={`w-9 px-2 py-2 text-center text-[9px] font-bold uppercase tracking-wider sticky left-0 z-30 border-r border-b select-none ${
+                      isDarkMode
+                        ? 'text-zinc-400 bg-zinc-900/95 border-white/10'
+                        : 'text-slate-500 bg-slate-100/95 border-slate-200'
+                    }`}>
+                      #
+                    </th>
                     {matrixState.headers.map((h) => (
-                      <th key={h} className="px-2.5 py-2 font-mono font-semibold whitespace-nowrap">
-                        {h}
+                      <th
+                        key={h}
+                        className={`px-3 py-2 text-[10px] font-bold border-r border-b whitespace-nowrap uppercase tracking-wider select-none ${
+                          isDarkMode ? 'text-zinc-300 border-white/10' : 'text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {h || '(Empty)'}
                       </th>
                     ))}
                   </tr>
@@ -895,25 +944,42 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
                         className={
                           isUpdatedRow
                             ? isDarkMode
-                              ? 'bg-emerald-500/[0.07] hover:bg-emerald-500/[0.12]'
-                              : 'bg-emerald-50/70 hover:bg-emerald-100/70'
+                              ? 'bg-emerald-500/[0.08] hover:bg-emerald-500/[0.14]'
+                              : 'bg-emerald-50/80 hover:bg-emerald-100/70'
                             : isDarkMode
-                              ? 'hover:bg-white/[0.03]'
-                              : 'hover:bg-slate-50'
+                              ? 'hover:bg-white/[0.04]'
+                              : 'hover:bg-slate-50/80'
                         }
                       >
+                        <td className={`px-2 py-1.5 text-center text-[9.5px] font-bold border-r border-b sticky left-0 z-10 font-mono select-none ${
+                          isDarkMode
+                            ? 'text-zinc-400 border-white/5 bg-zinc-900/90'
+                            : 'text-slate-500 border-slate-100 bg-slate-50/95'
+                        }`}>
+                          {rIdx + 1}
+                        </td>
                         {matrixState.headers.map((h) => {
                           const rawVal = row?.[h];
-                          const valStr = rawVal !== undefined && rawVal !== null && rawVal !== '' ? String(rawVal) : '';
-                          const isPriceCol = h === 'List Price' || h.startsWith('List Price ') || !BASE_HEADERS.includes(h);
-                          const displayVal = valStr ? (isPriceCol && /^\d+(\.\d+)?$/.test(valStr) ? `$${valStr}` : valStr) : '—';
+                          let valStr = rawVal !== undefined && rawVal !== null && rawVal !== '' ? String(rawVal) : '';
+                          if (!BASE_HEADERS.includes(h) && (valStr === '0' || Number(valStr) === 0)) {
+                            valStr = '';
+                          }
+                          const isBaseP = isBasePriceColumn(h);
+                          const isOptP = !BASE_HEADERS.includes(h);
+                          const displayVal = valStr
+                            ? (isBaseP || isOptP) && /^\d+(\.\d+)?$/.test(valStr)
+                              ? `$${Number(valStr).toLocaleString()}`
+                              : valStr
+                            : '';
                           return (
                             <td
                               key={h}
-                              className={`px-2.5 py-1.5 whitespace-nowrap ${
+                              className={`px-3 py-1.5 border-r border-b whitespace-nowrap ${
+                                isDarkMode ? 'border-white/5' : 'border-slate-100'
+                              } ${
                                 h === 'Model #'
                                   ? 'font-mono font-semibold'
-                                  : isPriceCol && valStr
+                                  : (isBaseP || isOptP) && valStr
                                     ? `font-mono ${isUpdatedRow ? (isDarkMode ? 'text-emerald-300 font-bold' : 'text-emerald-700 font-bold') : ''}`
                                     : ''
                               }`}
