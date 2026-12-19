@@ -55,7 +55,6 @@ import * as XLSX from 'xlsx';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import AlysaWordmark from '@/app/xml-pipeline/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
-import PriceListMatcherPanel from './PriceListMatcherPanel';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 import {
@@ -235,7 +234,6 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   const [chatInputUi, setChatInputUi] = useState('');
   const [chatMessages, setChatMessages] = useState([]);
   const [isMcpThinking, setIsMcpThinking] = useState(false);
-  const [rightPanelMode, setRightPanelMode] = useState('matcher'); // 'matcher' | 'chat'
   const [mcpActiveSkuFilter, setMcpActiveSkuFilter] = useState(null);
   const [selectedFamilyFilter, setSelectedFamilyFilter] = useState('');
   const [selectedTypologyFilter, setSelectedTypologyFilter] = useState('');
@@ -3597,99 +3595,14 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           )}
         </div>
 
-        {/* ── COLUMNA DERECHA: PRICE LIST SKU MATCHER + CHAT ALYSA (RESIZABLE HASTA 50VW) ── */}
+        {/* ── COLUMNA DERECHA: CHAT ALYSA (RESIZABLE HASTA 50VW) ── */}
         <aside
           style={isLgScreen ? { width: `${chatWidthPercent}%` } : undefined}
           className={`w-full shrink-0 h-[340px] lg:h-full border-t lg:border-t-0 flex flex-col overflow-hidden relative ${
             isDarkMode ? 'bg-transparent' : 'bg-white/60'
           }`}
         >
-          {/* Selector superior sobre el recuadro para alternar entre Price List Matcher y Chat Alysa */}
-          <div
-            className={`px-3 py-1.5 border-b flex items-center gap-1 shrink-0 ${
-              isDarkMode ? 'border-white/10 bg-zinc-950/70' : 'border-slate-200 bg-slate-100/80'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => setRightPanelMode('matcher')}
-              className={`flex-1 py-1 px-2 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                rightPanelMode === 'matcher'
-                  ? isDarkMode
-                    ? 'bg-white text-zinc-950 font-bold'
-                    : 'bg-[#18181b] text-white font-bold'
-                  : isDarkMode
-                    ? 'text-zinc-400 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Price List Matcher
-            </button>
-            <button
-              type="button"
-              onClick={() => setRightPanelMode('chat')}
-              className={`flex-1 py-1 px-2 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                rightPanelMode === 'chat'
-                  ? isDarkMode
-                    ? 'bg-white text-zinc-950 font-bold'
-                    : 'bg-[#18181b] text-white font-bold'
-                  : isDarkMode
-                    ? 'text-zinc-400 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Chat Alysa (MCP)
-            </button>
-          </div>
-
-          {rightPanelMode === 'matcher' ? (
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-              <PriceListMatcherPanel
-                key={initialMatcherPayload?.fileName || 'default'}
-                isDarkMode={isDarkMode}
-                initialReconcileResult={initialMatcherPayload?.data || null}
-                initialFileName={initialMatcherPayload?.fileName || ''}
-                apiURL={apiURL}
-                getAuthHeaders={getAuthHeaders}
-                getActiveTenantKey={getActiveTenantKey}
-                catalogName={catalogName}
-                matrixHeaders={headers}
-                baseRows={baseRows}
-                editRows={editRows}
-                mcpActiveSkuFilter={mcpActiveSkuFilter}
-                onApplySkuFilter={(skus, label) => {
-                  if (!Array.isArray(skus) || skus.length === 0) return;
-                  setMcpActiveSkuFilter({
-                    label: label || `Price List (${skus.length} SKUs)`,
-                    targetCol: null,
-                    skuSet: new Set(skus)
-                  });
-                }}
-                onClearSkuFilter={() => {
-                  setMcpActiveSkuFilter(null);
-                }}
-                onMatchComplete={(skus) => {
-                  if (Array.isArray(skus) && skus.length > 0) {
-                    setPriceListMatchedSkuSet(new Set(skus));
-                  } else {
-                    setPriceListMatchedSkuSet(null);
-                    setFilterMode((prev) => (prev === 'pricelist_matches' ? 'all' : prev));
-                  }
-                }}
-                onInjectToMatrix={handleInjectPriceListMatches}
-                canUndoInject={canUndoPriceListInject}
-                onUndoInject={handleUndoPriceListInject}
-                onOpenAlysaChat={(summaryPrompt) => {
-                  setRightPanelMode('chat');
-                  if (summaryPrompt) {
-                    setChatInputUi(summaryPrompt);
-                  }
-                }}
-              />
-            </div>
-          ) : (
-            <>
-              {/* Área de mensajes del chat conectado al MCP del Backend */}
+          {/* Área de mensajes del chat conectado al MCP del Backend */}
               <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-4 space-y-3.5 custom-scrollbar select-text cursor-text">
                 <div className="flex items-start gap-2.5">
                   <div className="flex-shrink-0 flex items-center justify-center pt-0.5">
@@ -3818,8 +3731,6 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
                   </div>
                 </div>
               </footer>
-            </>
-          )}
         </aside>
       </div>
 
