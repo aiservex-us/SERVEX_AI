@@ -112,6 +112,21 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
 
   const handleSubmit = async () => {
     if (!currentUser) return;
+    if (
+      !nombre.trim() ||
+      nombre.trim().length < 3 ||
+      !cargo.trim() ||
+      !delegadoPor.trim() ||
+      !funcion.trim() ||
+      !telefono.trim() ||
+      telefono.trim().length < 6 ||
+      !ubicacion.trim()
+    ) {
+      setErrorMsg(
+        'Todos los campos de identidad, cargo, teléfono y ubicación son obligatorios y deben corresponder a tus datos reales para poder avanzar.'
+      );
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg('');
     try {
@@ -221,7 +236,10 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
                     Hola, soy <strong>Alysa</strong>. Te doy la bienvenida a <strong>SERVEX AI</strong>.
                   </p>
                   <p className={`text-[12.5px] leading-relaxed mt-2.5 ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-                    Antes de ingresar al pipeline y comenzar a operar con el catálogo, necesitamos configurar tu ficha de perfil por <strong>única vez</strong> para vincular tu actividad y auditorías en el sistema. ¿Comenzamos?
+                    Antes de ingresar al pipeline y comenzar a operar con el catálogo, necesitamos configurar tu ficha de perfil por <strong>única vez</strong>.
+                  </p>
+                  <p className={`text-[11.5px] leading-relaxed mt-2 p-2.5 border ${isDarkMode ? 'bg-amber-500/10 border-amber-400/25 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                    <strong>Importante:</strong> Todos los datos solicitados son <strong>obligatorios</strong> y deben ser <strong>tus datos reales</strong> (nombre, cargo, teléfono y sede), ya que quedan vinculados directamente a las auditorías y registros oficiales de Servex Copilot.
                   </p>
                 </div>
               </div>
@@ -258,20 +276,21 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
                   }`}
                 >
                   <p className="text-[13px] leading-relaxed mb-3">
-                    Primero que todo, <strong>¿Cuál es tu nombre completo?</strong>
+                    Primero que todo, <strong>¿Cuál es tu nombre completo real?</strong> <span className="text-rose-400">*</span>
                   </p>
                   <input
                     autoFocus
+                    required
                     type="text"
                     value={nombre}
                     onChange={(e) => setNombre(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && nombre.trim() && setChatStep(2)}
+                    onKeyDown={(e) => e.key === 'Enter' && nombre.trim().length >= 3 && setChatStep(2)}
                     className={`w-full border px-3.5 py-2.5 text-xs rounded-none outline-none transition-all ${
                       isDarkMode
                         ? 'bg-white/[0.04] border-white/20 text-white placeholder-zinc-500 focus:border-white/60 focus:bg-white/[0.08]'
                         : 'bg-white/60 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-slate-600 focus:bg-white/80'
                     }`}
-                    placeholder="Ej. Juan Pérez..."
+                    placeholder="Ej. Juan Pérez (nombre y apellido reales)..."
                   />
                 </div>
               </div>
@@ -577,11 +596,15 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
                       : 'bg-transparent border-slate-300 text-slate-800'
                   }`}
                 >
-                  <p className="text-[13px] leading-relaxed mb-3">
-                    Por último, información complementaria (opcional) y notas:
+                  <p className="text-[13px] leading-relaxed mb-1.5">
+                    Por último, ingresa tus <strong>datos reales de contacto y ubicación</strong> (obligatorios para avanzar):
+                  </p>
+                  <p className={`text-[11px] mb-3 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    Estos datos deben ser reales y verificables para soporte y trazabilidad operativa.
                   </p>
                   <div className="space-y-2.5">
                     <input
+                      required
                       type="text"
                       value={telefono}
                       onChange={(e) => setTelefono(e.target.value)}
@@ -590,9 +613,10 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
                           ? 'bg-white/[0.04] border-white/20 text-white placeholder-zinc-500 focus:border-white/50 focus:bg-white/[0.08]'
                           : 'bg-white/60 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-slate-500 focus:bg-white/80'
                       }`}
-                      placeholder="Teléfono (Ej. +1 555 123-4567)"
+                      placeholder="Teléfono real * (Ej. +1 555 123-4567)"
                     />
                     <input
+                      required
                       type="text"
                       value={ubicacion}
                       onChange={(e) => setUbicacion(e.target.value)}
@@ -601,7 +625,7 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
                           ? 'bg-white/[0.04] border-white/20 text-white placeholder-zinc-500 focus:border-white/50 focus:bg-white/[0.08]'
                           : 'bg-white/60 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-slate-500 focus:bg-white/80'
                       }`}
-                      placeholder="Ubicación / Sede (Ej. HQ - Servex)"
+                      placeholder="Ubicación / Sede real * (Ej. HQ - Servex)"
                     />
                     <input
                       type="text"
@@ -612,7 +636,7 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
                           ? 'bg-white/[0.04] border-white/20 text-white placeholder-zinc-500 focus:border-white/50 focus:bg-white/[0.08]'
                           : 'bg-white/60 border-slate-300 text-slate-900 placeholder-slate-400 focus:border-slate-500 focus:bg-white/80'
                       }`}
-                      placeholder="Comentarios adicionales o notas..."
+                      placeholder="Comentarios adicionales o notas (opcional)..."
                     />
                   </div>
                 </div>
@@ -636,7 +660,15 @@ export default function GlobalOnboarding({ children, isDarkMode = true }) {
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={isSubmitting}
+                disabled={
+                  isSubmitting ||
+                  nombre.trim().length < 3 ||
+                  !cargo.trim() ||
+                  !delegadoPor.trim() ||
+                  !funcion.trim() ||
+                  telefono.trim().length < 6 ||
+                  !ubicacion.trim()
+                }
                 className={`px-5 py-2.5 text-xs font-semibold rounded-none border flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-all ${
                   isDarkMode
                     ? 'bg-emerald-500 text-zinc-950 font-bold border-emerald-400 hover:bg-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.3)]'

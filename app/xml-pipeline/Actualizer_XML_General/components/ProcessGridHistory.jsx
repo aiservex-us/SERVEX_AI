@@ -21,7 +21,11 @@ import {
   X,
   FileSpreadsheet,
   MessageSquare,
-  ShieldCheck
+  ShieldCheck,
+  User,
+  Phone,
+  MapPin,
+  Briefcase
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -261,6 +265,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
   const [downloadingKey, setDownloadingKey] = useState(null);
   const [hasMoreHistory, setHasMoreHistory] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [userProfile, setUserProfile] = useState(null);
   const PAGE_SIZE = 30;
 
   const fetchGridData = useCallback(async () => {
@@ -268,10 +273,37 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
     try {
       const tenantKey = await getActiveTenantKey();
       let userId = getActiveUserIdSync();
-      if (!userId) {
+      let userEmail = '';
+      try {
+        const { data: sData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
+        if (!userId) userId = sData?.session?.user?.id || null;
+        userEmail = sData?.session?.user?.email || '';
+      } catch (_) {}
+
+      // 0. Consultar ficha de perfil del usuario en AI_Users
+      if (userId) {
         try {
-          const { data: sData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
-          userId = sData?.session?.user?.id || null;
+          const { data: profileRow } = await supabase
+            .from('AI_Users')
+            .select('user_personal_data, user_personal_data_complete')
+            .eq('user_id', userId)
+            .limit(1)
+            .maybeSingle();
+          if (profileRow) {
+            const pBase = profileRow.user_personal_data || {};
+            const pComp = profileRow.user_personal_data_complete || {};
+            setUserProfile({
+              nombre: pBase.nombre || '',
+              cargo: pBase.cargo || '',
+              funcion: pBase.funcion || pComp.descripcion || '',
+              delegadoPor: pBase.delegado_por || '',
+              comentarios: pBase.comentarios || '',
+              telefono: pComp.telefono || '',
+              ubicacion: pComp.ubicacion || '',
+              fotoBase64: pComp.fotoBase64 || '',
+              email: userEmail,
+            });
+          }
         } catch (_) {}
       }
 
@@ -1149,8 +1181,132 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
               </div>
             </div>
           ) : (
-            /* ── GRILLA DE CATÁLOGOS AL 90% DEL ANCHO CON ESTILO Y ANIMACIÓN TOPOGRAPHY DEL HOME ── */
+            /* ── PERFIL OPERATIVO + GRILLA DE CATÁLOGOS AL 90% DEL ANCHO ── */
             <div className="w-full min-w-0 flex flex-col gap-6">
+              {userProfile && (userProfile.nombre || userProfile.cargo || userProfile.email) && (
+                <section
+                  className={`relative w-full border rounded-none p-5 sm:p-6 transition-colors ${
+                    isDarkMode
+                      ? 'bg-[#09090b]/85 border-white/15 text-zinc-100 shadow-[0_12px_32px_rgba(0,0,0,0.45)]'
+                      : 'bg-white border-slate-200/90 text-slate-900 shadow-sm'
+                  }`}
+                >
+                  {/* Esquinas arquitectónicas */}
+                  <span className={`absolute top-0 left-0 w-3 h-3 border-t border-l pointer-events-none ${isDarkMode ? 'border-white/50' : 'border-slate-400'}`} />
+                  <span className={`absolute top-0 right-0 w-3 h-3 border-t border-r pointer-events-none ${isDarkMode ? 'border-white/50' : 'border-slate-400'}`} />
+                  <span className={`absolute bottom-0 left-0 w-3 h-3 border-b border-l pointer-events-none ${isDarkMode ? 'border-white/50' : 'border-slate-400'}`} />
+                  <span className={`absolute bottom-0 right-0 w-3 h-3 border-b border-r pointer-events-none ${isDarkMode ? 'border-white/50' : 'border-slate-400'}`} />
+
+                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-5">
+                    {/* Identidad principal */}
+                    <div className="flex items-start gap-4 min-w-0">
+                      <div
+                        className={`w-14 h-14 sm:w-16 sm:h-16 shrink-0 border rounded-none overflow-hidden flex items-center justify-center font-mono font-bold text-lg ${
+                          isDarkMode
+                            ? 'bg-white/5 border-white/20 text-white'
+                            : 'bg-slate-100 border-slate-300 text-slate-900'
+                        }`}
+                      >
+                        {userProfile.fotoBase64 ? (
+                          <img src={userProfile.fotoBase64} alt={userProfile.nombre || 'Profile'} className="w-full h-full object-cover" />
+                        ) : (
+                          <span>{(userProfile.nombre || userProfile.email || 'U').trim().charAt(0).toUpperCase()}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`text-[9.5px] font-mono font-bold uppercase tracking-widest px-2 py-0.5 border ${isDarkMode ? 'bg-white text-zinc-950 border-white' : 'bg-slate-900 text-white border-slate-900'}`}>
+                            Operational Profile
+                          </span>
+                          {userProfile.email && (
+                            <span className={`text-[10.5px] font-mono truncate ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                              {userProfile.email}
+                            </span>
+                          )}
+                        </div>
+                        <h2 className={`text-base sm:text-lg font-bold tracking-tight truncate ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {userProfile.nombre || 'Servex Operator'}
+                        </h2>
+                        {userProfile.cargo && (
+                          <p className={`text-xs font-mono flex items-center gap-1.5 ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                            <Briefcase size={12} className="shrink-0 opacity-75" />
+                            <span>{userProfile.cargo}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Resumen numérico del portafolio del perfil */}
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className={`px-3.5 py-2 border rounded-none text-right ${isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                        <div className={`text-[9px] font-mono uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                          Catalogs
+                        </div>
+                        <div className={`text-base font-mono font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {normalizedProcesses.length}
+                        </div>
+                      </div>
+                      <div className={`px-3.5 py-2 border rounded-none text-right ${isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                        <div className={`text-[9px] font-mono uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                          Certified
+                        </div>
+                        <div className={`text-base font-mono font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {normalizedProcesses.filter((p) => p.isCompleted).length}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Ficha completa de datos ingresados en el onboarding */}
+                  <div className={`mt-4 pt-4 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-[11px] ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+                    <div className="min-w-0">
+                      <span className={`text-[9.5px] font-mono uppercase tracking-wider flex items-center gap-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                        <User size={10} /> Delegated by
+                      </span>
+                      <p className={`font-medium mt-0.5 truncate ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
+                        {userProfile.delegadoPor || '—'}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <span className={`text-[9.5px] font-mono uppercase tracking-wider flex items-center gap-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                        <Phone size={10} /> Phone
+                      </span>
+                      <p className={`font-mono mt-0.5 truncate ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
+                        {userProfile.telefono || '—'}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <span className={`text-[9.5px] font-mono uppercase tracking-wider flex items-center gap-1 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                        <MapPin size={10} /> Location / HQ
+                      </span>
+                      <p className={`font-medium mt-0.5 truncate ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
+                        {userProfile.ubicacion || '—'}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <span className={`text-[9.5px] font-mono uppercase tracking-wider block ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                        Primary Function
+                      </span>
+                      <p className={`mt-0.5 line-clamp-2 ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                        {userProfile.funcion || '—'}
+                      </p>
+                    </div>
+                    {userProfile.comentarios && (
+                      <div className={`sm:col-span-2 lg:col-span-4 pt-2 border-t text-[10.5px] ${isDarkMode ? 'border-white/5 text-zinc-400' : 'border-slate-100 text-slate-600'}`}>
+                        <span className="font-mono uppercase tracking-wider text-[9px] mr-2">Notes:</span>
+                        {userProfile.comentarios}
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              <div className={`flex items-center justify-between border-b pb-2 ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+                <span className={`text-[10.5px] font-mono font-bold uppercase tracking-widest ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                  Catalog Library &amp; Processes ({filteredProcesses.length})
+                </span>
+              </div>
+
               <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
                 {filteredProcesses.map((proc, index) => (
                   <CatalogTopographyCard
