@@ -23,6 +23,8 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     headers: [],
     rows: [],
     catalogName: 'Catalog',
+    initialReconcile: null,
+    initialFileName: '',
   });
   const [canUndoInject, setCanUndoInject] = useState(false);
   const [syncNotice, setSyncNotice] = useState('');
@@ -36,23 +38,75 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     process.env.NEXT_PUBLIC_BACKEND_URL ||
     'https://servex-ai-back.onrender.com';
 
+  const getCacheKey = useCallback((tenantKey) => {
+    const histId = getActiveProcessHistoryIdSync();
+    return `pricelist_reconcile_${tenantKey}_${histId || 'default'}`;
+  }, []);
+
   useEffect(() => {
     let mounted = true;
-    const loadMatrix = async () => {
+    const loadMatrixAndSavedReconcile = async () => {
       try {
         const tenantKey = getActiveTenantKeySync();
-        const rawSource =
-          (typeof window !== 'undefined' && (await vaultGet(`csv_edit_raw_${tenantKey}`))) ||
-          (typeof window !== 'undefined' && localStorage.getItem(`csv_edit_raw_${tenantKey}`)) ||
-          (typeof window !== 'undefined' && sessionStorage.getItem('csv_edit_raw')) ||
-          (typeof window !== 'undefined' && (await vaultGet(`csv_raw_${tenantKey}`))) ||
-          (typeof window !== 'undefined' && localStorage.getItem(`csv_raw_${tenantKey}`)) ||
-          (typeof window !== 'undefined' && sessionStorage.getItem('csv_raw')) ||
-          '';
+        const cacheKey = getCacheKey(tenantKey);
+
+        const [rawSource, localCachedReconcile] = await Promise.all([
+          (async () =>
+            (typeof window !== 'undefined' && (await vaultGet(`csv_edit_raw_${tenantKey}`))) ||
+            (typeof window !== 'undefined' && localStorage.getItem(`csv_edit_raw_${tenantKey}`)) ||
+            (typeof window !== 'undefined' && sessionStorage.getItem('csv_edit_raw')) ||
+            (typeof window !== 'undefined' && (await vaultGet(`csv_raw_${tenantKey}`))) ||
+            (typeof window !== 'undefined' && localStorage.getItem(`csv_raw_${tenantKey}`)) ||
+            (typeof window !== 'undefined' && sessionStorage.getItem('csv_raw')) ||
+            '')(),
+          typeof window !== 'undefined' ? vaultGet(cacheKey).catch(() => null) : null,
+        ]);
+
+        let initialReconcile = localCachedReconcile?.data || null;
+        let initialFileName = localCachedReconcile?.fileName || '';
+
+        // Si no está en IndexedDB, intentar hidratar desde ClientsSERVEX_General_Procces + Storage
+        if (!initialReconcile) {
+          try {
+            const resolvedTenant = await getActiveTenantKey();
+            const { data: procRow } = await supabase
+              .from('ClientsSERVEX_General_Procces')
+              .select('pricelist_reconcile_url, pricelist_files')
+              .eq('company_name', resolvedTenant)
+              .maybeSingle();
+
+            if (procRow?.pricelist_reconcile_url) {
+              const jsonText = await resolveStorageContent(procRow.pricelist_reconcile_url);
+              if (jsonText) {
+                const parsedJson = JSON.parse(jsonText);
+                if (parsedJson && parsedJson.reconciliation) {
+                  initialReconcile = parsedJson;
+                  const filesMeta = Array.isArray(procRow.pricelist_files) ? procRow.pricelist_files : [];
+                  initialFileName =
+                    filesMeta.map((f) => f?.file_name).filter(Boolean).join(' + ') ||
+                    parsedJson.file_name ||
+                    'Price List guardado';
+                  vaultSet(cacheKey, {
+                    data: initialReconcile,
+                    fileName: initialFileName,
+                    updatedAt: new Date().toISOString(),
+                  }).catch(() => {});
+                }
+              }
+            }
+          } catch (_) {}
+        }
 
         const csvText = rawSource ? await resolveStorageContent(rawSource) : '';
         if (!csvText || !mounted) {
-          if (mounted) setMatrixState((p) => ({ ...p, loading: false }));
+          if (mounted) {
+            setMatrixState((p) => ({
+              ...p,
+              loading: false,
+              initialReconcile,
+              initialFileName,
+            }));
+          }
           return;
         }
 
@@ -85,6 +139,8 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
               headers,
               rows,
               catalogName: catName,
+              initialReconcile,
+              initialFileName,
             });
           });
         }
@@ -92,11 +148,108 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         if (mounted) setMatrixState((p) => ({ ...p, loading: false }));
       }
     };
-    loadMatrix();
+    loadMatrixAndSavedReconcile();
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [getCacheKey]);
+
+  const handleReconcileComplete = useCallback(
+    async (finalData, fileName, sourceFiles = []) => {
+      if (!finalData) return;
+      const tenantKeySync = getActiveTenantKeySync();
+      const cacheKey = getCacheKey(tenantKeySync);
+
+      if (typeof window !== 'undefined') {
+        vaultSet(cacheKey, {
+          data: finalData,
+          fileName,
+          updatedAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
+
+      setSyncNotice('Guardando Price List y análisis en Storage/DB...');
+      try {
+        const resolvedTenant = await getActiveTenantKey();
+        const activeHistId = getActiveProcessHistoryIdSync();
+        const scopeFolder = activeHistId ? `proc_${activeHistId}` : 'general';
+        const ts = Date.now();
+
+        const uploadedFilesMeta = [];
+        for (const f of Array.isArray(sourceFiles) ? sourceFiles : []) {
+          if (!f || !f.name) continue;
+          const safeName = f.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          const filePath = `history/${resolvedTenant}/${scopeFolder}/pricelist_source_${ts}_${safeName}`;
+          const fileUrl = await uploadToCatalogsStorage(
+            f,
+            filePath,
+            f.type || 'application/octet-stream'
+          );
+          if (fileUrl) {
+            uploadedFilesMeta.push({
+              file_name: f.name,
+              file_type: (f.name.split('.').pop() || '').toLowerCase(),
+              size: f.size || 0,
+              storage_url: fileUrl,
+              uploaded_at: new Date().toISOString(),
+            });
+          }
+        }
+
+        const reconcileJsonStr = JSON.stringify({
+          ...finalData,
+          file_name: fileName,
+          saved_at: new Date().toISOString(),
+        });
+        const reconcilePath = `history/${resolvedTenant}/${scopeFolder}/pricelist_reconcile_${ts}.json`;
+        const reconcileUrl = await uploadToCatalogsStorage(
+          reconcileJsonStr,
+          reconcilePath,
+          'application/json'
+        );
+
+        const updatePayload = {};
+        if (uploadedFilesMeta.length > 0) {
+          updatePayload.pricelist_files = uploadedFilesMeta;
+        }
+        if (reconcileUrl) {
+          updatePayload.pricelist_reconcile_url = `[STORAGE_URL]: ${reconcileUrl}`;
+        }
+
+        if (Object.keys(updatePayload).length > 0) {
+          await supabase
+            .from('ClientsSERVEX_General_Procces')
+            .update(updatePayload)
+            .eq('company_name', resolvedTenant);
+        }
+
+        setSyncNotice('Price List y análisis guardados en nube');
+      } catch (err) {
+        console.warn('⚠️ Advertencia guardando Price List en Storage/DB:', err);
+        setSyncNotice('Análisis guardado localmente');
+      }
+    },
+    [getCacheKey]
+  );
+
+  const handleResetReconcile = useCallback(async () => {
+    const tenantKeySync = getActiveTenantKeySync();
+    const cacheKey = getCacheKey(tenantKeySync);
+    if (typeof window !== 'undefined') {
+      vaultSet(cacheKey, null).catch(() => {});
+    }
+    setSyncNotice('');
+    try {
+      const resolvedTenant = await getActiveTenantKey();
+      await supabase
+        .from('ClientsSERVEX_General_Procces')
+        .update({
+          pricelist_files: null,
+          pricelist_reconcile_url: null,
+        })
+        .eq('company_name', resolvedTenant);
+    } catch (_) {}
+  }, [getCacheKey]);
 
   const persistInjectedRows = useCallback(async (rowsSnapshot, colsSnapshot) => {
     const cleanList = (rowsSnapshot || [])
@@ -359,6 +512,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
   return (
     <div className={`w-full rounded-xl overflow-hidden border ${isDarkMode ? 'border-white/10 bg-[#09090b]/85' : 'border-slate-200 bg-white'}`}>
       <PriceListMatcherPanel
+        key={matrixState.initialFileName || 'chat-matcher'}
         isDarkMode={isDarkMode}
         apiURL={apiURL}
         getAuthHeaders={getAuthHeaders}
@@ -367,16 +521,20 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         matrixHeaders={matrixState.headers}
         baseRows={matrixState.rows}
         editRows={matrixState.rows}
+        initialReconcileResult={matrixState.initialReconcile}
+        initialFileName={matrixState.initialFileName}
         isChatEmbed={true}
+        onReconcileComplete={handleReconcileComplete}
+        onResetReconcile={handleResetReconcile}
         onInjectToMatrix={handleInjectToMatrix}
         canUndoInject={canUndoInject}
         onUndoInject={handleUndoInject}
         onOpenAlysaChat={onOpenExportDataClient ? () => onOpenExportDataClient() : undefined}
       />
-      {(syncNotice || onOpenExportDataClient) && canUndoInject && (
+      {(syncNotice || (onOpenExportDataClient && canUndoInject)) && (
         <div className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[10px] font-mono ${isDarkMode ? 'border-white/10 bg-zinc-950/80 text-zinc-300' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
           <span className="truncate">{syncNotice}</span>
-          {onOpenExportDataClient && (
+          {onOpenExportDataClient && canUndoInject && (
             <button
               type="button"
               onClick={onOpenExportDataClient}

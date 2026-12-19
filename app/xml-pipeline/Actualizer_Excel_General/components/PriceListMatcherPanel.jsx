@@ -98,8 +98,10 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
   initialFileName = '',
   isChatEmbed = false,
   onReconcileComplete,
+  onResetReconcile,
 }) {
   const fileInputRef = useRef(null);
+  const sourceFilesRef = useRef([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -330,7 +332,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
           ...(finalData?.reconciliation?.verified_unchanged || []).map((x) => x.xml_sku),
         ];
         onMatchComplete?.(coveredSkus);
-        onReconcileComplete?.(finalData, fileName);
+        onReconcileComplete?.(finalData, fileName, sourceFilesRef.current);
 
         recordClientAction({
           companyName: tenantKey,
@@ -414,6 +416,10 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
 
       try {
         const parsed = await parseClientFilePayload(file);
+        sourceFilesRef.current = [
+          ...sourceFilesRef.current.filter((f) => f.name !== file.name),
+          file,
+        ];
         if (!reconcileResult && !mergeWithCurrent) {
           // Pre-análisis guiado: encolar archivo para confirmar si es único o lleva complemento
           setStagedFiles((prev) => {
@@ -451,6 +457,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
   };
 
   const handleReset = () => {
+    sourceFilesRef.current = [];
     setUploadedFileName('');
     setStagedFiles([]);
     setReconcileResult(null);
@@ -458,6 +465,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
     setApprovedPriceSkus({});
     setApprovedOptionKeys({});
     setSearchQuery('');
+    onResetReconcile?.();
     setErrorMsg('');
     setExpandedRowIds({});
     if (fileInputRef.current) fileInputRef.current.value = '';
