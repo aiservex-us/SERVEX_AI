@@ -5017,7 +5017,13 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
     });
   }, [messages, isDarkMode, dbCsvRaw, dbXmlRaw, activeCatalogName, context, renderTool, handleCommandSelect, handleDownloadXml, handleDownloadUpdatedExcel, handleExportDiscrepanciesCsv, handleDownloadAuditPdf, downloadingAuditPdfId, downloadingExcelId, exportingCsvId, handleExecuteXmlInjection, isInjectingXml, onOpenToolPanel]);
 
-  const hasMasterCatalogLoaded = Boolean(dbXmlRaw || dbCsvRaw);
+  const hasMasterCatalogLoaded = Array.isArray(messages) && messages.some(
+    (m) =>
+      m?.toolId === 'chat_price_list_matcher' ||
+      m?.toolId === 'xml_preview' ||
+      m?.xmlIngested ||
+      (typeof m?.text === 'string' && m.text.includes('Master XML Catalog Ingested'))
+  );
 
   return (
     <div
