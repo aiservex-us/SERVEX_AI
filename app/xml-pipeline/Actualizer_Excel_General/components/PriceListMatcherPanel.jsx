@@ -1017,6 +1017,32 @@ export default function PriceListMatcherPanel({
               const covPct = cov?.coverage_pct ?? 0;
               const totalXml = cov?.total_xml_skus ?? 0;
               const coveredCnt = cov?.covered_xml_skus ?? 0;
+              const qa = reconcileResult?.quality_assessment || null;
+              const qaStatus = qa?.status || (covPct >= 50 ? 'optimal' : covPct >= 5 ? 'partial' : 'not_optimal');
+              const cardTheme =
+                qaStatus === 'not_optimal'
+                  ? isDarkMode
+                    ? 'border-rose-500/35 bg-rose-500/[0.06]'
+                    : 'border-rose-300 bg-rose-50/70'
+                  : qaStatus === 'partial'
+                  ? isDarkMode
+                    ? 'border-amber-500/30 bg-amber-500/[0.06]'
+                    : 'border-amber-300 bg-amber-50/70'
+                  : isDarkMode
+                  ? 'border-emerald-500/25 bg-emerald-500/[0.05]'
+                  : 'border-emerald-200 bg-emerald-50/60';
+              const badgeTheme =
+                qaStatus === 'not_optimal'
+                  ? isDarkMode
+                    ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
+                    : 'border-rose-300 bg-white text-rose-800'
+                  : qaStatus === 'partial'
+                  ? isDarkMode
+                    ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                    : 'border-amber-300 bg-white text-amber-800'
+                  : isDarkMode
+                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
+                  : 'border-emerald-300 bg-white text-emerald-800';
 
               const alisaContextPrompt = [
                 `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
@@ -1027,15 +1053,22 @@ export default function PriceListMatcherPanel({
               ].join('\n');
 
               return (
-                <div className={`rounded-xl border p-3 space-y-2 ${isDarkMode ? 'border-emerald-500/25 bg-emerald-500/[0.05]' : 'border-emerald-200 bg-emerald-50/60'}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className={`flex items-center gap-1.5 text-[10.5px] font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
+                <div className={`rounded-xl border p-3 space-y-2 ${cardTheme}`}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className={`flex items-center gap-1.5 text-[10.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span>Resumen IA · Análisis Price List</span>
                     </div>
-                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : 'border-emerald-300 bg-white text-emerald-800'}`}>
-                      {covPct}% cobertura
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {qa?.label && (
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeTheme}`}>
+                          {qa.label}
+                        </span>
+                      )}
+                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${badgeTheme}`}>
+                        {covPct}% cobertura
+                      </span>
+                    </div>
                   </div>
 
                   <div className={`text-[10px] leading-relaxed space-y-1 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
@@ -1070,6 +1103,16 @@ export default function PriceListMatcherPanel({
                         )}
                       </li>
                     </ul>
+                    {Array.isArray(qa?.reasons) && qa.reasons.length > 0 && (
+                      <div className={`mt-1.5 pt-1.5 border-t space-y-0.5 text-[9.5px] ${isDarkMode ? 'border-white/10 text-zinc-300' : 'border-black/10 text-slate-700'}`}>
+                        {qa.reasons.map((reason, rIdx) => (
+                          <div key={rIdx} className="flex items-start gap-1.5">
+                            <span className="mt-0.5 shrink-0">{qaStatus === 'not_optimal' ? '⚠️' : qaStatus === 'partial' ? 'ℹ️' : '✅'}</span>
+                            <span>{reason}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {onOpenAlysaChat && (
