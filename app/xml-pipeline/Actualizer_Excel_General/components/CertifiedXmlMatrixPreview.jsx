@@ -324,39 +324,55 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
 
       {/* Servex Copilot Support QR al finalizar el proceso */}
       <div
-        className={`p-3 rounded-xl border space-y-2 ${
+        className={`p-4 sm:p-5 rounded-xl border space-y-3.5 ${
           isDarkMode
-            ? 'bg-[#09090b]/70 border-white/10 text-zinc-400'
-            : 'bg-slate-50/90 border-slate-200 text-slate-600'
+            ? 'bg-[#09090b]/80 border-white/15 text-zinc-300'
+            : 'bg-slate-50/95 border-slate-200 text-slate-600'
         }`}
       >
-        <div className="flex items-center gap-3">
-          <div className={`p-1 rounded-lg border bg-white shrink-0 ${isDarkMode ? 'border-white/15' : 'border-slate-200'}`}>
-            <img src="/servex_qr.jpg" alt="Servex Copilot Support QR" className="w-14 h-14 object-contain rounded" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <p className={`text-[10px] italic leading-snug ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+        <div className="flex flex-col sm:flex-row items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setShowSupportModal(true)}
+            title="Click to enlarge QR & support channels"
+            className={`p-2 rounded-xl border bg-white shrink-0 shadow-sm transition-transform hover:scale-[1.03] cursor-pointer ${
+              isDarkMode ? 'border-white/20' : 'border-slate-200'
+            }`}
+          >
+            <img
+              src="/servex_qr.jpg"
+              alt="Servex Copilot Support QR"
+              className="w-24 h-24 sm:w-28 sm:h-28 object-contain rounded"
+            />
+          </button>
+          <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+            <div className={`text-[10px] font-mono font-bold uppercase tracking-widest ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Servex Copilot Support · GLYNNE
+            </div>
+            <p className={`text-[12px] sm:text-[12.5px] italic font-medium leading-snug ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`}>
               &ldquo;Precision at the source is freedom in the outcome.&rdquo;
             </p>
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[9px]">Questions about any format?</span>
+            <div className="flex items-center justify-center sm:justify-between gap-2.5 flex-wrap pt-0.5">
+              <span className={`text-[11px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                Questions about any format?
+              </span>
               <button
                 type="button"
                 onClick={() => setShowSupportModal(true)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[9.5px] font-semibold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                   isDarkMode
                     ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
                     : 'bg-[#18181b] text-white border-[#18181b] hover:bg-[#27272a]'
                 }`}
               >
-                <Mail className="w-3 h-3" />
+                <Mail className="w-3.5 h-3.5" />
                 Access Support
               </button>
             </div>
           </div>
         </div>
-        <div className={`pt-2 border-t text-[8.5px] leading-relaxed font-mono text-center ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
-          <strong className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>EXCLUSIVE TO SERVEX COPILOT</strong> · Private operational tool; session-isolated processing.
+        <div className={`pt-2.5 border-t text-[9.5px] leading-relaxed font-mono text-center ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-500'}`}>
+          <strong className={isDarkMode ? 'text-zinc-200' : 'text-slate-700'}>EXCLUSIVE TO SERVEX COPILOT</strong> · Private operational tool; session-isolated processing.
         </div>
       </div>
 
@@ -384,7 +400,7 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
               <div className="p-4 space-y-3.5">
                 <div className="flex justify-center">
                   <div className={`p-2 rounded-xl border bg-white ${isDarkMode ? 'border-white/15' : 'border-slate-200'}`}>
-                    <img src="/servex_qr.jpg" alt="Servex Copilot Support QR" className="w-28 h-28 object-contain rounded" />
+                    <img src="/servex_qr.jpg" alt="Servex Copilot Support QR" className="w-36 h-36 object-contain rounded" />
                   </div>
                 </div>
                 <p className={`text-[11px] text-center leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
