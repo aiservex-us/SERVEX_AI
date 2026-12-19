@@ -13,7 +13,7 @@ import { getActiveChatSessionIdSync } from '@/app/lib/chatSessionsClient';
 import {
   BASE_HEADERS,
   isBasePriceColumn,
-  parseXmlToCatalogMatrixAsync,
+  parseXmlToCatalogMatrix,
 } from '@/app/lib/xmlMatrixParser';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 
@@ -91,7 +91,9 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
           return;
         }
 
-        const parsed = await parseXmlToCatalogMatrixAsync(xmlText, { includeCsvString: false });
+        await new Promise((r) => setTimeout(r, 30));
+        if (!mounted) return;
+        const parsed = parseXmlToCatalogMatrix(xmlText, { includeCsvString: false });
         if (!mounted) return;
 
         setState({
