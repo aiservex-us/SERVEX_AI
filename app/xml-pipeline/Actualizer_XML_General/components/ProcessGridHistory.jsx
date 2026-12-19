@@ -52,7 +52,7 @@ const CATALOG_TOPO_PRESETS = [
   { originX: -41.0, originZ: 52.3, morphOffset: 2.3, elevation: 0.61, tilt: 75, scale: 0.84, direction: 'right' }
 ];
 
-function CatalogTopographyCard({ proc, index, onSelect }) {
+function CatalogTopographyCard({ proc, index, onSelect, isDarkMode = true }) {
   const [isHovered, setIsHovered] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
   const cardRef = useRef(null);
@@ -83,27 +83,39 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       title={`${proc.fileName} — ${proc.shortStatus}`}
-      className="group relative h-[220px] sm:h-[245px] lg:h-[260px] w-full min-w-0 flex flex-col justify-between p-5 sm:p-6 bg-[#09090b] shadow-[0_16px_38px_rgba(0,0,0,0.22)] transition-all duration-500 overflow-hidden cursor-pointer text-left rounded-none"
+      className={`group relative h-[220px] sm:h-[245px] lg:h-[260px] w-full min-w-0 flex flex-col justify-between p-5 sm:p-6 transition-all duration-500 overflow-hidden cursor-pointer text-left rounded-none ${
+        isDarkMode
+          ? 'bg-[#09090b] shadow-[0_16px_38px_rgba(0,0,0,0.22)]'
+          : 'bg-white border border-slate-200/90 shadow-[0_10px_28px_rgba(15,23,42,0.08)] hover:border-slate-300'
+      }`}
     >
       {/* Ángulos esquineros arquitectónicos (idénticos al Home) */}
       <span
         className={`absolute top-0 left-0 w-3 h-3 border-t border-l transition-colors duration-300 pointer-events-none z-30 ${
-          isHovered ? 'border-white' : 'border-white/50'
+          isDarkMode
+            ? isHovered ? 'border-white' : 'border-white/50'
+            : isHovered ? 'border-slate-900' : 'border-slate-400/70'
         }`}
       />
       <span
         className={`absolute top-0 right-0 w-3 h-3 border-t border-r transition-colors duration-300 pointer-events-none z-30 ${
-          isHovered ? 'border-white' : 'border-white/50'
+          isDarkMode
+            ? isHovered ? 'border-white' : 'border-white/50'
+            : isHovered ? 'border-slate-900' : 'border-slate-400/70'
         }`}
       />
       <span
         className={`absolute bottom-0 left-0 w-3 h-3 border-b border-l transition-colors duration-300 pointer-events-none z-30 ${
-          isHovered ? 'border-white' : 'border-white/50'
+          isDarkMode
+            ? isHovered ? 'border-white' : 'border-white/50'
+            : isHovered ? 'border-slate-900' : 'border-slate-400/70'
         }`}
       />
       <span
         className={`absolute bottom-0 right-0 w-3 h-3 border-b border-r transition-colors duration-300 pointer-events-none z-30 ${
-          isHovered ? 'border-white' : 'border-white/50'
+          isDarkMode
+            ? isHovered ? 'border-white' : 'border-white/50'
+            : isHovered ? 'border-slate-900' : 'border-slate-400/70'
         }`}
       />
 
@@ -111,19 +123,23 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
       <div
         className={`absolute inset-0 z-0 pointer-events-none transition-all duration-700 ease-out filter ${
           isHovered
-            ? 'opacity-100 brightness-135 contrast-115'
-            : 'opacity-65 brightness-100 contrast-100'
+            ? isDarkMode
+              ? 'opacity-100 brightness-135 contrast-115'
+              : 'opacity-85'
+            : isDarkMode
+              ? 'opacity-65 brightness-100 contrast-100'
+              : 'opacity-45'
         }`}
       >
         <svg
           aria-hidden="true"
           viewBox="0 0 320 220"
           preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full opacity-35"
+          className={`absolute inset-0 w-full h-full ${isDarkMode ? 'opacity-35' : 'opacity-25'}`}
         >
           <g
             fill="none"
-            stroke="#ffffff"
+            stroke={isDarkMode ? '#ffffff' : '#0f172a'}
             strokeWidth="0.7"
             transform={`translate(${(index % 4) * -12}, ${(index % 3) * -8})`}
           >
@@ -137,8 +153,8 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
         </svg>
         {isVisible && isHovered && (
           <Topography
-            key={`catalog-topo-${proc.id}`}
-            color="#ffffff"
+            key={`catalog-topo-${proc.id}-${isDarkMode ? 'dark' : 'light'}`}
+            color={isDarkMode ? '#ffffff' : '#0f172a'}
             lineCount={9}
             lineWidth={0.9}
             elevation={preset.elevation}
@@ -162,24 +178,36 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
             opacity={0.98}
             mouseInteraction={true}
             markers="none"
-            lightMode={false}
+            lightMode={!isDarkMode}
             className="w-full h-full"
           />
         )}
       </div>
 
       {/* Velo degradado inferior para perfecta legibilidad */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#09090b] via-[#09090b]/45 to-transparent pointer-events-none z-10" />
+      <div
+        className={`absolute inset-0 pointer-events-none z-10 bg-gradient-to-t ${
+          isDarkMode
+            ? 'from-[#09090b] via-[#09090b]/45 to-transparent'
+            : 'from-white via-white/55 to-transparent'
+        }`}
+      />
 
       {/* Placard Superior: Estado y affordance de apertura */}
       <div className="relative z-20 flex items-center justify-between gap-2 w-full">
         <span
           className={`text-[9.5px] font-mono font-bold uppercase tracking-widest px-2 py-0.5 rounded-none border inline-flex items-center gap-1.5 transition-colors duration-300 ${
-            proc.isCompleted
-              ? 'bg-white text-zinc-950 border-white'
-              : isHovered
-              ? 'bg-black/70 text-white border-white/50'
-              : 'bg-black/55 text-white/85 border-white/25'
+            isDarkMode
+              ? proc.isCompleted
+                ? 'bg-white text-zinc-950 border-white'
+                : isHovered
+                ? 'bg-black/70 text-white border-white/50'
+                : 'bg-black/55 text-white/85 border-white/25'
+              : proc.isCompleted
+                ? 'bg-slate-900 text-white border-slate-900'
+                : isHovered
+                ? 'bg-slate-800 text-white border-slate-800'
+                : 'bg-slate-100 text-slate-800 border-slate-300'
           }`}
         >
           {proc.isCompleted ? <CheckCircle2 size={10} /> : <Clock size={10} />}
@@ -190,7 +218,9 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
           {proc.isCurrentActive && (
             <span
               className={`text-[9px] font-mono tracking-widest uppercase transition-colors duration-300 ${
-                isHovered ? 'text-white/95' : 'text-white/60'
+                isDarkMode
+                  ? isHovered ? 'text-white/95' : 'text-white/60'
+                  : isHovered ? 'text-slate-900' : 'text-slate-600'
               }`}
             >
               Activa
@@ -199,7 +229,9 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
           <ArrowUpRight
             size={14}
             className={`transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
-              isHovered ? 'text-white' : 'text-white/55'
+              isDarkMode
+                ? isHovered ? 'text-white' : 'text-white/55'
+                : isHovered ? 'text-slate-900' : 'text-slate-500'
             }`}
           />
         </div>
@@ -207,7 +239,7 @@ function CatalogTopographyCard({ proc, index, onSelect }) {
 
       {/* Placard Inferior: Nombre del Catálogo */}
       <div className="relative z-20 min-w-0 w-full">
-        <h3 className="text-[15px] sm:text-base font-light font-mono text-white tracking-tight leading-snug truncate">
+        <h3 className={`text-[15px] sm:text-base font-mono tracking-tight leading-snug truncate ${isDarkMode ? 'font-light text-white' : 'font-medium text-slate-900'}`}>
           {proc.fileName}
         </h3>
       </div>
@@ -1126,6 +1158,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                     proc={proc}
                     index={index}
                     onSelect={setSelectedProcessId}
+                    isDarkMode={isDarkMode}
                   />
                 ))}
               </div>
