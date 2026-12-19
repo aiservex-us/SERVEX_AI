@@ -42,7 +42,7 @@ export default function HomeClient() {
             <img
               src="/servex_logo.svg"
               alt="Servex Logo"
-              className="w-64 sm:w-[400px] md:w-[480px] h-auto object-contain transition-all duration-500 animate-pulse"
+              className="w-28 sm:w-32 md:w-36 h-auto object-contain transition-all duration-500 opacity-90 animate-pulse"
             />
           </div>
         </div>
