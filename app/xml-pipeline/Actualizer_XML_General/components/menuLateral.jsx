@@ -853,9 +853,8 @@ export default function MenuLateral({
                 <SidebarNavItem
                   icon={<Sparkles size={16} strokeWidth={active === 'reporting' ? 2 : 1.75} />}
                   active={active === 'reporting'}
-                  title="General Process Home"
-                  shortLabel="General Process Home"
-                  tagline="Home"
+                  title="Chat"
+                  shortLabel="Chat"
                   onClick={() => {
                     setActive('reporting');
                     setIsMobileDrawerOpen(false);
@@ -866,9 +865,8 @@ export default function MenuLateral({
                 <SidebarNavItem
                   icon={<LayoutGrid size={16} strokeWidth={isCatalogsActive ? 2 : 1.75} />}
                   active={isCatalogsActive}
-                  title="Process & Catalog History"
-                  shortLabel="Catalogs & Processes"
-                  tagline="Grid"
+                  title="Profile"
+                  shortLabel="Profile"
                   onClick={() => {
                     setActive('process_grid');
                     setIsMobileDrawerOpen(false);
@@ -1024,31 +1022,29 @@ export default function MenuLateral({
               isPrimaryAction={true}
             />
 
-            {/* STEP 1: Process Overview */}
+            {/* Chat */}
             <SidebarNavItem
               icon={<Sparkles size={17} strokeWidth={active === 'reporting' ? 2 : 1.75} />}
               active={active === 'reporting'}
-              title="General Process Home"
-              shortLabel="General Process Home"
+              title="Chat"
+              shortLabel="Chat"
               stepNumber="STEP 1"
-              tagline="Home"
               description="Overview of the autonomous process, system architecture, and live AI pipeline metrics."
-              tip="Open Process Home"
+              tip="Open Chat"
               onClick={() => setActive('reporting')}
               isDarkMode={isDarkMode}
               isExpanded={isExpanded}
             />
 
-            {/* STEP 2: Process & Catalog Grid */}
+            {/* Profile */}
             <SidebarNavItem
               icon={<LayoutGrid size={17} strokeWidth={isCatalogsActive ? 2 : 1.75} />}
               active={isCatalogsActive}
-              title="Process & Catalog History"
-              shortLabel="Catalogs & Processes"
+              title="Profile"
+              shortLabel="Profile"
               stepNumber="STEP 2"
-              tagline="Grid"
-              description="Central grid of catalogs and processes. Select any card to inspect its dossier, open Export Data Client, or access Certified XML once validated."
-              tip="Open Process Grid"
+              description="Your operational profile and catalog library. Select any card to inspect its dossier, open Export Data Client, or access Certified XML once validated."
+              tip="Open Profile"
               onClick={() => setActive('process_grid')}
               isDarkMode={isDarkMode}
               isExpanded={isExpanded}
