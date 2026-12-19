@@ -152,7 +152,7 @@ export default function Header() {
 
       {/* Menú Mobile Desplegable */}
       {open && (
-        <div className="fixed inset-0 z-50 bg-white/95 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 bg-white/95 overflow-y-auto animate-in fade-in duration-200">
           <div className="flex items-center justify-between px-6 h-16 border-b border-black/10">
             <ServexLogo
               className="h-5 w-auto text-[#18181b]"

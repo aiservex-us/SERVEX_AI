@@ -2761,6 +2761,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             text: 'Here is the catalog matrix preview:\n• **Live Matrix Editor:** Click **Edit & Update** in the table toolbar below (or select the catalog card inside **Historial de Procesos & Catálogos**) to open Export Data Client with Alysa.\n• **Complementary Excel Export:** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.',
             toolId: 'xml_results',
             isNew: true
+          },
+          {
+            from: 'bot',
+            text: 'Ahora puedes cargar aquí tu **Price List** (PDF, Excel o CSV) para compararlo contra la matriz base del XML. Cuando termine el análisis, abriré automáticamente **Export Data Client** con los resultados listos para revisar e inyectar:',
+            toolId: 'chat_price_list_matcher',
+            isNew: true
           }
         ]);
         setIsLoading(false);

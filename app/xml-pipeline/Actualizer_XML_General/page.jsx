@@ -36,6 +36,7 @@ import GlobalOnboarding from '@/app/components/GlobalOnboarding.jsx';
 // Carga diferida (Code-Splitting) de módulos pesados para acelerar el arranque y reducir RAM en el navegador
 const XMLResultsGeneral = dynamic(() => import('../Actualizer_Excel_General/components/XML_Results_General.jsx'), { ssr: false });
 const CatalogEditorGeneral = dynamic(() => import('../Actualizer_Excel_General/components/Catalog_Editor_General.jsx'), { ssr: false });
+const ChatPriceListMatcher = dynamic(() => import('../Actualizer_Excel_General/components/ChatPriceListMatcher.jsx'), { ssr: false });
 const XMLActualizerViewer = dynamic(() => import('../Actualizer_Excel_General/components/XML_Actualizer_Viewer.jsx'), { ssr: false });
 const ImportCETXml = dynamic(() => import('../Actualizer_Excel_General/components/IncertDataExcel/incertXML_excel'), { ssr: false });
 const ViewportGraphics = dynamic(() => import('./components/comparePDF/aiReporting/compnents/ViewportGraphics.jsx'), { ssr: false });
@@ -411,6 +412,7 @@ export default function MenuInicial() {
 
 
   const [isCatalogEditorOpen, setIsCatalogEditorOpen] = useState(false);
+  const [pendingMatcherPayload, setPendingMatcherPayload] = useState(null);
   const [isProcessGridOpen, setIsProcessGridOpen] = useState(false);
   const [isXmlViewerOpen, setIsXmlViewerOpen] = useState(false);
   const [isIntroDismissed, setIsIntroDismissed] = useState(true);
@@ -588,7 +590,17 @@ export default function MenuInicial() {
       case 'incert_wbs_csv_new': return <IncertDelete step="csv_new" isDarkMode={isDarkMode} />;
       case 'xml_results':
       case 'exportCETcsv': return <XMLResultsGeneral isDarkMode={isDarkMode} />;
-      case 'catalog_editor': return <CatalogEditorGeneral isDarkMode={isDarkMode} onBack={() => setIsCatalogEditorOpen(false)} />;
+      case 'chat_price_list_matcher':
+        return (
+          <ChatPriceListMatcher
+            isDarkMode={isDarkMode}
+            onResultsReady={(data, fileName) => {
+              setPendingMatcherPayload({ data, fileName });
+              setIsCatalogEditorOpen(true);
+            }}
+          />
+        );
+      case 'catalog_editor': return <CatalogEditorGeneral isDarkMode={isDarkMode} initialMatcherPayload={pendingMatcherPayload} onBack={() => setIsCatalogEditorOpen(false)} />;
       case 'xml_viewer':
       case 'xml_actualizer_viewer': return <XMLActualizerViewer isDarkMode={isDarkMode} onBack={() => { setIsXmlViewerOpen(false); setActive('reporting'); }} />;
       case 'process_grid': return <ProcessGridHistory isDarkMode={isDarkMode} onBack={() => { setIsProcessGridOpen(false); setActive('reporting'); }} />;
@@ -754,6 +766,7 @@ export default function MenuInicial() {
                 <div className="w-full h-full flex flex-col overflow-hidden z-20">
                   <CatalogEditorGeneral
                     isDarkMode={isDarkMode}
+                    initialMatcherPayload={pendingMatcherPayload}
                     onBack={() => {
                       setIsCatalogEditorOpen(false);
                       setActive('reporting');

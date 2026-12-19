@@ -77,7 +77,7 @@ function sanitizeFormulaCell(val) {
   return /^[=+\-@]/.test(s) ? `'${s}` : s;
 }
 
-export default function PriceListMatcherPanel({
+const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
   isDarkMode,
   apiURL,
   getAuthHeaders,
@@ -94,14 +94,18 @@ export default function PriceListMatcherPanel({
   canUndoInject = false,
   onUndoInject,
   onOpenAlysaChat,
+  initialReconcileResult = null,
+  initialFileName = '',
+  isChatEmbed = false,
+  onReconcileComplete,
 }) {
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const [uploadedFileName, setUploadedFileName] = useState('');
-  const [reconcileResult, setReconcileResult] = useState(null);
+  const [uploadedFileName, setUploadedFileName] = useState(initialFileName || '');
+  const [reconcileResult, setReconcileResult] = useState(initialReconcileResult || null);
   const [injectSummary, setInjectSummary] = useState(null);
   const [protectZeroOptions, setProtectZeroOptions] = useState(true);
   const [applyPercentToOptions, setApplyPercentToOptions] = useState(true);
@@ -109,8 +113,20 @@ export default function PriceListMatcherPanel({
   const [mergeWithCurrent, setMergeWithCurrent] = useState(false);
   const [stagedFiles, setStagedFiles] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [approvedPriceSkus, setApprovedPriceSkus] = useState({});
-  const [approvedOptionKeys, setApprovedOptionKeys] = useState({});
+  const [approvedPriceSkus, setApprovedPriceSkus] = useState(() => {
+    const init = {};
+    for (const pu of initialReconcileResult?.reconciliation?.price_updates || []) {
+      init[pu.xml_sku] = !pu.extreme_change;
+    }
+    return init;
+  });
+  const [approvedOptionKeys, setApprovedOptionKeys] = useState(() => {
+    const init = {};
+    for (const ou of initialReconcileResult?.reconciliation?.option_updates || []) {
+      init[`${ou.xml_sku}::${ou.option_column}`] = (ou.match_confidence || 0) >= 0.65;
+    }
+    return init;
+  });
   const [expandedRowIds, setExpandedRowIds] = useState({});
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [openSections, setOpenSections] = useState({
@@ -314,6 +330,7 @@ export default function PriceListMatcherPanel({
           ...(finalData?.reconciliation?.verified_unchanged || []).map((x) => x.xml_sku),
         ];
         onMatchComplete?.(coveredSkus);
+        onReconcileComplete?.(finalData, fileName);
 
         recordClientAction({
           companyName: tenantKey,
@@ -772,9 +789,9 @@ export default function PriceListMatcherPanel({
               </div>
 
               {stagedFiles.length > 0 && (
-                <div className={`p-3.5 rounded-xl border space-y-3 ${isDarkMode ? 'bg-emerald-500/[0.06] border-emerald-500/30' : 'bg-emerald-50/70 border-emerald-200'}`}>
+                <div className={`p-3.5 rounded-xl border space-y-3 ${isDarkMode ? 'bg-white/[0.03] border-white/15' : 'bg-slate-50 border-slate-200'}`}>
                   <div className="space-y-1">
-                    <div className={`text-[11px] font-bold ${isDarkMode ? 'text-emerald-300' : 'text-emerald-900'}`}>
+                    <div className={`text-[11px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       {stagedFiles.length === 1
                         ? 'Archivo cargado. ¿Solo es este archivo o hay un complemento (Opciones / %)?'
                         : `${stagedFiles.length} archivos listos para correlación cruzada contra el XML:`}
@@ -784,7 +801,7 @@ export default function PriceListMatcherPanel({
                         <div
                           key={sf.file_name}
                           className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[10.5px] ${
-                            isDarkMode ? 'bg-black/40 border-white/10 text-zinc-200' : 'bg-white border-emerald-200 text-slate-800'
+                            isDarkMode ? 'bg-black/40 border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-800'
                           }`}
                         >
                           <span className="truncate font-medium">
@@ -814,7 +831,7 @@ export default function PriceListMatcherPanel({
                         handleAnalyzeStagedFiles();
                       }}
                       className={`flex-1 py-2 px-3 rounded-lg text-[10.5px] font-bold transition-colors cursor-pointer ${
-                        isDarkMode ? 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400' : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
                       }`}
                     >
                       {stagedFiles.length === 1
@@ -1127,30 +1144,12 @@ export default function PriceListMatcherPanel({
               const coveredCnt = cov?.covered_xml_skus ?? 0;
               const qa = reconcileResult?.quality_assessment || null;
               const qaStatus = qa?.status || (covPct >= 50 ? 'optimal' : covPct >= 5 ? 'partial' : 'not_optimal');
-              const cardTheme =
-                qaStatus === 'not_optimal'
-                  ? isDarkMode
-                    ? 'border-rose-500/35 bg-rose-500/[0.06]'
-                    : 'border-rose-300 bg-rose-50/70'
-                  : qaStatus === 'partial'
-                  ? isDarkMode
-                    ? 'border-amber-500/30 bg-amber-500/[0.06]'
-                    : 'border-amber-300 bg-amber-50/70'
-                  : isDarkMode
-                  ? 'border-emerald-500/25 bg-emerald-500/[0.05]'
-                  : 'border-emerald-200 bg-emerald-50/60';
-              const badgeTheme =
-                qaStatus === 'not_optimal'
-                  ? isDarkMode
-                    ? 'border-rose-400/40 bg-rose-500/15 text-rose-200'
-                    : 'border-rose-300 bg-white text-rose-800'
-                  : qaStatus === 'partial'
-                  ? isDarkMode
-                    ? 'border-amber-400/40 bg-amber-500/15 text-amber-200'
-                    : 'border-amber-300 bg-white text-amber-800'
-                  : isDarkMode
-                  ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
-                  : 'border-emerald-300 bg-white text-emerald-800';
+              const cardTheme = isDarkMode
+                ? 'border-white/15 bg-white/[0.03]'
+                : 'border-slate-200 bg-slate-50/70';
+              const badgeTheme = isDarkMode
+                ? 'border-white/15 bg-white/5 text-zinc-200'
+                : 'border-slate-300 bg-white text-slate-800';
 
               const alisaContextPrompt = [
                 `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
@@ -1188,7 +1187,7 @@ export default function PriceListMatcherPanel({
                       <li>
                         <span className="font-semibold">List Price:</span> {rawPriceUpdates.length} cambios
                         {avgPct !== null && (
-                          <span className={`ml-1 font-mono ${isDarkMode ? 'text-emerald-300' : 'text-emerald-700'}`}>
+                          <span className={`ml-1 font-mono ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
                             (promedio {fmtPct(avgPct)} · rango {fmtPct(minPct)} a {fmtPct(maxPct)})
                           </span>
                         )}
@@ -1211,7 +1210,7 @@ export default function PriceListMatcherPanel({
                       <li>
                         <span className="font-semibold">Brechas:</span> {rawMissing.length} ausentes en archivo · {rawNew.length} nuevos SKUs
                         {(cov?.discontinued_count || 0) > 0 && (
-                          <span className={`ml-1 font-semibold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                          <span className={`ml-1 font-semibold ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
                             · {cov.discontinued_count} descontinuados
                           </span>
                         )}
@@ -1221,7 +1220,7 @@ export default function PriceListMatcherPanel({
                       <div className={`mt-1.5 pt-1.5 border-t space-y-0.5 text-[9.5px] ${isDarkMode ? 'border-white/10 text-zinc-300' : 'border-black/10 text-slate-700'}`}>
                         {qa.reasons.map((reason, rIdx) => (
                           <div key={rIdx} className="flex items-start gap-1.5">
-                            <span className="mt-0.5 shrink-0">{qaStatus === 'not_optimal' ? '⚠️' : qaStatus === 'partial' ? 'ℹ️' : '✅'}</span>
+                            <span className="mt-0.5 shrink-0 font-mono">•</span>
                             <span>{reason}</span>
                           </div>
                         ))}
@@ -1236,8 +1235,8 @@ export default function PriceListMatcherPanel({
                         onClick={() => onOpenAlysaChat(alisaContextPrompt)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer ${
                           isDarkMode
-                            ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30'
-                            : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            ? 'bg-white/10 hover:bg-white/20 text-white border border-white/15'
+                            : 'bg-[#18181b] hover:bg-[#27272a] text-white'
                         }`}
                       >
                         <MessageSquare className="w-3 h-3" />
@@ -1570,4 +1569,6 @@ export default function PriceListMatcherPanel({
         )}
     </div>
   );
-}
+});
+
+export default PriceListMatcherPanel;

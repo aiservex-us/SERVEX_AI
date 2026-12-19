@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -160,7 +160,7 @@ export const matchTypologiesForQuery = (query = '') => {
   return matched;
 };
 
-export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunComparison }) {
+export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunComparison, initialMatcherPayload = null }) {
   const [headers, setHeaders] = useState(BASE_HEADERS);
   const [baseRows, setBaseRows] = useState([]);
   const [editRows, setEditRows] = useState([]);
@@ -175,6 +175,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
   // Filtros y virtualización de scroll continuo
   const [searchTerm, setSearchTerm] = useState('');
+  const deferredSearchTerm = useDeferredValue(searchTerm);
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'modified' | 'new_deleted' | 'pricelist_matches'
   const [priceListMatchedSkuSet, setPriceListMatchedSkuSet] = useState(null);
   const preInjectRowsRef = useRef(null);
@@ -590,17 +591,20 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
       const tenantKey = getActiveTenantKeySync();
 
       if (typeof window !== 'undefined') {
-        // Persistir siempre de forma asíncrona en IndexedDB (soporta cientos de MB sin QuotaExceededError)
+        // Persistir siempre de forma asíncrona en IndexedDB y diferir escritura en WebStorage para no bloquear el hilo UI
         vaultSet(`csv_edit_raw_${tenantKey}`, csvString).catch(() => {});
-        try {
-          if (csvString.length < 250_000) {
-            sessionStorage.setItem('csv_edit_raw', csvString);
-            localStorage.setItem(`csv_edit_raw_${tenantKey}`, csvString);
-          } else {
-            sessionStorage.removeItem('csv_edit_raw');
-            localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
-          }
-        } catch (_) {}
+        const scheduleWrite = window.requestIdleCallback || ((cb) => setTimeout(cb, 0));
+        scheduleWrite(() => {
+          try {
+            if (csvString.length < 250_000) {
+              sessionStorage.setItem('csv_edit_raw', csvString);
+              localStorage.setItem(`csv_edit_raw_${tenantKey}`, csvString);
+            } else {
+              sessionStorage.removeItem('csv_edit_raw');
+              localStorage.removeItem(`csv_edit_raw_${tenantKey}`);
+            }
+          } catch (_) {}
+        });
       }
 
       const runCloudSave = async () => {
@@ -1132,7 +1136,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
   // Filtrado de filas según búsqueda inteligente, tipologías, pestaña activa y filtro MCP devuelto por el backend
   const filteredRows = useMemo(() => {
-    const rawQ = searchTerm.trim().toLowerCase();
+    const rawQ = deferredSearchTerm.trim().toLowerCase();
     const matchedTypoKeys = rawQ ? matchTypologiesForQuery(rawQ) : [];
 
     return editRows
@@ -1228,7 +1232,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         return false;
       });
-  }, [editRows, searchTerm, filterMode, deletedSkus, baseRowMap, diffMetrics.modifiedSkuSet, mcpActiveSkuFilter, priceListMatchedSkuSet]);
+  }, [editRows, deferredSearchTerm, filterMode, deletedSkus, baseRowMap, diffMetrics.modifiedSkuSet, mcpActiveSkuFilter, priceListMatchedSkuSet]);
 
   const visibleFilteredSkusRef = useRef([]);
   const hasAnyUiFilterRef = useRef(false);
@@ -2787,8 +2791,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
   if (loading) {
     return (
       <div className={`w-full h-full flex flex-col items-center justify-center py-16 font-sans ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-        <div className={`flex items-center gap-3 px-5 py-3 rounded-xl border backdrop-blur-xl ${
-          isDarkMode ? 'border-white/10 bg-[#09090b]/80 text-zinc-200' : 'border-slate-200 bg-white text-slate-800'
+        <div className={`flex items-center gap-3 px-5 py-3 rounded-xl border ${
+          isDarkMode ? 'border-white/10 bg-[#09090b]/95 text-zinc-200' : 'border-slate-200 bg-white text-slate-800'
         }`}>
           <RefreshCw size={15} className="animate-spin" />
           <span className="text-xs font-semibold tracking-wide">
@@ -2850,8 +2854,8 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         >
           {/* ── SUB-BARRA DE HERRAMIENTAS: BÚSQUEDA, FILTROS Y ACCIONES RÁPIDAS (OCUPA 100% HASTA EL CHAT) ── */}
           <div
-            className={`w-full min-w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b backdrop-blur-md ${
-              isDarkMode ? 'bg-zinc-950/70 border-white/10' : 'bg-white/90 border-slate-200'
+            className={`w-full min-w-full flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b ${
+              isDarkMode ? 'bg-zinc-950/95 border-white/10' : 'bg-white/95 border-slate-200'
             }`}
           >
             <div className="flex flex-wrap items-center gap-2">
@@ -3249,7 +3253,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             ) : (
               <table className="w-full min-w-full table-auto border-collapse text-left text-[10px] bg-transparent">
                 <thead
-                  className={`sticky top-0 z-20 backdrop-blur-md border-b ${
+                  className={`sticky top-0 z-20 border-b ${
                     isDarkMode ? 'bg-zinc-900/95 border-white/10' : 'bg-slate-100/95 border-slate-200'
                   }`}
                 >
@@ -3641,7 +3645,10 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           {rightPanelMode === 'matcher' ? (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               <PriceListMatcherPanel
+                key={initialMatcherPayload?.fileName || 'default'}
                 isDarkMode={isDarkMode}
+                initialReconcileResult={initialMatcherPayload?.data || null}
+                initialFileName={initialMatcherPayload?.fileName || ''}
                 apiURL={apiURL}
                 getAuthHeaders={getAuthHeaders}
                 getActiveTenantKey={getActiveTenantKey}
