@@ -1010,16 +1010,6 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
                     Se procesó <span className="font-semibold">{uploadedFileName || 'el archivo'}</span> frente a{' '}
                     <span className="font-semibold">{totalXml} SKUs</span> del XML ({coveredCnt} cubiertos) sin modificar el archivo base.
-                    {avgPct !== null && (
-                      <span className="ml-1 font-mono opacity-90">
-                        (rango {fmtPct(minPct)} a {fmtPct(maxPct)})
-                      </span>
-                    )}
-                    {cov?.has_multi_list_price && (
-                      <span className="ml-1">
-                        · Multi-List Price: {(cov?.extra_list_price_cols || []).join(', ')} ({(rec?.extra_price_updates || []).length})
-                      </span>
-                    )}
                   </p>
                 </div>
 
@@ -1053,30 +1043,67 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                     </div>
                   </div>
                 </div>
+              </section>
 
-                {/* Diagnóstico QA compacto sin repetir KPIs */}
-                <div className={`rounded-xl border p-3 space-y-2 ${cardTheme}`}>
-                  {Array.isArray(qa?.reasons) && qa.reasons.length > 0 && (
-                    <div className={`space-y-1 text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                      {qa.reasons.map((reason, rIdx) => (
-                        <div key={rIdx} className="flex items-start gap-1.5">
-                          <span className="mt-0.5 shrink-0 font-mono">•</span>
-                          <span>{reason}</span>
-                        </div>
-                      ))}
+              {/* Sección 2: Resumen IA & Diagnóstico */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className={`text-[12px] font-bold tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>2. Resumen IA &amp; Diagnóstico de Calidad</span>
+                  </h3>
+                </div>
+                <div className={`rounded-xl border p-3.5 space-y-2 ${cardTheme}`}>
+                  <div className={`text-[10.5px] leading-relaxed space-y-1.5 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
+                    <ul className="space-y-1 pl-4 list-disc">
+                      <li>
+                        <span className="font-semibold">List Price:</span> {rawPriceUpdates.length} cambios
+                        {avgPct !== null && (
+                          <span className={`ml-1 font-mono ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                            (promedio {fmtPct(avgPct)} · rango {fmtPct(minPct)} a {fmtPct(maxPct)})
+                          </span>
+                        )}
+                      </li>
+                      {cov?.has_multi_list_price && (
+                        <li>
+                          <span className="font-semibold">Multi-List Price:</span> {(cov?.extra_list_price_cols || []).join(', ')} ({(rec?.extra_price_updates || []).length} actualizaciones)
+                        </li>
+                      )}
+                      <li>
+                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas ·{' '}
+                        <span className="font-semibold">Sin cambio:</span> {rawVerified.length}
+                      </li>
+                      <li>
+                        <span className="font-semibold">Brechas:</span> {rawMissing.length} ausentes en archivo · {rawNew.length} nuevos SKUs
+                        {(cov?.discontinued_count || 0) > 0 && (
+                          <span className={`ml-1 font-semibold ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                            · {cov.discontinued_count} descontinuados
+                          </span>
+                        )}
+                      </li>
+                    </ul>
+                    {Array.isArray(qa?.reasons) && qa.reasons.length > 0 && (
+                      <div className={`mt-2 pt-2 border-t space-y-1 text-[10px] ${isDarkMode ? 'border-white/10 text-zinc-300' : 'border-slate-200 text-slate-700'}`}>
+                        {qa.reasons.map((reason, rIdx) => (
+                          <div key={rIdx} className="flex items-start gap-1.5">
+                            <span className="mt-0.5 shrink-0 font-mono">•</span>
+                            <span>{reason}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div
+                      className={`mt-2 p-2.5 rounded-lg border text-[10px] leading-relaxed flex items-start gap-2 ${
+                        isDarkMode
+                          ? 'bg-amber-500/10 border-amber-400/25 text-amber-200'
+                          : 'bg-amber-50 border-amber-200 text-amber-900'
+                      }`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Revisión humana recomendada:</strong> herramienta muy exacta en archivos tabulares (.xlsx / .csv); en PDFs complejos revisa siempre las alertas de cobertura y los cambios extremos antes de inyectar.
+                      </span>
                     </div>
-                  )}
-                  <div
-                    className={`p-2 rounded-lg border text-[10px] leading-relaxed flex items-start gap-2 ${
-                      isDarkMode
-                        ? 'bg-amber-500/10 border-amber-400/25 text-amber-200'
-                        : 'bg-amber-50 border-amber-200 text-amber-900'
-                    }`}
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>
-                      <strong>Revisión humana recomendada:</strong> herramienta muy exacta en archivos tabulares (.xlsx / .csv); en PDFs complejos revisa siempre las alertas de cobertura y los cambios extremos antes de inyectar.
-                    </span>
                   </div>
 
                   {!isChatEmbed && onOpenAlysaChat && (
@@ -1098,10 +1125,10 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                 </div>
               </section>
 
-              {/* Sección 2: Exportación CET & Multi-File Merge */}
+              {/* Sección 3: Exportación CET & Multi-File Merge */}
               <section className="space-y-2">
                 <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                  2. Exportación CET &amp; Acumulación de Archivos
+                  3. Exportación CET &amp; Acumulación de Archivos
                 </h3>
                 <div className={`p-3.5 rounded-xl border space-y-2.5 ${cardTheme}`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1183,7 +1210,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               <section className="space-y-2.5">
                 <div className="space-y-1">
                   <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                    3. Auditoría Detallada por Categoría
+                    4. Auditoría Detallada por Categoría
                   </h3>
                   <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                     Abre cada categoría para revisar o aprobar las cards de producto antes de inyectar.
@@ -1613,7 +1640,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className={`text-[12px] font-bold tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>4. Paso Prioritario · Integrar Cambios en la Matriz Base (Alysa)</span>
+                      <span>5. Paso Prioritario · Integrar Cambios en la Matriz Base (Alysa)</span>
                     </h3>
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${badgeTheme}`}>
                       Acción recomendada

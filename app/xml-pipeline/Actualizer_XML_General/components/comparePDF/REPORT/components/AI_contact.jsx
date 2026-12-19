@@ -2395,6 +2395,18 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       return;
     }
 
+    const startMsgTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setMessages(prev => [
+      ...prev,
+      {
+        id: `injecting-start-${Date.now()}`,
+        from: "bot",
+        role: "assistant",
+        text: `Starting **precise injection of ${totalLifecycleMods} modifications** (${detectedChangesList.length} price/option changes, ${addedModelsList.length} new SKUs, ${deletedModelsList.length} discontinued SKUs) into the original master XML tree... Preserving 100% of the structure, namespaces, and commercial tags.`,
+        time: startMsgTime
+      }
+    ]);
+
     try {
       // 1. Obtener xml_raw disponible (desde DB o sessionStorage o Storage)
       let xmlRawToSend = dbXmlRaw || (typeof window !== 'undefined' ? (sessionStorage.getItem('xml_raw') || sessionStorage.getItem('XM_CET_import')) : null) || null;
@@ -2669,10 +2681,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       timestamp: new Date().toISOString(),
       catalog: activeCatalogRef.current || 'General Process.xml'
     };
-    const isAutoInternalCommand = Boolean(overrideText && queryToSend.toLowerCase() === '/executeprocess');
-    if (!isAutoInternalCommand) {
-      setMessages(prev => [...prev, userMsg]);
-    }
+    setMessages(prev => [...prev, userMsg]);
     setInput("");
     setShowSlashMenu(false);
     setIsLoading(true);
@@ -2750,7 +2759,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           ...prev,
           {
             from: 'bot',
-            text: 'Matriz base extraída del XML (puedes buscar cualquier SKU o descargar el `.xlsx`):',
+            text: 'Here is the catalog matrix preview:\n• **Complementary Excel Export:** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.\n• **Live Matrix Editor:** Once you inject your Price List updates below, you can open **Export Data Client** directly from the chat or via **Historial de Procesos & Catálogos**.',
             toolId: 'xml_results',
             isNew: true
           }
@@ -2795,6 +2804,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
 
 
     if (qLower === '/executeprocess') {
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setMessages(prev => [
+        ...prev,
+        {
+          from: "bot",
+          text: "**Starting matrix comparative audit** (`csv_raw` vs `csv_new_raw`)...\nAnalyzing differences in catalog, base prices, options, new additions, and discontinued products.",
+          time: nowTime
+        }
+      ]);
+
       try {
         // 1. Recopilar de múltiples fuentes locales/estado priorizando csv_new_raw (subido por /importBase o sincronizado desde Export Data Client)
         let csvRawToSend = dbCsvRaw || (typeof window !== 'undefined' ? sessionStorage.getItem('csv_raw') : null) || null;
@@ -2917,8 +2936,8 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         const botReplyTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         const summaryText = hasDifferences
-          ? `Auditoría comparativa lista (**${changesCount} cambios** en **${totalEvaluated} modelos**). Iniciando inyección automática al XML maestro...`
-          : `Auditoría comparativa lista: ambas matrices son **100% idénticas** (${totalEvaluated} modelos evaluados).`;
+          ? `He completado la **auditoría comparativa matricial** (Paso 1 de 2).\n\nIdentifiqué **${changesCount} cambios de precio/celda**, **${newCount} productos nuevos** y **${deletedCount} productos descontinuados** (${totalEvaluated} modelos evaluados).\n\nIniciando automáticamente el **Paso 2 de 2: Inyección de cambios al archivo XML maestro** preservando estructura CET y namespaces.`
+          : `I have completed the **matrix comparative audit**. Both data matrices are **100% identical** (${totalEvaluated} models evaluated). The base catalog is synchronized and requires no modifications.`;
 
         setMessages(prev => [
           ...prev,
@@ -3313,7 +3332,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             id: Date.now() + 3,
             from: 'bot',
             role: 'assistant',
-            text: 'Matriz base extraída del XML (puedes buscar cualquier SKU o descargar el `.xlsx`):',
+            text: 'Here is the catalog matrix preview:\n• **Complementary Excel Export:** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.\n• **Live Matrix Editor:** Once you inject your Price List updates below, you can open **Export Data Client** directly from the chat or via **Historial de Procesos & Catálogos**.',
             toolId: 'xml_results',
             isNew: true,
             time: botTime,

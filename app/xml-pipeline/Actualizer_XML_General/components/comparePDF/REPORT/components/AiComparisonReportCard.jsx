@@ -11,8 +11,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
-  ChevronUp,
   ShieldCheck,
   Table,
   Copy,
@@ -41,7 +39,6 @@ export default function AiComparisonReportCard({
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [copiedSku, setCopiedSku] = useState(null);
-  const [showDiscrepancyTable, setShowDiscrepancyTable] = useState(false);
   const itemsPerPage = 6;
 
   const safeData = data || {};
@@ -199,43 +196,31 @@ export default function AiComparisonReportCard({
           )}
         </div>
 
-        {/* Separador tipo sub-barra de sección con toggle de auditoría detallada */}
-        <button
-          type="button"
-          onClick={() => setShowDiscrepancyTable((prev) => !prev)}
-          className={`w-full flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10 hover:bg-white/[0.03]' : 'border-slate-200/80 hover:bg-slate-50'} py-2 px-1 transition-colors cursor-pointer`}
-        >
-          <span className={`text-[11px] font-bold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'} uppercase tracking-wider flex items-center gap-1.5`}>
-            <span>Comparison Status &amp; Discrepancy Matrix</span>
+        {/* Separador tipo sub-barra de sección */}
+        <div className={`flex items-center justify-between gap-2 border-t border-b ${isDarkMode ? 'border-white/10' : 'border-slate-200/80'} py-2`}>
+          <span className={`text-[11px] font-bold ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'} uppercase tracking-wider`}>
+            Comparison Status &amp; Discrepancy Matrix
           </span>
-          <div className="flex items-center gap-2">
-            {changes.length > 0 ? (
-              isXmlInjected ? (
-                <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white text-zinc-950 font-black' : 'bg-slate-900 text-white font-bold'} text-[9.5px] font-mono shadow-2xs inline-flex items-center gap-1`}>
-                  <CheckCircle2 size={10} />
-                  <span>xml_actualizer_raw Updated ({changes.length})</span>
-                </span>
-              ) : (
-                <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-100 border border-white/20' : 'bg-slate-100 text-slate-800 border border-slate-300'} text-[9.5px] font-mono font-bold shadow-2xs inline-flex items-center gap-1`}>
-                  <AlertCircle size={10} />
-                  <span>{changes.length} Changes Detected (Step 1)</span>
-                </span>
-              )
-            ) : (
-              <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-200 border border-white/15' : 'bg-slate-100 text-slate-700 border border-slate-200'} text-[9.5px] font-mono font-bold inline-flex items-center gap-1`}>
-                <ShieldCheck size={10} />
-                <span>Catalog Synchronized</span>
+          {changes.length > 0 ? (
+            isXmlInjected ? (
+              <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white text-zinc-950 font-black' : 'bg-slate-900 text-white font-bold'} text-[9.5px] font-mono shadow-2xs inline-flex items-center gap-1`}>
+                <CheckCircle2 size={10} />
+                <span>xml_actualizer_raw Updated ({changes.length})</span>
               </span>
-            )}
-            <span className={`inline-flex items-center gap-1 text-[10px] font-semibold ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              {showDiscrepancyTable ? 'Ocultar' : 'Ver detalle'}
-              {showDiscrepancyTable ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            ) : (
+              <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-100 border border-white/20' : 'bg-slate-100 text-slate-800 border border-slate-300'} text-[9.5px] font-mono font-bold shadow-2xs inline-flex items-center gap-1`}>
+                <AlertCircle size={10} />
+                <span>{changes.length} Changes Detected (Step 1)</span>
+              </span>
+            )
+          ) : (
+            <span className={`px-2.5 py-0.5 rounded ${isDarkMode ? 'bg-white/10 text-zinc-200 border border-white/15' : 'bg-slate-100 text-slate-700 border border-slate-200'} text-[9.5px] font-mono font-bold inline-flex items-center gap-1`}>
+              <ShieldCheck size={10} />
+              <span>Catalog Synchronized</span>
             </span>
-          </div>
-        </button>
+          )}
+        </div>
 
-        {showDiscrepancyTable && (
-          <>
         {/* ── BARRA DE PESTAÑAS Y BUSCADOR ── */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
@@ -517,8 +502,6 @@ export default function AiComparisonReportCard({
             </div>
           )}
         </div>
-          </>
-        )}
 
         {/* ── FOOTER SOBRIO INTEGRADO ── */}
         <div className={`pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[10.5px] ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200/80 text-slate-500'
