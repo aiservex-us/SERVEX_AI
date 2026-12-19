@@ -594,8 +594,8 @@ export default function MenuInicial() {
         return (
           <ChatPriceListMatcher
             isDarkMode={isDarkMode}
-            onResultsReady={(data, fileName) => {
-              setPendingMatcherPayload({ data, fileName });
+            onOpenExportDataClient={() => {
+              setPendingMatcherPayload(null);
               setIsCatalogEditorOpen(true);
             }}
           />

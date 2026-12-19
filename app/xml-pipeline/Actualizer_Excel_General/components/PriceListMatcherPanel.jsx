@@ -700,7 +700,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
       </div>
 
       {/* Contenido principal */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3 custom-scrollbar">
+      <div className={`flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3 custom-scrollbar ${isChatEmbed && reconcileResult ? 'max-h-[72vh]' : ''}`}>
         <input
           ref={fileInputRef}
           type="file"
