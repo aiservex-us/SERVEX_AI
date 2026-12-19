@@ -59,8 +59,9 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
   const [injectedSkuSet, setInjectedSkuSet] = useState(() => new Set(initialMem?.injectedSkus || []));
   const [previewSearch, setPreviewSearch] = useState('');
   const [previewVisibleLimit, setPreviewVisibleLimit] = useState(100);
-  const [isTriggeringCompare, setIsTriggeringCompare] = useState(false);
   const [pendingAutoCompareSeq, setPendingAutoCompareSeq] = useState(0);
+  const isTriggeringCompareRef = useRef(false);
+  const lastTriggeredSeqRef = useRef(0);
 
   const rowsRef = useRef(initialMem?.rows || []);
   const headersRef = useRef(initialMem?.headers || []);
@@ -835,8 +836,8 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
   }, [matrixState.headers, matrixState.rows, matrixState.catalogName]);
 
   const handleRunComparisonFromChat = useCallback(async () => {
-    if (isTriggeringCompare || typeof window === 'undefined') return;
-    setIsTriggeringCompare(true);
+    if (isTriggeringCompareRef.current || typeof window === 'undefined') return;
+    isTriggeringCompareRef.current = true;
     try {
       const headers = headersRef.current || matrixState.headers || [];
       const rows = rowsRef.current || matrixState.rows || [];
@@ -898,12 +899,16 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
         })
       );
     } finally {
-      setTimeout(() => setIsTriggeringCompare(false), 1200);
+      setTimeout(() => {
+        isTriggeringCompareRef.current = false;
+      }, 1500);
     }
-  }, [isTriggeringCompare, matrixState.headers, matrixState.rows, resolveActiveHistoryId]);
+  }, [matrixState.headers, matrixState.rows, resolveActiveHistoryId]);
 
   useEffect(() => {
     if (pendingAutoCompareSeq <= 0) return undefined;
+    if (lastTriggeredSeqRef.current === pendingAutoCompareSeq) return undefined;
+    lastTriggeredSeqRef.current = pendingAutoCompareSeq;
     const timer = setTimeout(() => {
       handleRunComparisonFromChat();
     }, 300);
