@@ -67,7 +67,7 @@ export default function MenuInicial() {
       try {
         const saved = localStorage.getItem('servex_theme');
         if (saved) return saved === 'dark';
-      } catch (_) {}
+      } catch (_) { }
     }
     return true;
   });
@@ -76,7 +76,6 @@ export default function MenuInicial() {
   const [isChatAuthenticated, setIsChatAuthenticated] = useState(null); // null = verificando, false = sin login, true = autenticado
   const [activeChatSessionId, setActiveChatSessionId] = useState(() => getActiveChatSessionIdSync());
   const [isLoadingChats, setIsLoadingChats] = useState(false);
-  const sessionSwitchCacheRef = useRef(new Map());
   const switchSeqRef = useRef(0);
   const router = useRouter();
 
@@ -136,11 +135,11 @@ export default function MenuInicial() {
       refreshChatSessions({ silent: true });
     };
     const onPageHide = () => {
-      flushPendingChatSync({ keepalive: true }).catch(() => {});
+      flushPendingChatSync({ keepalive: true }).catch(() => { });
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        flushPendingChatSync({ keepalive: true }).catch(() => {});
+        flushPendingChatSync({ keepalive: true }).catch(() => { });
       }
     };
     window.addEventListener('chatSessionsUpdated', onSessionsUpdated);
@@ -161,8 +160,10 @@ export default function MenuInicial() {
     if (!conv?.id) return;
     const reqSeq = ++switchSeqRef.current;
 
-    // 1. Cambiar UI al instante y guardar conversación previa en segundo plano (sin bloquear)
-    flushPendingChatSync().catch(() => {});
+    // 1. Asegurar que la conversación anterior quede 100% guardada antes de cambiar de sesión
+    await flushPendingChatSync();
+    if (switchSeqRef.current !== reqSeq) return;
+
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
     setIsXmlViewerOpen(false);
@@ -170,21 +171,7 @@ export default function MenuInicial() {
     setActiveChatSessionId(conv.id);
     setActiveChatSessionIdSync(conv.id, { bumpGeneration: true });
 
-    const cached = sessionSwitchCacheRef.current.get(conv.id);
-    if (cached && typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('loadChatSession', {
-          detail: {
-            sessionId: conv.id,
-            messages: cached.messages,
-            catalogName: cached.catalogName,
-            historyId: cached.historyId
-          }
-        })
-      );
-    }
-
-    // 2. Revalidar mensajes y metadatos en paralelo (stale-while-revalidate)
+    // 2. Cargar en paralelo mensajes y metadatos actualizados de la sesión seleccionada
     const [freshMeta, loadedMessages] = await Promise.all([
       getChatSessionById(conv.id),
       loadChatSessionMessages(conv.id)
@@ -194,19 +181,21 @@ export default function MenuInicial() {
     const resolvedHistoryId = freshMeta?.historyId ?? conv.historyId ?? null;
     const resolvedCatalogName = freshMeta?.catalogName || conv.catalogName || '';
 
-    sessionSwitchCacheRef.current.set(conv.id, {
-      messages: loadedMessages,
-      catalogName: resolvedCatalogName,
-      historyId: resolvedHistoryId
-    });
+    // 3. Montar el proceso/catálogo exacto vinculado a esta conversación ANTES de renderizar el matcher
+    const activeHistId = getActiveProcessHistoryIdSync();
+    if (resolvedHistoryId) {
+      if (Number(activeHistId) !== Number(resolvedHistoryId)) {
+        await restoreProcessHistoryToWorkspace(resolvedHistoryId, {
+          targetView: 'chat',
+          skipChatHydration: true
+        });
+      }
+    } else if (activeHistId) {
+      await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
+    }
+    if (switchSeqRef.current !== reqSeq) return;
 
-    const shouldDispatchFresh =
-      !cached ||
-      cached.messages?.length !== loadedMessages?.length ||
-      cached.historyId !== resolvedHistoryId ||
-      cached.catalogName !== resolvedCatalogName;
-
-    if (shouldDispatchFresh && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('loadChatSession', {
           detail: {
@@ -217,19 +206,6 @@ export default function MenuInicial() {
           }
         })
       );
-    }
-
-    // 3. Sincronizar el catálogo/proceso vinculado en segundo plano sin frenar el hilo de chat
-    const activeHistId = getActiveProcessHistoryIdSync();
-    if (resolvedHistoryId) {
-      if (Number(activeHistId) !== Number(resolvedHistoryId)) {
-        restoreProcessHistoryToWorkspace(resolvedHistoryId, {
-          targetView: 'chat',
-          skipChatHydration: true
-        }).catch(() => {});
-      }
-    } else if (activeHistId) {
-      resetActiveWorkspaceForNewChat({ skipChatHydration: true }).catch(() => {});
     }
   }, []);
 
@@ -260,7 +236,7 @@ export default function MenuInicial() {
     }
 
     // Refrescar lista del menú lateral en silencio para que la conversación recién guardada aparezca de inmediato
-    refreshChatSessions({ silent: true }).catch(() => {});
+    refreshChatSessions({ silent: true }).catch(() => { });
 
     // Limpiar mesa de trabajo activa (respaldando primero cualquier borrador en ClientsSERVEX_Process_History)
     await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
@@ -304,7 +280,7 @@ export default function MenuInicial() {
     (async () => {
       const tKey = await getActiveTenantKey();
       if (!cancelled) setActiveTenant(tKey);
-      ensureGeneralProcessBaseRecord(tKey).catch(() => {});
+      ensureGeneralProcessBaseRecord(tKey).catch(() => { });
     })();
     return () => { cancelled = true; };
   }, []);
@@ -314,7 +290,7 @@ export default function MenuInicial() {
       const next = !prev;
       try {
         localStorage.setItem('servex_theme', next ? 'dark' : 'light');
-      } catch (_) {}
+      } catch (_) { }
       return next;
     });
   };
@@ -389,7 +365,7 @@ export default function MenuInicial() {
           );
         }
         isGuardArmed = true;
-      } catch (_) {}
+      } catch (_) { }
     };
 
     // Dar ventana de gracia tras login/navegación inicial para que el usuario entre directo al chat
@@ -411,7 +387,7 @@ export default function MenuInicial() {
           '',
           cleanUrl
         );
-      } catch (_) {}
+      } catch (_) { }
 
       // Si el usuario está en Export Data Client, el botón Back del navegador vuelve al chat abierto sin abrir el modal de cierre de sesión
       if (isCatalogEditorOpenRef.current) {
@@ -457,7 +433,7 @@ export default function MenuInicial() {
       if (typeof window !== 'undefined' && sessionStorage.getItem('servex_catalog_editor_open') === '1') {
         setIsCatalogEditorOpen(true);
       }
-    } catch (_) {}
+    } catch (_) { }
     hasHydratedEditorStateRef.current = true;
   }, []);
 
@@ -473,7 +449,7 @@ export default function MenuInicial() {
           sessionStorage.removeItem('servex_catalog_editor_open');
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [isCatalogEditorOpen, active]);
 
   useEffect(() => {
@@ -556,7 +532,7 @@ export default function MenuInicial() {
       if (typeof window !== 'undefined') {
         try {
           sessionStorage.setItem('init_csv_edit_on_export', 'true');
-        } catch (_) {}
+        } catch (_) { }
       }
       return;
     }
@@ -683,25 +659,25 @@ export default function MenuInicial() {
     <GlobalOnboarding isDarkMode={isDarkMode}>
       <div className={`w-full h-screen overflow-hidden ${isDarkMode ? 'bg-[#09090b]' : 'bg-white'} font-sans flex flex-col m-0 p-0 min-h-0 relative transition-colors duration-500`}>
 
-      <ExitPipelineModal
-        isOpen={showExitModal}
-        onClose={() => setShowExitModal(false)}
-        exitType={exitActionType}
-        currentTenant={activeTenant}
-        isDarkMode={isDarkMode}
-      />
+        <ExitPipelineModal
+          isOpen={showExitModal}
+          onClose={() => setShowExitModal(false)}
+          exitType={exitActionType}
+          currentTenant={activeTenant}
+          isDarkMode={isDarkMode}
+        />
 
-      <main className="w-full h-full p-0 m-0 flex relative overflow-hidden flex-1 min-h-0">
+        <main className="w-full h-full p-0 m-0 flex relative overflow-hidden flex-1 min-h-0">
 
-        {/* --- FONDO ÓPTICO DINÁMICO ANIMADO CON BLUR Y ESTRÍAS EN TODO EL CANVAS --- */}
-        <AnimatedChatBackground isDarkMode={isDarkMode} />
+          {/* --- FONDO ÓPTICO DINÁMICO ANIMADO CON BLUR Y ESTRÍAS EN TODO EL CANVAS --- */}
+          <AnimatedChatBackground isDarkMode={isDarkMode} />
 
-        {/* ── GLOBAL SPLASH MODAL ── */}
-        <div
-          className={`fixed inset-0 z-[9999] pointer-events-none transition-all duration-500 ease-out flex items-center justify-center bg-white/40 backdrop-blur-md ${!isIntroDismissed ? 'opacity-100' : 'opacity-0'}`}
-        >
-          <div className="flex items-center justify-center h-full w-full p-4 sm:p-6">
-            <div className={`
+          {/* ── GLOBAL SPLASH MODAL ── */}
+          <div
+            className={`fixed inset-0 z-[9999] pointer-events-none transition-all duration-500 ease-out flex items-center justify-center bg-white/40 backdrop-blur-md ${!isIntroDismissed ? 'opacity-100' : 'opacity-0'}`}
+          >
+            <div className="flex items-center justify-center h-full w-full p-4 sm:p-6">
+              <div className={`
             bg-white border border-slate-100 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.1)] 
             rounded-3xl w-full max-w-4xl p-6 md:p-8 lg:p-12 flex flex-col lg:flex-row items-center gap-6 md:gap-10 lg:gap-16
             transition-all duration-700 ease-[cubic-bezier(0.23,1,0.32,1)] relative
@@ -709,148 +685,147 @@ export default function MenuInicial() {
             ${!isIntroDismissed ? 'translate-y-0 scale-100 opacity-100 pointer-events-auto' : 'translate-y-12 scale-95 opacity-0 pointer-events-none'}
           `}>
 
-              {/* Close Button */}
-              <button
-                onClick={() => setIsIntroDismissed(true)}
-                className="absolute top-4 right-4 md:top-6 md:right-6 p-2 rounded-full text-slate-300 hover:text-slate-600 hover:bg-slate-50 transition-colors z-20"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
+                {/* Close Button */}
+                <button
+                  onClick={() => setIsIntroDismissed(true)}
+                  className="absolute top-4 right-4 md:top-6 md:right-6 p-2 rounded-full text-slate-300 hover:text-slate-600 hover:bg-slate-50 transition-colors z-20"
+                >
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
 
-              {/* Decorativos */}
-              <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-[#18181b]/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
-              <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-slate-500/5 rounded-full blur-3xl translate-y-1/3 -translate-x-1/3" />
+                {/* Decorativos */}
+                <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-[#18181b]/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
+                <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-slate-500/5 rounded-full blur-3xl translate-y-1/3 -translate-x-1/3" />
 
-              {/* Izquierda: Logo */}
-              <div className="flex-1 flex flex-col items-center justify-center relative z-10">
-                <img
-                  src="/alysa_lg.png"
-                  alt="Logo"
-                  className="w-48 md:w-64 lg:w-80 h-auto object-contain drop-shadow-2xl mb-4 md:mb-8 transition-transform duration-700 hover:scale-105"
-                />
-                <div className="text-center">
-                  <h3 className="text-[#18181b] text-lg lg:text-xl font-extralight tracking-[0.25em]">
-                    CET Change Development Tool
-                  </h3>
-                  <p className="text-slate-400 text-[9px] mt-3 font-light tracking-widest uppercase">
-                    Development of new technologies · Servex transition
+                {/* Izquierda: Logo */}
+                <div className="flex-1 flex flex-col items-center justify-center relative z-10">
+                  <img
+                    src="/alysa_lg.png"
+                    alt="Logo"
+                    className="w-48 md:w-64 lg:w-80 h-auto object-contain drop-shadow-2xl mb-4 md:mb-8 transition-transform duration-700 hover:scale-105"
+                  />
+                  <div className="text-center">
+                    <h3 className="text-[#18181b] text-lg lg:text-xl font-extralight tracking-[0.25em]">
+                      CET Change Development Tool
+                    </h3>
+                    <p className="text-slate-400 text-[9px] mt-3 font-light tracking-widest uppercase">
+                      Development of new technologies · Servex transition
+                    </p>
+                  </div>
+                </div>
+
+                {/* Divisor vertical */}
+                <div className="hidden lg:block w-px h-72 bg-gradient-to-b from-transparent via-slate-200 to-transparent relative z-10" />
+
+                {/* Derecha: Textos */}
+                <div className="flex-1 flex flex-col justify-center relative z-10">
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#18181b]/5 border border-[#18181b]/10 w-fit mb-6">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#18181b] animate-pulse" />
+                    <span className="text-[9px] font-bold tracking-widest text-[#18181b] uppercase">Powered by SVX</span>
+                  </div>
+
+                  <h2 className="text-xl md:text-2xl lg:text-3xl font-light text-slate-800 tracking-tight mb-4 md:mb-5 leading-tight">
+                    Weeks of work.<br />
+                    <strong className="font-semibold text-[#18181b]">Done in seconds.</strong>
+                  </h2>
+
+                  <p className="text-xs md:text-sm text-slate-500 leading-relaxed font-light mb-6 md:mb-8 text-justify md:text-left">
+                    Through a few simple actions, our system fully automates <strong className="font-medium text-slate-700">3 weeks of manual analysis, data comparison, updating, and strict verification</strong>.
+                    The entire operational lifecycle that previously took weeks is now flawlessly executed in mere seconds by <strong className="font-semibold text-slate-700">Alysa Servex Copilot</strong>.
                   </p>
-                </div>
-              </div>
 
-              {/* Divisor vertical */}
-              <div className="hidden lg:block w-px h-72 bg-gradient-to-b from-transparent via-slate-200 to-transparent relative z-10" />
-
-              {/* Derecha: Textos */}
-              <div className="flex-1 flex flex-col justify-center relative z-10">
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#18181b]/5 border border-[#18181b]/10 w-fit mb-6">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#18181b] animate-pulse" />
-                  <span className="text-[9px] font-bold tracking-widest text-[#18181b] uppercase">Powered by SVX</span>
-                </div>
-
-                <h2 className="text-xl md:text-2xl lg:text-3xl font-light text-slate-800 tracking-tight mb-4 md:mb-5 leading-tight">
-                  Weeks of work.<br />
-                  <strong className="font-semibold text-[#18181b]">Done in seconds.</strong>
-                </h2>
-
-                <p className="text-xs md:text-sm text-slate-500 leading-relaxed font-light mb-6 md:mb-8 text-justify md:text-left">
-                  Through a few simple actions, our system fully automates <strong className="font-medium text-slate-700">3 weeks of manual analysis, data comparison, updating, and strict verification</strong>.
-                  The entire operational lifecycle that previously took weeks is now flawlessly executed in mere seconds by <strong className="font-semibold text-slate-700">Alysa Servex Copilot</strong>.
-                </p>
-
-                <div className="flex flex-col gap-1 mt-auto">
-                  <p className="text-[9px] text-slate-400 tracking-widest uppercase font-semibold">Proprietary Technology</p>
-                  <p className="text-[10px] text-slate-500 font-light tracking-wide">Next-gen intelligence ecosystem.</p>
+                  <div className="flex flex-col gap-1 mt-auto">
+                    <p className="text-[9px] text-slate-400 tracking-widest uppercase font-semibold">Proprietary Technology</p>
+                    <p className="text-[10px] text-slate-500 font-light tracking-wide">Next-gen intelligence ecosystem.</p>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <MenuLateral
-          active={active}
-          setActive={handleSidebarSelect}
-          onExit={() => {
-            setExitActionType('exit');
-            setShowExitModal(true);
-          }}
-          isDarkMode={isDarkMode}
-          onToggleTheme={handleToggleTheme}
-          conversations={chatSessions}
-          activeConversationId={activeChatSessionId}
-          isLoadingConversations={isLoadingChats}
-          isAuthenticated={isChatAuthenticated}
-          onSelectConversation={handleSelectConversation}
-          onNewChat={handleNewChatSession}
-          onRenameConversation={handleRenameConversation}
-          onPinConversation={handlePinConversation}
-          onDeleteConversation={handleDeleteConversation}
-        />
-        {/* CONTENEDOR UNIFICADO: CHAT COMPLETO O EDITOR DE MATRIZ */}
-        <div className="flex flex-1 h-full w-full min-w-0 p-0 bg-transparent">
-          <div className="flex flex-col w-full h-full bg-transparent overflow-hidden relative">
-            {/* Body Area (Full Viewport) */}
-            <div className="flex flex-1 w-full h-full min-h-0 relative z-10 overflow-hidden">
-              {/* Vista Exclusiva a Pantalla Completa: Editor Interactivo de Catálogo (csv_edit_raw) */}
-              {isCatalogEditorOpen && (
-                <div className="w-full h-full flex flex-col overflow-hidden z-20">
-                  <CatalogEditorGeneral
+          <MenuLateral
+            active={active}
+            setActive={handleSidebarSelect}
+            onExit={() => {
+              setExitActionType('exit');
+              setShowExitModal(true);
+            }}
+            isDarkMode={isDarkMode}
+            onToggleTheme={handleToggleTheme}
+            conversations={chatSessions}
+            activeConversationId={activeChatSessionId}
+            isLoadingConversations={isLoadingChats}
+            isAuthenticated={isChatAuthenticated}
+            onSelectConversation={handleSelectConversation}
+            onNewChat={handleNewChatSession}
+            onRenameConversation={handleRenameConversation}
+            onPinConversation={handlePinConversation}
+            onDeleteConversation={handleDeleteConversation}
+          />
+          {/* CONTENEDOR UNIFICADO: CHAT COMPLETO O EDITOR DE MATRIZ */}
+          <div className="flex flex-1 h-full w-full min-w-0 p-0 bg-transparent">
+            <div className="flex flex-col w-full h-full bg-transparent overflow-hidden relative">
+              {/* Body Area (Full Viewport) */}
+              <div className="flex flex-1 w-full h-full min-h-0 relative z-10 overflow-hidden">
+                {/* Vista Exclusiva a Pantalla Completa: Editor Interactivo de Catálogo (csv_edit_raw) */}
+                {isCatalogEditorOpen && (
+                  <div className="w-full h-full flex flex-col overflow-hidden z-20">
+                    <CatalogEditorGeneral
+                      isDarkMode={isDarkMode}
+                      initialMatcherPayload={pendingMatcherPayload}
+                      onBack={() => {
+                        setIsCatalogEditorOpen(false);
+                        setActive('reporting');
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* Vista Exclusiva a Pantalla Completa: Grilla de Procesos & Catálogos Subidos */}
+                {isProcessGridOpen && (
+                  <div className="w-full h-full flex flex-col overflow-hidden z-20">
+                    <ProcessGridHistory
+                      isDarkMode={isDarkMode}
+                      onBack={() => {
+                        setIsProcessGridOpen(false);
+                        setActive('reporting');
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* Vista Exclusiva a Pantalla Completa: Visualizador XML Final & Matriz (xml_actualizer_raw) */}
+                {isXmlViewerOpen && (
+                  <div className="w-full h-full flex flex-col overflow-hidden z-20">
+                    <XMLActualizerViewer
+                      isDarkMode={isDarkMode}
+                      onBack={() => {
+                        setIsXmlViewerOpen(false);
+                        setActive('reporting');
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* Chat IA Principal a Pantalla Completa (Todos los módulos y herramientas se renderizan inline en el flujo del chat) */}
+                <div
+                  className={`h-full w-full flex flex-col flex-shrink-0 bg-transparent ${isCatalogEditorOpen || isProcessGridOpen || isXmlViewerOpen ? 'hidden' : 'flex'
+                    }`}
+                >
+                  <TeamsAgentChat
+                    currentSection={active}
+                    onOpenToolPanel={handleSetActive}
                     isDarkMode={isDarkMode}
-                    initialMatcherPayload={pendingMatcherPayload}
-                    onBack={() => {
-                      setIsCatalogEditorOpen(false);
-                      setActive('reporting');
-                    }}
+                    renderTool={(toolId) => renderViewComponent(toolId)}
                   />
                 </div>
-              )}
-
-              {/* Vista Exclusiva a Pantalla Completa: Grilla de Procesos & Catálogos Subidos */}
-              {isProcessGridOpen && (
-                <div className="w-full h-full flex flex-col overflow-hidden z-20">
-                  <ProcessGridHistory
-                    isDarkMode={isDarkMode}
-                    onBack={() => {
-                      setIsProcessGridOpen(false);
-                      setActive('reporting');
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* Vista Exclusiva a Pantalla Completa: Visualizador XML Final & Matriz (xml_actualizer_raw) */}
-              {isXmlViewerOpen && (
-                <div className="w-full h-full flex flex-col overflow-hidden z-20">
-                  <XMLActualizerViewer
-                    isDarkMode={isDarkMode}
-                    onBack={() => {
-                      setIsXmlViewerOpen(false);
-                      setActive('reporting');
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* Chat IA Principal a Pantalla Completa (Todos los módulos y herramientas se renderizan inline en el flujo del chat) */}
-              <div
-                className={`h-full w-full flex flex-col flex-shrink-0 bg-transparent ${
-                  isCatalogEditorOpen || isProcessGridOpen || isXmlViewerOpen ? 'hidden' : 'flex'
-                }`}
-              >
-                <TeamsAgentChat
-                  currentSection={active}
-                  onOpenToolPanel={handleSetActive}
-                  isDarkMode={isDarkMode}
-                  renderTool={(toolId) => renderViewComponent(toolId)}
-                />
               </div>
             </div>
           </div>
-        </div>
-      </main>
-    </div>
-  </GlobalOnboarding>
+        </main>
+      </div>
+    </GlobalOnboarding>
   );
 }
