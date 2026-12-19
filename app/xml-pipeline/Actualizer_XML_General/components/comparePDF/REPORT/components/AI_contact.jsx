@@ -39,6 +39,7 @@ import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
 import { linkChatSessionToProcess } from '@/app/lib/chatSessionsClient';
 import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
+import CertifiedXmlMatrixPreview from '@/app/xml-pipeline/Actualizer_Excel_General/components/CertifiedXmlMatrixPreview.jsx';
 import {
   applySharedFeatureIsolationOnDom,
   syncProductLifecycleOnDom,
@@ -4877,6 +4878,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                                 </div>
                               </div>
                             </div>
+                            <CertifiedXmlMatrixPreview isDarkMode={isDarkMode} catalogName={activeCatalogName} />
                           </motion.div>
                         );
                       })()}
