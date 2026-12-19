@@ -14,6 +14,7 @@ import {
   uploadToCatalogsStorage,
 } from '@/app/lib/supabaseClient';
 import { vaultGet, vaultSet } from '@/app/lib/localVault';
+import { getActiveChatSessionIdSync } from '@/app/lib/chatSessionsClient';
 import { BASE_HEADERS } from '@/app/lib/xmlMatrixParser';
 import { recordClientAction } from '@/app/lib/trackingClient';
 
@@ -39,8 +40,9 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     'https://servex-ai-back.onrender.com';
 
   const getCacheKey = useCallback((tenantKey) => {
-    const histId = getActiveProcessHistoryIdSync();
-    return `pricelist_reconcile_${tenantKey}_${histId || 'default'}`;
+    const sessionId = getActiveChatSessionIdSync() || 'no_session';
+    const histId = getActiveProcessHistoryIdSync() || 'no_hist';
+    return `pricelist_reconcile_${tenantKey}_${sessionId}_${histId}`;
   }, []);
 
   useEffect(() => {
@@ -62,11 +64,48 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           typeof window !== 'undefined' ? vaultGet(cacheKey).catch(() => null) : null,
         ]);
 
-        let initialReconcile = localCachedReconcile?.data || null;
-        let initialFileName = localCachedReconcile?.fileName || '';
+        const csvText = rawSource ? await resolveStorageContent(rawSource) : '';
+        const firstLine = csvText ? csvText.split(/\r?\n/)[0] || '' : '';
+        const delimiter = firstLine.includes(';') ? ';' : ',';
+        const parsed = csvText
+          ? Papa.parse(csvText, {
+              header: true,
+              delimiter,
+              skipEmptyLines: true,
+            })
+          : { meta: { fields: [] }, data: [] };
+
+        const headers = parsed.meta?.fields || [];
+        const rows = parsed.data || [];
+        const catName =
+          (typeof window !== 'undefined' &&
+            (localStorage.getItem(`active_catalog_name_${tenantKey}`) ||
+              sessionStorage.getItem('active_catalog_name'))) ||
+          'Catalog';
+
+        const currentSessionId = getActiveChatSessionIdSync() || '';
+        const currentHistId = getActiveProcessHistoryIdSync();
+        const currentSkuCount = rows.length;
+
+        const isCompatibleReconcile = (candidate) => {
+          if (!candidate || !candidate.reconciliation) return false;
+          const meta = candidate._isolation_meta || {};
+          if (meta.session_id && currentSessionId && meta.session_id !== currentSessionId) return false;
+          if (meta.history_id && currentHistId && String(meta.history_id) !== String(currentHistId)) return false;
+          const savedSkuCount = candidate?.coverage?.total_xml_skus;
+          if (savedSkuCount && currentSkuCount && Number(savedSkuCount) !== Number(currentSkuCount)) return false;
+          if (meta.catalog_name && catName && meta.catalog_name !== catName) return false;
+          return true;
+        };
+
+        let initialReconcile = isCompatibleReconcile(localCachedReconcile?.data)
+          ? localCachedReconcile.data
+          : null;
+        let initialFileName = initialReconcile ? localCachedReconcile?.fileName || '' : '';
 
         // Si no está en IndexedDB, intentar hidratar desde ClientsSERVEX_General_Procces + Storage
-        if (!initialReconcile) {
+        // validando estrictamente que pertenezca a ESTE chat y ESTE catálogo
+        if (!initialReconcile && currentSessionId) {
           try {
             const resolvedTenant = await getActiveTenantKey();
             const { data: procRow } = await supabase
@@ -79,7 +118,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
               const jsonText = await resolveStorageContent(procRow.pricelist_reconcile_url);
               if (jsonText) {
                 const parsedJson = JSON.parse(jsonText);
-                if (parsedJson && parsedJson.reconciliation) {
+                if (isCompatibleReconcile(parsedJson)) {
                   initialReconcile = parsedJson;
                   const filesMeta = Array.isArray(procRow.pricelist_files) ? procRow.pricelist_files : [];
                   initialFileName =
@@ -97,7 +136,6 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           } catch (_) {}
         }
 
-        const csvText = rawSource ? await resolveStorageContent(rawSource) : '';
         if (!csvText || !mounted) {
           if (mounted) {
             setMatrixState((p) => ({
@@ -113,22 +151,6 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         // Ceder un frame para mantener fluido el render del chat antes de parsear matrices grandes
         await new Promise((r) => setTimeout(r, 30));
         if (!mounted) return;
-
-        const firstLine = csvText.split(/\r?\n/)[0] || '';
-        const delimiter = firstLine.includes(';') ? ';' : ',';
-        const parsed = Papa.parse(csvText, {
-          header: true,
-          delimiter,
-          skipEmptyLines: true,
-        });
-
-        const headers = parsed.meta?.fields || [];
-        const rows = parsed.data || [];
-        const catName =
-          (typeof window !== 'undefined' &&
-            (localStorage.getItem(`active_catalog_name_${tenantKey}`) ||
-              sessionStorage.getItem('active_catalog_name'))) ||
-          'Catalog';
 
         if (mounted) {
           rowsRef.current = rows;
@@ -160,9 +182,23 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
       const tenantKeySync = getActiveTenantKeySync();
       const cacheKey = getCacheKey(tenantKeySync);
 
+      const currentSessionId = getActiveChatSessionIdSync() || '';
+      const activeHistIdSync = getActiveProcessHistoryIdSync();
+      const isolatedPayload = {
+        ...finalData,
+        file_name: fileName,
+        saved_at: new Date().toISOString(),
+        _isolation_meta: {
+          session_id: currentSessionId,
+          history_id: activeHistIdSync || null,
+          catalog_name: matrixState.catalogName,
+          total_xml_skus: rowsRef.current?.length || finalData?.coverage?.total_xml_skus || 0,
+        },
+      };
+
       if (typeof window !== 'undefined') {
         vaultSet(cacheKey, {
-          data: finalData,
+          data: isolatedPayload,
           fileName,
           updatedAt: new Date().toISOString(),
         }).catch(() => {});
@@ -172,7 +208,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
       try {
         const resolvedTenant = await getActiveTenantKey();
         const activeHistId = getActiveProcessHistoryIdSync();
-        const scopeFolder = activeHistId ? `proc_${activeHistId}` : 'general';
+        const scopeFolder = activeHistId ? `proc_${activeHistId}` : `session_${currentSessionId || 'general'}`;
         const ts = Date.now();
 
         const uploadedFilesMeta = [];
@@ -191,16 +227,14 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
               file_type: (f.name.split('.').pop() || '').toLowerCase(),
               size: f.size || 0,
               storage_url: fileUrl,
+              session_id: currentSessionId,
+              history_id: activeHistId || null,
               uploaded_at: new Date().toISOString(),
             });
           }
         }
 
-        const reconcileJsonStr = JSON.stringify({
-          ...finalData,
-          file_name: fileName,
-          saved_at: new Date().toISOString(),
-        });
+        const reconcileJsonStr = JSON.stringify(isolatedPayload);
         const reconcilePath = `history/${resolvedTenant}/${scopeFolder}/pricelist_reconcile_${ts}.json`;
         const reconcileUrl = await uploadToCatalogsStorage(
           reconcileJsonStr,
@@ -229,7 +263,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         setSyncNotice('Análisis guardado localmente');
       }
     },
-    [getCacheKey]
+    [getCacheKey, matrixState.catalogName]
   );
 
   const handleResetReconcile = useCallback(async () => {

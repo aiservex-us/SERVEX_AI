@@ -2772,7 +2772,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             ...prev,
             {
               from: 'bot',
-              text: 'Ahora puedes cargar aquí tu **Price List** (PDF, Excel o CSV) para compararlo contra la matriz base del XML. Cuando termine el análisis, abriré automáticamente **Export Data Client** con los resultados listos para revisar e inyectar:',
+              text: 'Ahora puedes cargar aquí tu **Price List** (PDF, Excel o CSV) para compararlo contra la matriz base del XML. Cuando termine el análisis, verás aquí mismo el resumen y las cards de cambios para revisar e inyectar directamente:',
               toolId: 'chat_price_list_matcher',
               isNew: true
             }

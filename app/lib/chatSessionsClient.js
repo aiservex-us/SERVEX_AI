@@ -153,23 +153,31 @@ async function backendChatFetch(path, { method = 'GET', body = null, accessToken
     serializedBody = JSON.stringify(body);
   }
 
-  try {
-    const useKeepalive = Boolean(keepalive && (!serializedBody || serializedBody.length < 60_000));
-    const res = await fetch(`${base}/api/v1/chat-sessions${cleanPath}`, {
-      method,
-      headers,
-      body: serializedBody,
-      keepalive: useKeepalive
-    });
-    let json = null;
+  const url = `${base}/api/v1/chat-sessions${cleanPath}`;
+  const useKeepalive = Boolean(keepalive && (!serializedBody || serializedBody.length < 60_000));
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      json = await res.json();
-    } catch {
-      json = null;
+      const res = await fetch(url, {
+        method,
+        headers,
+        body: serializedBody,
+        keepalive: useKeepalive
+      });
+      let json = null;
+      try {
+        json = await res.json();
+      } catch {
+        json = null;
+      }
+      return { ok: res.ok, status: res.status, data: json };
+    } catch (err) {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 450));
+        continue;
+      }
+      return { ok: false, status: 0, data: null, error: err };
     }
-    return { ok: res.ok, status: res.status, data: json };
-  } catch (err) {
-    return { ok: false, status: 0, data: null, error: err };
   }
 }
 
