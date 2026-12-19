@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
-import { CheckCircle2, Download, Search, Table } from 'lucide-react';
+import { CheckCircle2, Download, Play, Search, Sparkles, Table } from 'lucide-react';
 import PriceListMatcherPanel from './PriceListMatcherPanel.jsx';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import {
@@ -59,10 +59,13 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
   const [injectedSkuSet, setInjectedSkuSet] = useState(() => new Set(initialMem?.injectedSkus || []));
   const [previewSearch, setPreviewSearch] = useState('');
   const [previewVisibleLimit, setPreviewVisibleLimit] = useState(100);
+  const [isTriggeringCompare, setIsTriggeringCompare] = useState(false);
 
   const rowsRef = useRef(initialMem?.rows || []);
   const headersRef = useRef(initialMem?.headers || []);
   const preInjectRowsRef = useRef(null);
+  const baseCsvTextRef = useRef('');
+  const latestEditCsvRef = useRef('');
 
   const apiURL =
     process.env.NEXT_PUBLIC_API_URL ||
@@ -136,6 +139,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
         }
 
         const csvText = rawSource ? await resolveStorageContent(rawSource) : '';
+        baseCsvTextRef.current = csvText || '';
         const firstLine = csvText ? csvText.split(/\r?\n/)[0] || '' : '';
         const delimiter = firstLine.includes(';') ? ';' : ',';
         const parsed = csvText
@@ -493,6 +497,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
       delimiter: ';',
     });
     if (!csvString) return;
+    latestEditCsvRef.current = csvString;
 
     const tenantKey = getActiveTenantKeySync();
     if (typeof window !== 'undefined') {
@@ -815,6 +820,58 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
     XLSX.writeFile(wb, `${safeCat}-Updated-Matrix.xlsx`);
   }, [matrixState.headers, matrixState.rows, matrixState.catalogName]);
 
+  const handleRunComparisonFromChat = useCallback(async () => {
+    if (isTriggeringCompare || typeof window === 'undefined') return;
+    setIsTriggeringCompare(true);
+    try {
+      const headers = headersRef.current || matrixState.headers || [];
+      const rows = rowsRef.current || matrixState.rows || [];
+      let csvEditRaw = latestEditCsvRef.current;
+      if (!csvEditRaw && headers.length > 0 && rows.length > 0) {
+        const cleanList = rows
+          .filter((r) => String(r?.['Model #'] || '').trim() !== '')
+          .map((r) => {
+            const obj = {};
+            headers.forEach((h) => {
+              const val = r[h];
+              if (!BASE_HEADERS.includes(h) || h === 'List Price') {
+                obj[h] = val !== undefined && val !== null && val !== '' && Number(val) > 0 ? val : '';
+              } else {
+                obj[h] = val !== undefined && val !== null ? val : '';
+              }
+            });
+            return obj;
+          });
+        csvEditRaw = Papa.unparse(cleanList, { columns: headers, delimiter: ';' });
+        latestEditCsvRef.current = csvEditRaw;
+      }
+
+      let csvRaw = baseCsvTextRef.current;
+      if (!csvRaw) {
+        const tenantKey = getActiveTenantKeySync();
+        const rawBaseSource =
+          (await vaultGet(`csv_raw_${tenantKey}`).catch(() => null)) ||
+          localStorage.getItem(`csv_raw_${tenantKey}`) ||
+          sessionStorage.getItem('csv_raw') ||
+          '';
+        if (rawBaseSource) {
+          csvRaw = await resolveStorageContent(rawBaseSource);
+        }
+      }
+
+      window.dispatchEvent(
+        new CustomEvent('executeComparisonFromEditor', {
+          detail: {
+            csvRaw: csvRaw || '',
+            csvEditRaw: csvEditRaw || '',
+          },
+        })
+      );
+    } finally {
+      setTimeout(() => setIsTriggeringCompare(false), 1200);
+    }
+  }, [isTriggeringCompare, matrixState.headers, matrixState.rows]);
+
   if (matrixState.loading) {
     return (
       <div className={`p-4 rounded-xl border text-[11px] font-mono ${isDarkMode ? 'bg-zinc-950/80 border-white/10 text-zinc-400' : 'bg-white border-slate-200 text-slate-500'}`}>
@@ -1017,6 +1074,35 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
               {syncNotice}
             </p>
           )}
+
+          {/* Mensaje de Alysa para ejecutar la comparación final (/executeProcess) */}
+          <div className={`p-4 rounded-xl border space-y-3 ${isDarkMode ? 'border-white/15 bg-[#09090b]/85 text-zinc-200' : 'border-slate-200 bg-white text-slate-800'}`}>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className={`flex items-center gap-1.5 text-[11.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Siguiente Paso · Ejecutar Comparación contra XML (Alysa)</span>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-300' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>
+                Paso final
+              </span>
+            </div>
+            <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+              Tu matriz base ya tiene los nuevos precios inyectados y guardados. Ahora puedes ejecutar la comparación oficial contra el XML maestro para auditar los deltas finales y habilitar la inyección al XML.
+            </p>
+            <div className="flex items-center gap-2 pt-0.5">
+              <button
+                type="button"
+                disabled={isTriggeringCompare}
+                onClick={handleRunComparisonFromChat}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                  isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
+                }`}
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>{isTriggeringCompare ? 'Iniciando Comparación...' : 'Ejecutar Comparación'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
