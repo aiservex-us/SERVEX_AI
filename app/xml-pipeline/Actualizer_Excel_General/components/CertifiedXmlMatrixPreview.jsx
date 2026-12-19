@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as XLSX from 'xlsx';
-import { CheckCircle2, Download, Search, Table } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, Mail, Search, Table, X } from 'lucide-react';
 import {
   getActiveProcessHistoryIdSync,
   getActiveTenantKey,
@@ -26,6 +27,7 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(100);
+  const [showSupportModal, setShowSupportModal] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -319,6 +321,110 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
           </div>
         )}
       </div>
+
+      {/* Servex Copilot Support QR al finalizar el proceso */}
+      <div
+        className={`p-3 rounded-xl border space-y-2 ${
+          isDarkMode
+            ? 'bg-[#09090b]/70 border-white/10 text-zinc-400'
+            : 'bg-slate-50/90 border-slate-200 text-slate-600'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <div className={`p-1 rounded-lg border bg-white shrink-0 ${isDarkMode ? 'border-white/15' : 'border-slate-200'}`}>
+            <img src="/servex_qr.jpg" alt="Servex Copilot Support QR" className="w-14 h-14 object-contain rounded" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className={`text-[10px] italic leading-snug ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+              &ldquo;Precision at the source is freedom in the outcome.&rdquo;
+            </p>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[9px]">Questions about any format?</span>
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(true)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[9.5px] font-semibold border transition-colors cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-white text-zinc-950 border-white hover:bg-zinc-200'
+                    : 'bg-[#18181b] text-white border-[#18181b] hover:bg-[#27272a]'
+                }`}
+              >
+                <Mail className="w-3 h-3" />
+                Access Support
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className={`pt-2 border-t text-[8.5px] leading-relaxed font-mono text-center ${isDarkMode ? 'border-white/10 text-zinc-500' : 'border-slate-200 text-slate-500'}`}>
+          <strong className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>EXCLUSIVE TO SERVEX COPILOT</strong> · Private operational tool; session-isolated processing.
+        </div>
+      </div>
+
+      {showSupportModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[10000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 select-text" onClick={() => setShowSupportModal(false)}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-md rounded-xl border shadow-2xl overflow-hidden font-sans ${
+                isDarkMode ? 'bg-[#09090b] border-white/20 text-zinc-100' : 'bg-white border-slate-300 text-slate-900'
+              }`}
+            >
+              <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${isDarkMode ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4" />
+                  <span className="text-[12px] font-bold tracking-wide">Servex Copilot Support · GLYNNE</span>
+                </div>
+                <button type="button" onClick={() => setShowSupportModal(false)} className={`p-1 rounded cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}`}>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 space-y-3.5">
+                <div className="flex justify-center">
+                  <div className={`p-2 rounded-xl border bg-white ${isDarkMode ? 'border-white/15' : 'border-slate-200'}`}>
+                    <img src="/servex_qr.jpg" alt="Servex Copilot Support QR" className="w-28 h-28 object-contain rounded" />
+                  </div>
+                </div>
+                <p className={`text-[11px] text-center leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                  Official technical support, operational assistance, and engineering service channels by <strong>GLYNNE S.A.S.</strong> for <strong>Servex Copilot</strong>:
+                </p>
+                <div className="space-y-2">
+                  <div className={`p-3 rounded-lg border space-y-1.5 ${isDarkMode ? 'bg-white/[0.03] border-white/15' : 'bg-slate-50 border-slate-200'}`}>
+                    <div className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Direct Support Email</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11.5px] font-semibold">gateway@axglynne.com</span>
+                      <a
+                        href={`mailto:gateway@axglynne.com?subject=${encodeURIComponent(`Servex Copilot Support - ${catalogName || 'Certified XML'}`)}`}
+                        className={`px-3 py-1.5 rounded-md text-[10.5px] font-bold inline-flex items-center gap-1.5 transition-colors ${isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'}`}
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        Send Email
+                      </a>
+                    </div>
+                  </div>
+                  <div className={`p-3 rounded-lg border space-y-1.5 ${isDarkMode ? 'bg-white/[0.03] border-white/15' : 'bg-slate-50 border-slate-200'}`}>
+                    <div className={`text-[10px] font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>GLYNNE Contact &amp; Services Portal</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11.5px] font-semibold truncate">https://axglynne.com/contact</span>
+                      <a
+                        href="https://axglynne.com/contact"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`px-3 py-1.5 rounded-md text-[10.5px] font-semibold border inline-flex items-center gap-1.5 transition-colors shrink-0 ${isDarkMode ? 'border-white/25 text-white hover:bg-white/10' : 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100'}`}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Open Portal
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
