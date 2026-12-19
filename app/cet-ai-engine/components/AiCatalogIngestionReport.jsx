@@ -508,30 +508,6 @@ function AiCatalogIngestionReport({
         </motion.div>
       )}
 
-      {/* ── CONCLUSIÓN Y BARRA DE ACCIÓN RÁPIDA DE LA IA ── */}
-      <div className={`w-full min-w-0 max-w-full box-border p-4 ${isDarkMode ? 'bg-[#09090b]/60 border-white/10 text-zinc-100 shadow-[0_8px_32px_0_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.12)]' : 'bg-white/80 border-slate-200/90 text-gray-800 shadow-sm'} backdrop-blur-2xl rounded-lg border space-y-3 transition-colors`}>
-        <div className="space-y-1.5">
-          <p className={`text-[13px] ${isDarkMode ? 'text-zinc-200' : 'text-gray-800'} leading-relaxed`}>
-            He completado la desestructuración del catálogo XML en memoria, indexando sus modelos base, familias estructurales y recargos comerciales, y dejé su respaldo registrado en{' '}
-            <strong className={isDarkMode ? 'text-white font-semibold' : 'text-slate-900 font-semibold'}>Historial de Procesos &amp; Catálogos</strong>.
-          </p>
-          <p className={`text-[12.5px] ${isDarkMode ? 'text-zinc-400' : 'text-gray-600'} leading-relaxed`}>
-            El siguiente paso es transformar esta estructura XML a su tabla editable para que puedas revisar los SKUs y cargar tus Price Lists de actualización. Haz clic abajo para generar la vista previa en matriz:
-          </p>
-        </div>
-
-        {/* Barra de Acción Rápida: únicamente /exportCETcsv */}
-        <div className="flex items-center gap-2 flex-wrap pt-0.5">
-          <button
-            type="button"
-            onClick={() => onCommandSelect && onCommandSelect('/exportCETcsv')}
-            className={`px-3 py-1.5 rounded-md ${isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white font-bold' : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b] font-bold'} border shadow-2xs flex items-center gap-1.5 text-xs transition-all hover:scale-[1.02] cursor-pointer`}
-          >
-            <Download size={13} />
-            <span>Preview XML in Matrix</span>
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

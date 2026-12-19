@@ -3317,6 +3317,39 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         saveGeneralProcessChat(nextList, file.name);
         return nextList;
       });
+
+      // Abrir automáticamente la vista previa de matriz (xml_results) y luego el cargador de Price List
+      setTimeout(() => {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: Date.now() + 3,
+            from: 'bot',
+            role: 'assistant',
+            text: 'Here is the catalog matrix preview:\n• **Complementary Excel Export:** Click **Excel** to download the styled `.xlsx` matrix for client delivery or offline editing via **/importBase**.\n• **Live Matrix Editor:** Once you inject your Price List updates below, you can open **Export Data Client** directly from the chat or via **Historial de Procesos & Catálogos**.',
+            toolId: 'xml_results',
+            isNew: true,
+            time: botTime,
+          },
+        ]);
+        setTimeout(() => scrollToBottom(true), 150);
+
+        setTimeout(() => {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: Date.now() + 4,
+              from: 'bot',
+              role: 'assistant',
+              text: 'Ahora puedes cargar aquí tu **Price List** (PDF, Excel o CSV) para compararlo contra la matriz base del XML. Cuando termine el análisis, verás aquí mismo el resumen y las cards de cambios para revisar e inyectar directamente:',
+              toolId: 'chat_price_list_matcher',
+              isNew: true,
+              time: botTime,
+            },
+          ]);
+          setTimeout(() => scrollToBottom(true), 150);
+        }, 700);
+      }, 350);
     } catch (err) {
       console.error('Error subiendo XML:', err);
       // Marcar mensaje de subida con error
