@@ -1044,13 +1044,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
       {/* ── CUERPO PRINCIPAL: GALERÍA DE PROCESOS Y DETALLE ── */}
       <main className="flex-1 overflow-y-auto py-5 sm:py-7 px-3 sm:px-0 custom-scrollbar select-text flex flex-col">
-        <div
-          className={`w-[90%] mx-auto min-w-0 ${
-            activeTab !== 'timeline' && filteredProcesses.length === 0
-              ? 'flex-1 flex items-center justify-center'
-              : 'space-y-4'
-          }`}
-        >
+        <div className="w-[90%] mx-auto min-w-0 space-y-6">
           {/* Vista de Bitácora Global si el tab es 'timeline' */}
           {activeTab === 'timeline' ? (
             <div
@@ -1166,47 +1160,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                 </div>
               )}
             </div>
-          ) : filteredProcesses.length === 0 ? (
-            /* Estado Vacío: centrado en todo el fondo, sin caja contenedora */
-            <div className="w-full py-12 px-4 flex flex-col items-center justify-center text-center">
-              <div
-                className={`w-11 h-11 rounded-none border flex items-center justify-center mb-5 ${
-                  isDarkMode
-                    ? 'bg-white/[0.03] border-white/15 text-white'
-                    : 'bg-white border-slate-300 text-slate-900'
-                }`}
-              >
-                <LayoutGrid size={19} strokeWidth={1.75} />
-              </div>
-
-              <h3
-                className={`text-base sm:text-lg font-semibold tracking-tight mb-2 ${
-                  isDarkMode ? 'text-white' : 'text-slate-900'
-                }`}
-              >
-                Galería de Procesos Preparada
-              </h3>
-              <p
-                className={`text-xs sm:text-[13px] max-w-md leading-relaxed mb-6 ${
-                  isDarkMode ? 'text-zinc-400' : 'text-slate-600'
-                }`}
-              >
-                Cada vez que subas un catálogo XML, edites su matriz, ejecutes la auditoría comparativa o inyectes los cambios al XML final, el proceso completo quedará guardado aquí como una tarjeta histórica independiente.
-              </p>
-
-              <div
-                className={`inline-flex items-center gap-2 px-3 py-1.5 border text-[10.5px] font-mono tracking-wide rounded-none ${
-                  isDarkMode
-                    ? 'bg-white/[0.03] border-white/15 text-zinc-300'
-                    : 'bg-white border-slate-200 text-slate-700'
-                }`}
-              >
-                <Sparkles size={11} />
-                <span>Conectado a ClientsSERVEX_Process_History</span>
-              </div>
-            </div>
           ) : (
-            /* ── PERFIL OPERATIVO + GRILLA DE CATÁLOGOS AL 90% DEL ANCHO ── */
+            /* ── PERFIL OPERATIVO SIEMPRE VISIBLE + BIBLIOTECA DE CATÁLOGOS ── */
             <div className="w-full min-w-0 flex flex-col gap-6">
               {userProfile && (userProfile.nombre || userProfile.cargo || userProfile.email) && (
                 <section
@@ -1332,7 +1287,48 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                 </span>
               </div>
 
-              <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+              {filteredProcesses.length === 0 ? (
+                /* Estado Vacío debajo del perfil */
+                <div className="w-full py-10 px-4 flex flex-col items-center justify-center text-center">
+                  <div
+                    className={`w-11 h-11 rounded-none border flex items-center justify-center mb-5 ${
+                      isDarkMode
+                        ? 'bg-white/[0.03] border-white/15 text-white'
+                        : 'bg-white border-slate-300 text-slate-900'
+                    }`}
+                  >
+                    <LayoutGrid size={19} strokeWidth={1.75} />
+                  </div>
+
+                  <h3
+                    className={`text-base sm:text-lg font-semibold tracking-tight mb-2 ${
+                      isDarkMode ? 'text-white' : 'text-slate-900'
+                    }`}
+                  >
+                    Galería de Procesos Preparada
+                  </h3>
+                  <p
+                    className={`text-xs sm:text-[13px] max-w-md leading-relaxed mb-6 ${
+                      isDarkMode ? 'text-zinc-400' : 'text-slate-600'
+                    }`}
+                  >
+                    Cada vez que subas un catálogo XML, edites su matriz, ejecutes la auditoría comparativa o inyectes los cambios al XML final, el proceso completo quedará guardado aquí como una tarjeta histórica independiente.
+                  </p>
+
+                  <div
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 border text-[10.5px] font-mono tracking-wide rounded-none ${
+                      isDarkMode
+                        ? 'bg-white/[0.03] border-white/15 text-zinc-300'
+                        : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <Sparkles size={11} />
+                    <span>Conectado a ClientsSERVEX_Process_History</span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="w-full min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
                 {filteredProcesses.map((proc, index) => (
                   <CatalogTopographyCard
                     key={proc.id}
@@ -1357,7 +1353,9 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                   >
                     {loadingMore ? 'Cargando catálogos...' : 'Cargar más catálogos'}
                   </button>
-                </div>
+                  </div>
+                )}
+              </>
               )}
             </div>
           )}

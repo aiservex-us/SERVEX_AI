@@ -21,6 +21,11 @@ export const metadata: Metadata = {
   },
   description: SEO_CONFIG.description,
   applicationName: SEO_CONFIG.siteName,
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+    ],
+  },
   keywords: [
     "Servex Copilot",
     "Servex Command",
