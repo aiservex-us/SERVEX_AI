@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
+import * as XLSX from 'xlsx';
+import { CheckCircle2, Download, Search, Table } from 'lucide-react';
 import PriceListMatcherPanel from './PriceListMatcherPanel.jsx';
+import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import {
   getActiveProcessHistoryIdSync,
   getActiveTenantKey,
@@ -27,7 +30,7 @@ function buildMatcherCacheKey(tenantKey) {
   return `pricelist_reconcile_${tenantKey}_hist_${histId}`;
 }
 
-export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDataClient }) {
+export default function ChatPriceListMatcher({ isDarkMode = true }) {
   const initialKey = typeof window !== 'undefined' ? buildMatcherCacheKey(getActiveTenantKeySync()) : '';
   const initialMem = initialKey ? _chatMatcherMemCache.get(initialKey) : null;
 
@@ -52,6 +55,10 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
   );
   const [canUndoInject, setCanUndoInject] = useState(false);
   const [syncNotice, setSyncNotice] = useState('');
+  const [showInjectedPreview, setShowInjectedPreview] = useState(() => Boolean(initialMem?.injected));
+  const [injectedSkuSet, setInjectedSkuSet] = useState(() => new Set(initialMem?.injectedSkus || []));
+  const [previewSearch, setPreviewSearch] = useState('');
+  const [previewVisibleLimit, setPreviewVisibleLimit] = useState(100);
 
   const rowsRef = useRef(initialMem?.rows || []);
   const headersRef = useRef(initialMem?.headers || []);
@@ -138,6 +145,11 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           : null;
         let initialFileName = initialReconcile ? localCachedReconcile?.fileName || '' : '';
 
+        let hydratedInjected = Boolean(localCachedReconcile?.injected);
+        let hydratedInjectedSkus = Array.isArray(localCachedReconcile?.injectedSkus)
+          ? localCachedReconcile.injectedSkus
+          : [];
+
         // Si no está en IndexedDB, hidratar primero desde ClientsSERVEX_Chat_Sessions.metadata.pricelist_state (aislado por chat)
         // y como respaldo desde ClientsSERVEX_Process_History (por history_id)
         if (!initialReconcile && currentSessionId) {
@@ -157,6 +169,12 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
             }
 
             const sessPlState = sessRow?.metadata?.pricelist_state;
+            if (sessPlState?.injected) {
+              hydratedInjected = true;
+              if (Array.isArray(sessPlState.injected_skus)) {
+                hydratedInjectedSkus = sessPlState.injected_skus;
+              }
+            }
             if (sessPlState?.pricelist_reconcile_url) {
               candidateUrl = sessPlState.pricelist_reconcile_url;
               candidateFiles = Array.isArray(sessPlState.pricelist_files) ? sessPlState.pricelist_files : [];
@@ -219,6 +237,8 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
             catalogName: catName,
             initialReconcile,
             initialFileName,
+            injected: hydratedInjected,
+            injectedSkus: hydratedInjectedSkus,
           };
           if (_chatMatcherMemCache.size >= 12) {
             const oldest = _chatMatcherMemCache.keys().next().value;
@@ -226,7 +246,18 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           }
           _chatMatcherMemCache.set(cacheKey, nextSnap);
           React.startTransition(() => {
-            setMatrixState(nextSnap);
+            setMatrixState({
+              loading: false,
+              headers,
+              rows,
+              catalogName: catName,
+              initialReconcile,
+              initialFileName,
+            });
+            if (hydratedInjected) {
+              setShowInjectedPreview(true);
+              setInjectedSkuSet(new Set(hydratedInjectedSkus));
+            }
           });
         }
       } catch (_) {
@@ -376,6 +407,8 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     }
     _chatMatcherMemCache.delete(cacheKey);
     setSyncNotice('');
+    setShowInjectedPreview(false);
+    setInjectedSkuSet(new Set());
     try {
       const currentSessionId = getActiveChatSessionIdSync() || '';
       if (currentSessionId) {
@@ -560,6 +593,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
       let updatedListPriceCount = 0;
       let updatedOptionPriceCount = 0;
       let protectedZeroCells = 0;
+      const changedSkus = new Set();
 
       const nextRows = currentRows.map((row) => {
         const sku = String(row?.['Model #'] || '').trim();
@@ -601,7 +635,10 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           }
         }
 
-        if (changed) updatedRowsCount += 1;
+        if (changed) {
+          updatedRowsCount += 1;
+          if (sku) changedSkus.add(sku);
+        }
         return changed ? updatedRow : row;
       });
 
@@ -610,7 +647,60 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         setCanUndoInject(true);
         rowsRef.current = nextRows;
         setMatrixState((prev) => ({ ...prev, rows: nextRows }));
+        setInjectedSkuSet(changedSkus);
+        setShowInjectedPreview(true);
+        setPreviewVisibleLimit(100);
         persistInjectedRows(nextRows, headersRef.current);
+
+        // Persistir estado de inyección en caché de sesión y ClientsSERVEX_Chat_Sessions
+        const tenantSync = getActiveTenantKeySync();
+        const cKey = getCacheKey(tenantSync);
+        const changedArr = Array.from(changedSkus);
+        const prevMem = _chatMatcherMemCache.get(cKey);
+        if (prevMem) {
+          _chatMatcherMemCache.set(cKey, {
+            ...prevMem,
+            rows: nextRows,
+            injected: true,
+            injectedSkus: changedArr,
+          });
+        }
+        if (typeof window !== 'undefined') {
+          vaultGet(cKey)
+            .then((existing) => {
+              if (existing) {
+                vaultSet(cKey, { ...existing, injected: true, injectedSkus: changedArr }).catch(() => {});
+              }
+            })
+            .catch(() => {});
+        }
+        const currSid = getActiveChatSessionIdSync();
+        if (currSid) {
+          supabase
+            .from('ClientsSERVEX_Chat_Sessions')
+            .select('metadata')
+            .eq('id', currSid)
+            .maybeSingle()
+            .then(({ data: sRow }) => {
+              const prevMeta = sRow?.metadata && typeof sRow.metadata === 'object' ? sRow.metadata : {};
+              const prevPl = prevMeta.pricelist_state && typeof prevMeta.pricelist_state === 'object' ? prevMeta.pricelist_state : {};
+              return supabase
+                .from('ClientsSERVEX_Chat_Sessions')
+                .update({
+                  metadata: {
+                    ...prevMeta,
+                    pricelist_state: {
+                      ...prevPl,
+                      injected: true,
+                      injected_skus: changedArr,
+                      injected_at: new Date().toISOString(),
+                    },
+                  },
+                })
+                .eq('id', currSid);
+            })
+            .catch(() => {});
+        }
 
         recordClientAction({
           companyName: getActiveTenantKeySync(),
@@ -644,6 +734,8 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     const restoredRows = preInjectRowsRef.current.map((r) => ({ ...r }));
     preInjectRowsRef.current = null;
     setCanUndoInject(false);
+    setShowInjectedPreview(false);
+    setInjectedSkuSet(new Set());
     rowsRef.current = restoredRows;
     setMatrixState((prev) => ({ ...prev, rows: restoredRows }));
     persistInjectedRows(restoredRows, headersRef.current);
@@ -658,6 +750,40 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     return true;
   }, [matrixState.catalogName, persistInjectedRows]);
 
+  const filteredPreviewRows = useMemo(() => {
+    const q = previewSearch.trim().toLowerCase();
+    const rows = matrixState.rows || [];
+    if (!q) return rows;
+    return rows.filter((r) => {
+      const sku = String(r?.['Model #'] || '').toLowerCase();
+      const name = String(r?.['Model Name'] || '').toLowerCase();
+      const cat = String(r?.['Classic/ Premium'] || '').toLowerCase();
+      return sku.includes(q) || name.includes(q) || cat.includes(q);
+    });
+  }, [matrixState.rows, previewSearch]);
+
+  const handleExportInjectedExcel = useCallback(() => {
+    const headers = matrixState.headers || [];
+    const rows = matrixState.rows || [];
+    if (headers.length === 0 || rows.length === 0) return;
+
+    const cleanRows = rows.map((r) => {
+      const obj = {};
+      headers.forEach((h) => {
+        const val = r?.[h];
+        obj[h] = val !== undefined && val !== null && val !== '' ? val : '';
+      });
+      return obj;
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(cleanRows, { header: headers });
+    applyExcelVisualStyling(ws, headers, cleanRows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Updated Matrix');
+    const safeCat = (matrixState.catalogName || 'Catalog').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+    XLSX.writeFile(wb, `${safeCat}-Updated-Matrix.xlsx`);
+  }, [matrixState.headers, matrixState.rows, matrixState.catalogName]);
+
   if (matrixState.loading) {
     return (
       <div className={`p-4 rounded-xl border text-[11px] font-mono ${isDarkMode ? 'bg-zinc-950/80 border-white/10 text-zinc-400' : 'bg-white border-slate-200 text-slate-500'}`}>
@@ -667,7 +793,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
   }
 
   return (
-    <div className="w-full space-y-2.5">
+    <div className="w-full space-y-4">
       <PriceListMatcherPanel
         key={matrixState.initialReconcile ? (matrixState.initialFileName || 'hydrated') : 'chat-matcher'}
         isDarkMode={isDarkMode}
@@ -686,21 +812,144 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         onInjectToMatrix={handleInjectToMatrix}
         canUndoInject={canUndoInject}
         onUndoInject={handleUndoInject}
-        onOpenAlysaChat={onOpenExportDataClient ? () => onOpenExportDataClient() : undefined}
       />
-      {(syncNotice || (onOpenExportDataClient && canUndoInject)) && (
-        <div className={`px-3.5 py-2 border-t flex items-center justify-between gap-2 text-[10px] font-mono ${isDarkMode ? 'border-white/10 bg-zinc-950/80 text-zinc-300' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
-          <span className="truncate">{syncNotice}</span>
-          {onOpenExportDataClient && canUndoInject && (
-            <button
-              type="button"
-              onClick={onOpenExportDataClient}
-              className={`px-2.5 py-1 rounded-md font-semibold shrink-0 cursor-pointer transition-colors ${
-                isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-zinc-900 text-white hover:bg-zinc-800'
-              }`}
-            >
-              Ver en Export Data Client
-            </button>
+
+      {showInjectedPreview && matrixState.rows.length > 0 && (
+        <div className="space-y-2.5 pt-2">
+          <div className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
+            <p className="flex items-center gap-1.5 font-semibold mb-1">
+              <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
+              <span>Matriz base actualizada en el chat ({injectedSkuSet.size > 0 ? `${injectedSkuSet.size} SKUs modificados` : 'cambios aplicados'}):</span>
+            </p>
+            <p className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>
+              Aquí tienes la vista previa de tu matriz con los nuevos precios inyectados. Puedes buscar cualquier SKU o descargar el Excel actualizado.
+            </p>
+          </div>
+
+          <div className={`rounded-xl border overflow-hidden shadow-sm ${isDarkMode ? 'border-white/15 bg-[#09090b]/90 text-zinc-100' : 'border-slate-200 bg-white text-slate-900'}`}>
+            {/* Toolbar idéntica a la vista previa de matriz */}
+            <div className={`px-3.5 py-2.5 border-b flex items-center justify-between gap-2 flex-wrap ${isDarkMode ? 'border-white/10 bg-zinc-950/70' : 'border-slate-200 bg-slate-50'}`}>
+              <div className="flex items-center gap-2">
+                <Table className={`w-3.5 h-3.5 ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`} />
+                <span className="text-[11.5px] font-bold tracking-tight">Export Data Client</span>
+                <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-300' : 'border-slate-300 bg-white text-slate-700'}`}>
+                  {filteredPreviewRows.length} items
+                </span>
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border ${isDarkMode ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-emerald-300 bg-emerald-50 text-emerald-700'}`}>
+                  Actualizada
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className={`w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
+                  <input
+                    type="text"
+                    value={previewSearch}
+                    onChange={(e) => {
+                      setPreviewSearch(e.target.value);
+                      setPreviewVisibleLimit(100);
+                    }}
+                    placeholder="Search..."
+                    className={`pl-6 pr-2.5 py-1 text-[10.5px] rounded-lg border outline-none w-36 sm:w-48 ${
+                      isDarkMode
+                        ? 'bg-black/40 border-white/15 text-zinc-100 placeholder:text-zinc-500'
+                        : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                    }`}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleExportInjectedExcel}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 cursor-pointer shadow-xs ${
+                    isDarkMode ? 'bg-white hover:bg-zinc-200 text-zinc-950' : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  }`}
+                  title="Descargar matriz actualizada en Excel (.xlsx)"
+                >
+                  <Download size={11} />
+                  <span>Excel</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Tabla scrollable de matriz actualizada */}
+            <div className="overflow-x-auto max-h-[420px] overflow-y-auto custom-scrollbar">
+              <table className="w-full text-left border-collapse text-[10.5px]">
+                <thead className={`sticky top-0 z-10 ${isDarkMode ? 'bg-zinc-950 text-zinc-300 border-b border-white/10' : 'bg-slate-100 text-slate-700 border-b border-slate-200'}`}>
+                  <tr>
+                    {matrixState.headers.map((h) => (
+                      <th key={h} className="px-2.5 py-2 font-mono font-semibold whitespace-nowrap">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isDarkMode ? 'divide-white/5' : 'divide-slate-100'}`}>
+                  {filteredPreviewRows.slice(0, previewVisibleLimit).map((row, rIdx) => {
+                    const sku = String(row?.['Model #'] || '').trim();
+                    const isUpdatedRow = injectedSkuSet.has(sku);
+                    return (
+                      <tr
+                        key={`${sku}-${rIdx}`}
+                        className={
+                          isUpdatedRow
+                            ? isDarkMode
+                              ? 'bg-emerald-500/[0.07] hover:bg-emerald-500/[0.12]'
+                              : 'bg-emerald-50/70 hover:bg-emerald-100/70'
+                            : isDarkMode
+                              ? 'hover:bg-white/[0.03]'
+                              : 'hover:bg-slate-50'
+                        }
+                      >
+                        {matrixState.headers.map((h) => {
+                          const rawVal = row?.[h];
+                          const valStr = rawVal !== undefined && rawVal !== null && rawVal !== '' ? String(rawVal) : '';
+                          const isPriceCol = h === 'List Price' || h.startsWith('List Price ') || !BASE_HEADERS.includes(h);
+                          const displayVal = valStr ? (isPriceCol && /^\d+(\.\d+)?$/.test(valStr) ? `$${valStr}` : valStr) : '—';
+                          return (
+                            <td
+                              key={h}
+                              className={`px-2.5 py-1.5 whitespace-nowrap ${
+                                h === 'Model #'
+                                  ? 'font-mono font-semibold'
+                                  : isPriceCol && valStr
+                                    ? `font-mono ${isUpdatedRow ? (isDarkMode ? 'text-emerald-300 font-bold' : 'text-emerald-700 font-bold') : ''}`
+                                    : ''
+                              }`}
+                            >
+                              {displayVal}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredPreviewRows.length > previewVisibleLimit && (
+              <div className={`px-3.5 py-2 border-t flex items-center justify-between text-[10px] ${isDarkMode ? 'border-white/10 bg-zinc-950/60 text-zinc-400' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+                <span>
+                  Mostrando {previewVisibleLimit} de {filteredPreviewRows.length} items
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewVisibleLimit((prev) => prev + 100)}
+                  className={`px-2.5 py-1 rounded-md font-semibold border cursor-pointer ${
+                    isDarkMode ? 'border-white/15 text-zinc-200 hover:bg-white/10' : 'border-slate-300 text-slate-800 hover:bg-slate-200/70'
+                  }`}
+                >
+                  Mostrar 100 más
+                </button>
+              </div>
+            )}
+          </div>
+          {syncNotice && (
+            <p className={`text-[9.5px] font-mono ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+              {syncNotice}
+            </p>
           )}
         </div>
       )}

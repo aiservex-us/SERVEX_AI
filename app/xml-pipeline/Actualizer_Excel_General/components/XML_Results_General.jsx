@@ -1068,21 +1068,6 @@ const DynamicDataMatrix = ({ isDarkMode = true }) => {
           </button>
 
           <button 
-            onClick={openLiveCatalogEditor}
-            disabled={isOpeningEditor}
-            type="button"
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs border disabled:opacity-50 ${
-              isDarkMode
-                ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white font-bold'
-                : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b] font-bold'
-            }`}
-            title="Copiar csv_raw a csv_edit_raw y abrir sección de Edición y Actualización en Vivo"
-          >
-            {isOpeningEditor ? <RefreshCw size={11} className="animate-spin" /> : <FileEdit size={11} />}
-            <span>{isOpeningEditor ? 'Copiando...' : 'Edit & Update'}</span>
-          </button>
-
-          <button 
             onClick={exportToExcel}
             type="button"
             className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 cursor-pointer shadow-xs ${

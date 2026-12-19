@@ -1100,7 +1100,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                     </div>
                   </div>
 
-                  {onOpenAlysaChat && (
+                  {!isChatEmbed && onOpenAlysaChat && (
                     <div className="pt-1 flex justify-end">
                       <button
                         type="button"
@@ -1112,7 +1112,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                         }`}
                       >
                         <MessageSquare className="w-3 h-3" />
-                        <span>{isChatEmbed ? 'Abrir en Export Data Client' : 'Pasar a Chat Alysa (MCP)'}</span>
+                        <span>Pasar a Chat Alysa (MCP)</span>
                       </button>
                     </div>
                   )}
