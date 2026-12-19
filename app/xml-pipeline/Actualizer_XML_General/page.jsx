@@ -76,6 +76,8 @@ export default function MenuInicial() {
   const [isChatAuthenticated, setIsChatAuthenticated] = useState(null); // null = verificando, false = sin login, true = autenticado
   const [activeChatSessionId, setActiveChatSessionId] = useState(() => getActiveChatSessionIdSync());
   const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const [isSwitchingChat, setIsSwitchingChat] = useState(false);
+  const [switchingChatTitle, setSwitchingChatTitle] = useState('');
   const switchSeqRef = useRef(0);
   const router = useRouter();
 
@@ -160,52 +162,61 @@ export default function MenuInicial() {
     if (!conv?.id) return;
     const reqSeq = ++switchSeqRef.current;
 
-    // 1. Asegurar que la conversación anterior quede 100% guardada antes de cambiar de sesión
-    await flushPendingChatSync();
-    if (switchSeqRef.current !== reqSeq) return;
-
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
     setIsXmlViewerOpen(false);
     setActive('reporting');
-    setActiveChatSessionId(conv.id);
-    setActiveChatSessionIdSync(conv.id, { bumpGeneration: true });
+    setSwitchingChatTitle(conv.title || conv.catalogName || '');
+    setIsSwitchingChat(true);
 
-    // 2. Cargar en paralelo mensajes y metadatos actualizados de la sesión seleccionada
-    const [freshMeta, loadedMessages] = await Promise.all([
-      getChatSessionById(conv.id),
-      loadChatSessionMessages(conv.id)
-    ]);
-    if (switchSeqRef.current !== reqSeq) return;
+    try {
+      // 1. Asegurar que la conversación anterior quede 100% guardada antes de cambiar de sesión
+      await flushPendingChatSync();
+      if (switchSeqRef.current !== reqSeq) return;
 
-    const resolvedHistoryId = freshMeta?.historyId ?? conv.historyId ?? null;
-    const resolvedCatalogName = freshMeta?.catalogName || conv.catalogName || '';
+      setActiveChatSessionId(conv.id);
+      setActiveChatSessionIdSync(conv.id, { bumpGeneration: true });
 
-    // 3. Montar el proceso/catálogo exacto vinculado a esta conversación ANTES de renderizar el matcher
-    const activeHistId = getActiveProcessHistoryIdSync();
-    if (resolvedHistoryId) {
-      if (Number(activeHistId) !== Number(resolvedHistoryId)) {
-        await restoreProcessHistoryToWorkspace(resolvedHistoryId, {
-          targetView: 'chat',
-          skipChatHydration: true
-        });
+      // 2. Cargar en paralelo mensajes y metadatos actualizados de la sesión seleccionada
+      const [freshMeta, loadedMessages] = await Promise.all([
+        getChatSessionById(conv.id),
+        loadChatSessionMessages(conv.id)
+      ]);
+      if (switchSeqRef.current !== reqSeq) return;
+
+      const resolvedHistoryId = freshMeta?.historyId ?? conv.historyId ?? null;
+      const resolvedCatalogName = freshMeta?.catalogName || conv.catalogName || '';
+
+      // 3. Montar el proceso/catálogo exacto vinculado a esta conversación ANTES de renderizar el matcher
+      const activeHistId = getActiveProcessHistoryIdSync();
+      if (resolvedHistoryId) {
+        if (Number(activeHistId) !== Number(resolvedHistoryId)) {
+          await restoreProcessHistoryToWorkspace(resolvedHistoryId, {
+            targetView: 'chat',
+            skipChatHydration: true
+          });
+        }
+      } else if (activeHistId) {
+        await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
       }
-    } else if (activeHistId) {
-      await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
-    }
-    if (switchSeqRef.current !== reqSeq) return;
+      if (switchSeqRef.current !== reqSeq) return;
 
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('loadChatSession', {
-          detail: {
-            sessionId: conv.id,
-            messages: loadedMessages,
-            catalogName: resolvedCatalogName,
-            historyId: resolvedHistoryId
-          }
-        })
-      );
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('loadChatSession', {
+            detail: {
+              sessionId: conv.id,
+              messages: loadedMessages,
+              catalogName: resolvedCatalogName,
+              historyId: resolvedHistoryId
+            }
+          })
+        );
+      }
+    } finally {
+      if (switchSeqRef.current === reqSeq) {
+        setIsSwitchingChat(false);
+      }
     }
   }, []);
 
@@ -811,9 +822,40 @@ export default function MenuInicial() {
 
                 {/* Chat IA Principal a Pantalla Completa (Todos los módulos y herramientas se renderizan inline en el flujo del chat) */}
                 <div
-                  className={`h-full w-full flex flex-col flex-shrink-0 bg-transparent ${isCatalogEditorOpen || isProcessGridOpen || isXmlViewerOpen ? 'hidden' : 'flex'
+                  className={`h-full w-full flex flex-col flex-shrink-0 bg-transparent relative ${isCatalogEditorOpen || isProcessGridOpen || isXmlViewerOpen ? 'hidden' : 'flex'
                     }`}
                 >
+                  {isSwitchingChat && (
+                    <div
+                      className={`absolute inset-0 z-40 flex flex-col items-center justify-center p-6 backdrop-blur-md transition-opacity ${
+                        isDarkMode ? 'bg-[#09090b]/95 text-zinc-100' : 'bg-white/95 text-slate-900'
+                      }`}
+                    >
+                      <div
+                        className={`flex flex-col items-center gap-3 px-6 py-5 rounded-2xl border shadow-lg max-w-sm w-full text-center ${
+                          isDarkMode
+                            ? 'bg-zinc-950/90 border-white/10 text-zinc-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      >
+                        <div
+                          className={`w-7 h-7 rounded-full border-2 animate-spin ${
+                            isDarkMode
+                              ? 'border-white/20 border-t-white'
+                              : 'border-slate-300 border-t-slate-900'
+                          }`}
+                        />
+                        <div className="space-y-1 min-w-0 w-full">
+                          <p className="text-xs font-semibold tracking-wide">Cargando conversación...</p>
+                          {switchingChatTitle && (
+                            <p className={`text-[11px] truncate ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                              {switchingChatTitle}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   <TeamsAgentChat
                     currentSection={active}
                     onOpenToolPanel={handleSetActive}
