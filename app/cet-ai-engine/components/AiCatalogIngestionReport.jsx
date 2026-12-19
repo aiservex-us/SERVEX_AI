@@ -36,6 +36,7 @@ function AiCatalogIngestionReport({
 }) {
   const [familySearch, setFamilySearch] = useState('');
   const [expandedFamilies, setExpandedFamilies] = useState(false);
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
   const DEFAULT_BASE_COLUMNS = [
     { code: 'Model #', label: 'Model #', desc: 'Unique product or SKU identifier', type: 'Alphanumeric' },
@@ -235,6 +236,30 @@ function AiCatalogIngestionReport({
           </div>
         </motion.div>
 
+      {/* ── TOGGLE COMPACTO PARA DETALLES TÉCNICOS (COLUMNAS, FAMILIAS $0 Y MUESTRA) ── */}
+      <button
+        type="button"
+        onClick={() => setShowTechnicalDetails((prev) => !prev)}
+        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-lg border text-[11.5px] font-semibold transition-all cursor-pointer ${
+          isDarkMode
+            ? 'bg-white/[0.03] hover:bg-white/[0.06] border-white/10 text-zinc-300'
+            : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+        }`}
+      >
+        <span className="flex items-center gap-2">
+          <Layers size={13} className="opacity-80" />
+          <span>
+            Estructura técnica del catálogo ({totalColumns} columnas · {baseFamiliesCount} familias $0 · muestra SKU)
+          </span>
+        </span>
+        <span className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider opacity-80">
+          {showTechnicalDetails ? 'Ocultar' : 'Ver detalle'}
+          {showTechnicalDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+        </span>
+      </button>
+
+      {showTechnicalDetails && (
+        <>
       {/* ── PROCESO 2: ESTRUCTURA DETERMINISTA DE LA MATRIZ EXCEL ── */}
       <motion.div
           initial={{ opacity: 0, y: 3 }}
@@ -506,6 +531,8 @@ function AiCatalogIngestionReport({
             </div>
           )}
         </motion.div>
+      )}
+        </>
       )}
 
     </div>
