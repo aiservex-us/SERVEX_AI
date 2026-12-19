@@ -5057,6 +5057,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         </div>
       )}
 
+      {/* Isla flotante discreta con el XML activo en este chat */}
+      {activeCatalogName && activeCatalogName !== 'General Process.xml' && (
+        <div className="absolute top-3 right-3 z-30 pointer-events-none select-none max-w-[220px]">
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#09090b]/85 border border-white/10 text-zinc-200 backdrop-blur-md shadow-md text-[10.5px] font-mono">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            <span className="truncate">{activeCatalogName}</span>
+          </div>
+        </div>
+      )}
+
       {/* ── MAIN SCROLLABLE CONTAINER ── */}
       <main
         ref={scrollContainerRef}
