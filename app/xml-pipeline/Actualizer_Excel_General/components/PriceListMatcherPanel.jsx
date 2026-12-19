@@ -817,68 +817,64 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               </div>
 
               {stagedFiles.length > 0 && (
-                <div className={`p-3.5 rounded-xl border space-y-3 ${isDarkMode ? 'bg-white/[0.03] border-white/15' : 'bg-slate-50 border-slate-200'}`}>
-                  <div className="space-y-1">
-                    <div className={`text-[11px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                      {stagedFiles.length === 1
-                        ? 'Archivo cargado. ¿Solo es este archivo o hay un complemento (Opciones / %)?'
-                        : `${stagedFiles.length} archivos listos para correlación cruzada contra el XML:`}
-                    </div>
-                    <div className="space-y-1">
-                      {stagedFiles.map((sf, idx) => (
-                        <div
-                          key={sf.file_name}
-                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[10.5px] ${
-                            isDarkMode ? 'bg-black/40 border-white/10 text-zinc-200' : 'bg-white border-slate-200 text-slate-800'
-                          }`}
-                        >
-                          <span className="truncate font-medium">
-                            {idx + 1}. {sf.file_name}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setStagedFiles((prev) => prev.filter((x) => x.file_name !== sf.file_name));
-                            }}
-                            className={`p-0.5 rounded hover:bg-white/10 cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
-                            title="Quitar archivo"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                <div className="pt-2 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                    <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`} />
+                    <span className={isDarkMode ? 'text-white' : 'text-slate-900'}>Alysa</span>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {stagedFiles.map((sf, idx) => (
+                      <div
+                        key={sf.file_name}
+                        className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[10.5px] font-mono ${
+                          isDarkMode ? 'bg-black/40 border-white/15 text-zinc-200' : 'bg-slate-50 border-slate-200 text-slate-800'
+                        }`}
+                      >
+                        <span className="truncate max-w-[280px]">
+                          {idx + 1}. {sf.file_name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setStagedFiles((prev) => prev.filter((x) => x.file_name !== sf.file_name));
+                          }}
+                          className={`p-0.5 rounded hover:bg-white/10 cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
+                          title="Quitar archivo"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className={`text-[11.5px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                    {stagedFiles.length === 1 ? (
+                      <>
+                        Recibí <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>{stagedFiles[0].file_name}</strong>. Si necesitas complementar este catálogo con otro archivo (por ejemplo un anexo de <strong>Option Prices</strong> o lista de <strong>%</strong>), arrástralo a la caja de arriba; si solo es este archivo, inicia el análisis aquí:
+                      </>
+                    ) : (
+                      <>
+                        Tengo <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>{stagedFiles.length} archivos</strong> listos para correlación cruzada contra tu catálogo XML. Si deseas sumar otro documento arrástralo arriba; de lo contrario, ejecuta el análisis completo:
+                      </>
+                    )}
+                  </p>
+
+                  <div>
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleAnalyzeStagedFiles();
                       }}
-                      className={`flex-1 py-2 px-3 rounded-lg text-[10.5px] font-bold transition-colors cursor-pointer ${
+                      className={`py-2 px-4 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                         isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
                       }`}
                     >
                       {stagedFiles.length === 1
-                        ? 'Solo es este archivo — Analizar ahora'
-                        : `Analizar paquete completo (${stagedFiles.length} archivos)`}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        fileInputRef.current?.click();
-                      }}
-                      className={`py-2 px-3 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer ${
-                        isDarkMode
-                          ? 'border-white/20 text-zinc-200 hover:bg-white/10'
-                          : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-                      }`}
-                    >
-                      + Agregar archivo complemento
+                        ? 'Analizar archivo'
+                        : `Analizar paquete (${stagedFiles.length} archivos)`}
                     </button>
                   </div>
                 </div>
