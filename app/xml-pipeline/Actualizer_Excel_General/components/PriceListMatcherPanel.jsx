@@ -1086,6 +1086,18 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                         ))}
                       </div>
                     )}
+                    <div
+                      className={`mt-2 p-2.5 rounded-lg border text-[10px] leading-relaxed flex items-start gap-2 ${
+                        isDarkMode
+                          ? 'bg-amber-500/10 border-amber-400/25 text-amber-200'
+                          : 'bg-amber-50 border-amber-200 text-amber-900'
+                      }`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Revisión humana recomendada:</strong> herramienta muy exacta en archivos tabulares (.xlsx / .csv); en PDFs complejos revisa siempre las alertas de cobertura y los cambios extremos antes de inyectar.
+                      </span>
+                    </div>
                   </div>
 
                   {onOpenAlysaChat && (
