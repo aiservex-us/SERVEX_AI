@@ -25,7 +25,7 @@ import {
   Palette
 } from 'lucide-react';
 import { supabase, getCurrentUser, upsertGeneralProcessRecord, getActiveTenantKey, getAuthHeaders } from '../lib/supabaseClient';
-import MenuLateral from '../xml-pipeline/Actualizer_XML_General/components/menuLateral.jsx';
+import MenuLateral from '../alyza/Actualizer_XML_General/components/menuLateral.jsx';
 import CatalogProcessConsole from './components/CatalogProcessConsole.jsx';
 import AiCatalogIngestionReport from './components/AiCatalogIngestionReport.jsx';
 

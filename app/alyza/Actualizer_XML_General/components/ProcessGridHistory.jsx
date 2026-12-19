@@ -745,7 +745,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
       );
 
       if (typeof window !== 'undefined') {
-        const targetUrl = `${window.location.origin}/xml-pipeline?catalogId=${encodeURIComponent(proc.id)}`;
+        const targetUrl = `${window.location.origin}/alyza?catalogId=${encodeURIComponent(proc.id)}`;
         window.open(targetUrl, '_blank', 'noopener,noreferrer');
       }
     } catch (err) {

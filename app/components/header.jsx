@@ -37,7 +37,7 @@ export default function Header() {
 
   const handleMainButton = () => {
     if (isAuthenticated) {
-      router.push('/xml-pipeline');
+      router.push('/alyza');
     } else {
       router.push('/login');
     }

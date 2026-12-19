@@ -14,7 +14,7 @@ export default function PanelPage() {
       if (!user) {
         router.replace('/login');
       } else {
-        router.replace('/xml-pipeline');
+        router.replace('/alyza');
       }
     };
 
