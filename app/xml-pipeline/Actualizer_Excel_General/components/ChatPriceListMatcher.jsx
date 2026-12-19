@@ -120,35 +120,55 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           : null;
         let initialFileName = initialReconcile ? localCachedReconcile?.fileName || '' : '';
 
-        // Si no está en IndexedDB, resolver history_id (incluso desde ClientsSERVEX_Chat_Sessions tras refresh)
-        // e hidratar desde la fila propia en ClientsSERVEX_Process_History
+        // Si no está en IndexedDB, hidratar primero desde ClientsSERVEX_Chat_Sessions.metadata.pricelist_state (aislado por chat)
+        // y como respaldo desde ClientsSERVEX_Process_History (por history_id)
         if (!initialReconcile && currentSessionId) {
           try {
-            const resolvedHistId = currentHistId || (await resolveActiveHistoryId(currentSessionId));
-            if (resolvedHistId) {
+            let candidateUrl = null;
+            let candidateFiles = [];
+            let resolvedHistId = currentHistId;
+
+            const { data: sessRow } = await supabase
+              .from('ClientsSERVEX_Chat_Sessions')
+              .select('history_id, metadata')
+              .eq('id', currentSessionId)
+              .maybeSingle();
+
+            if (!resolvedHistId && sessRow?.history_id) {
+              resolvedHistId = sessRow.history_id;
+            }
+
+            const sessPlState = sessRow?.metadata?.pricelist_state;
+            if (sessPlState?.pricelist_reconcile_url) {
+              candidateUrl = sessPlState.pricelist_reconcile_url;
+              candidateFiles = Array.isArray(sessPlState.pricelist_files) ? sessPlState.pricelist_files : [];
+            } else if (resolvedHistId) {
               const { data: histRow } = await supabase
                 .from('ClientsSERVEX_Process_History')
                 .select('pricelist_reconcile_url, pricelist_files')
                 .eq('id', Number(resolvedHistId))
                 .maybeSingle();
-
               if (histRow?.pricelist_reconcile_url) {
-                const jsonText = await resolveStorageContent(histRow.pricelist_reconcile_url);
-                if (jsonText) {
-                  const parsedJson = JSON.parse(jsonText);
-                  if (isCompatibleReconcile(parsedJson)) {
-                    initialReconcile = parsedJson;
-                    const candidateFiles = Array.isArray(histRow.pricelist_files) ? histRow.pricelist_files : [];
-                    initialFileName =
-                      candidateFiles.map((f) => f?.file_name).filter(Boolean).join(' + ') ||
-                      parsedJson.file_name ||
-                      'Price List guardado';
-                    vaultSet(cacheKey, {
-                      data: initialReconcile,
-                      fileName: initialFileName,
-                      updatedAt: new Date().toISOString(),
-                    }).catch(() => {});
-                  }
+                candidateUrl = histRow.pricelist_reconcile_url;
+                candidateFiles = Array.isArray(histRow.pricelist_files) ? histRow.pricelist_files : [];
+              }
+            }
+
+            if (candidateUrl) {
+              const jsonText = await resolveStorageContent(candidateUrl);
+              if (jsonText) {
+                const parsedJson = JSON.parse(jsonText);
+                if (isCompatibleReconcile(parsedJson)) {
+                  initialReconcile = parsedJson;
+                  initialFileName =
+                    candidateFiles.map((f) => f?.file_name).filter(Boolean).join(' + ') ||
+                    parsedJson.file_name ||
+                    'Price List guardado';
+                  vaultSet(cacheKey, {
+                    data: initialReconcile,
+                    fileName: initialFileName,
+                    updatedAt: new Date().toISOString(),
+                  }).catch(() => {});
                 }
               }
             }
@@ -270,6 +290,27 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         }
 
         if (Object.keys(updatePayload).length > 0) {
+          if (currentSessionId) {
+            const { data: sessRow } = await supabase
+              .from('ClientsSERVEX_Chat_Sessions')
+              .select('metadata')
+              .eq('id', currentSessionId)
+              .maybeSingle();
+            const nextMeta = {
+              ...(sessRow?.metadata && typeof sessRow.metadata === 'object' ? sessRow.metadata : {}),
+              pricelist_state: {
+                ...updatePayload,
+                file_name: fileName,
+                catalog_name: matrixState.catalogName,
+                updated_at: new Date().toISOString(),
+              },
+            };
+            await supabase
+              .from('ClientsSERVEX_Chat_Sessions')
+              .update({ metadata: nextMeta })
+              .eq('id', currentSessionId);
+          }
+
           if (activeHistId) {
             await supabase
               .from('ClientsSERVEX_Process_History')
@@ -304,6 +345,22 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     setSyncNotice('');
     try {
       const currentSessionId = getActiveChatSessionIdSync() || '';
+      if (currentSessionId) {
+        const { data: sessRow } = await supabase
+          .from('ClientsSERVEX_Chat_Sessions')
+          .select('metadata')
+          .eq('id', currentSessionId)
+          .maybeSingle();
+        if (sessRow?.metadata?.pricelist_state) {
+          const nextMeta = { ...sessRow.metadata };
+          delete nextMeta.pricelist_state;
+          await supabase
+            .from('ClientsSERVEX_Chat_Sessions')
+            .update({ metadata: nextMeta })
+            .eq('id', currentSessionId);
+        }
+      }
+
       const activeHistId = await resolveActiveHistoryId(currentSessionId);
       if (activeHistId) {
         await supabase
@@ -314,15 +371,6 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
             updated_at: new Date().toISOString(),
           })
           .eq('id', Number(activeHistId));
-      } else {
-        const resolvedTenant = await getActiveTenantKey();
-        await supabase
-          .from('ClientsSERVEX_General_Procces')
-          .update({
-            pricelist_files: null,
-            pricelist_reconcile_url: null,
-          })
-          .eq('company_name', resolvedTenant);
       }
     } catch (_) {}
   }, [getCacheKey, resolveActiveHistoryId]);
@@ -588,7 +636,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
   return (
     <div className="w-full space-y-2.5">
       <PriceListMatcherPanel
-        key={matrixState.initialFileName || 'chat-matcher'}
+        key={matrixState.initialReconcile ? (matrixState.initialFileName || 'hydrated') : 'chat-matcher'}
         isDarkMode={isDarkMode}
         apiURL={apiURL}
         getAuthHeaders={getAuthHeaders}
