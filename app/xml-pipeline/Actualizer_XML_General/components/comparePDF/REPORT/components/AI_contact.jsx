@@ -2936,7 +2936,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         const botReplyTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         const summaryText = hasDifferences
-          ? `I have completed the **matrix comparative audit** (Step 1 of 2).\n\nI identified **${changesCount} price/cell changes**, **${newCount} new products**, and **${deletedCount} discontinued products** (${totalEvaluated} models evaluated).\n\nReview the discrepancies in the report below. To transfer and inject these modifications into the original master XML tree, click the **Inject Changes into XML** button or type **/injectXML**.`
+          ? `He completado la **auditoría comparativa matricial** (Paso 1 de 2).\n\nIdentifiqué **${changesCount} cambios de precio/celda**, **${newCount} productos nuevos** y **${deletedCount} productos descontinuados** (${totalEvaluated} modelos evaluados).\n\nIniciando automáticamente el **Paso 2 de 2: Inyección de cambios al archivo XML maestro** preservando estructura CET y namespaces.`
           : `I have completed the **matrix comparative audit**. Both data matrices are **100% identical** (${totalEvaluated} models evaluated). The base catalog is synchronized and requires no modifications.`;
 
         setMessages(prev => [
@@ -2951,6 +2951,12 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             time: botReplyTime
           }
         ]);
+
+        if (hasDifferences) {
+          setTimeout(() => {
+            handleExecuteXmlInjection(resData);
+          }, 300);
+        }
       } catch (err) {
         const isMismatch =
           err.message?.toLowerCase().includes('no coincide') ||
