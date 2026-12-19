@@ -87,7 +87,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onResultsReady
   }
 
   return (
-    <div className="w-full max-w-2xl rounded-xl overflow-hidden border border-white/10">
+    <div className="w-full rounded-xl overflow-hidden border border-white/10">
       <PriceListMatcherPanel
         isDarkMode={isDarkMode}
         apiURL={apiURL}
