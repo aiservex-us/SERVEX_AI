@@ -143,15 +143,17 @@ export default function ExitPipelineModal({
           }`}
         >
           <span>SERVEX COPILOT · SESSION CONTROL</span>
-          <span
-            className={`px-1.5 py-0.5 text-[9px] font-bold tracking-widest border ${
-              isDarkMode
-                ? 'bg-white text-zinc-950 border-white'
-                : 'bg-zinc-950 text-white border-zinc-950'
-            }`}
-          >
-            IRREVERSIBLE
-          </span>
+          {isReload && (
+            <span
+              className={`px-1.5 py-0.5 text-[9px] font-bold tracking-widest border ${
+                isDarkMode
+                  ? 'bg-white text-zinc-950 border-white'
+                  : 'bg-zinc-950 text-white border-zinc-950'
+              }`}
+            >
+              IRREVERSIBLE
+            </span>
+          )}
         </div>
 
         {/* Header del modal */}
@@ -168,7 +170,7 @@ export default function ExitPipelineModal({
                   : 'bg-zinc-100 border-zinc-300 text-zinc-900'
               }`}
             >
-              {isReload ? <RotateCcw size={15} /> : <AlertTriangle size={15} />}
+              {isReload ? <RotateCcw size={15} /> : <LogOut size={15} />}
             </div>
             <div>
               <h2
@@ -176,7 +178,7 @@ export default function ExitPipelineModal({
                   isDarkMode ? 'text-white' : 'text-zinc-950'
                 }`}
               >
-                {isReload ? 'Reiniciar Proceso y Purgar Sesión' : 'Descartar Proceso y Salir'}
+                {isReload ? 'Reiniciar Proceso y Purgar Sesión' : 'Cerrar Sesión'}
               </h2>
               <p
                 className={`text-[11px] mt-0.5 leading-snug ${
@@ -185,7 +187,7 @@ export default function ExitPipelineModal({
               >
                 {isReload
                   ? 'Confirmación de reinicio y limpieza de sesión activa'
-                  : 'Confirmación de salida y descarte de sesión activa'}
+                  : 'Confirmación de cierre de sesión'}
               </p>
             </div>
           </div>
@@ -215,87 +217,91 @@ export default function ExitPipelineModal({
           >
             {isReload
               ? '¿Confirmas que deseas recargar la página y descartar el proceso actual?'
-              : '¿Confirmas que deseas salir del XML Pipeline y descartar el proceso actual?'}
+              : '¿Confirmas que deseas cerrar tu sesión en Servex Copilot? Tus catálogos y procesos guardados permanecerán seguros en tu perfil.'}
           </p>
 
-          {/* Nota ejecutiva con borde arquitectónico lateral */}
-          <div
-            className={`border border-l-2 p-3 flex items-start gap-2.5 text-left rounded-none ${
-              isDarkMode
-                ? 'bg-white/[0.025] border-white/10 border-l-white text-zinc-300'
-                : 'bg-zinc-50 border-zinc-200 border-l-zinc-950 text-zinc-700'
-            }`}
-          >
-            <ShieldAlert
-              className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}
-              size={14}
-            />
-            <p className="text-[11.5px] leading-relaxed">
-              Los cambios temporales de esta sesión se limpiarán automáticamente. Si deseas trabajar de nuevo sobre este catálogo más adelante,{' '}
-              <strong className={isDarkMode ? 'text-white font-semibold' : 'text-zinc-950 font-semibold'}>
-                deberás volver a cargar tu archivo XML maestro
-              </strong>
-              .
-            </p>
-          </div>
+          {isReload && (
+            <>
+              {/* Nota ejecutiva con borde arquitectónico lateral */}
+              <div
+                className={`border border-l-2 p-3 flex items-start gap-2.5 text-left rounded-none ${
+                  isDarkMode
+                    ? 'bg-white/[0.025] border-white/10 border-l-white text-zinc-300'
+                    : 'bg-zinc-50 border-zinc-200 border-l-zinc-950 text-zinc-700'
+                }`}
+              >
+                <ShieldAlert
+                  className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}
+                  size={14}
+                />
+                <p className="text-[11.5px] leading-relaxed">
+                  Los cambios temporales de esta sesión se limpiarán automáticamente. Si deseas trabajar de nuevo sobre este catálogo más adelante,{' '}
+                  <strong className={isDarkMode ? 'text-white font-semibold' : 'text-zinc-950 font-semibold'}>
+                    deberás volver a cargar tu archivo XML maestro
+                  </strong>
+                  .
+                </p>
+              </div>
 
-          {/* Tabla/Lista estructurada de elementos incluidos en la limpieza */}
-          <div
-            className={`rounded-none border ${
-              isDarkMode ? 'border-white/10 bg-white/[0.015]' : 'border-zinc-200 bg-white'
-            }`}
-          >
-            <div
-              className={`px-3 py-1.5 border-b flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.12em] ${
-                isDarkMode
-                  ? 'border-white/10 bg-white/[0.03] text-zinc-400'
-                  : 'border-zinc-200 bg-zinc-50 text-zinc-500'
-              }`}
-            >
-              <span>Alcance de limpieza</span>
-              <span>3 módulos</span>
-            </div>
-            <div className={isDarkMode ? 'divide-y divide-white/10' : 'divide-y divide-zinc-200'}>
-              {purgeItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div key={item.tag} className="px-3 py-2.5 flex items-center justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <Icon
-                        size={13}
-                        className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}
-                      />
-                      <div className="min-w-0">
-                        <div
-                          className={`text-[11.5px] font-medium leading-tight ${
-                            isDarkMode ? 'text-zinc-100' : 'text-zinc-900'
+              {/* Tabla/Lista estructurada de elementos incluidos en la limpieza */}
+              <div
+                className={`rounded-none border ${
+                  isDarkMode ? 'border-white/10 bg-white/[0.015]' : 'border-zinc-200 bg-white'
+                }`}
+              >
+                <div
+                  className={`px-3 py-1.5 border-b flex items-center justify-between text-[9.5px] font-mono uppercase tracking-[0.12em] ${
+                    isDarkMode
+                      ? 'border-white/10 bg-white/[0.03] text-zinc-400'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-500'
+                  }`}
+                >
+                  <span>Alcance de limpieza</span>
+                  <span>3 módulos</span>
+                </div>
+                <div className={isDarkMode ? 'divide-y divide-white/10' : 'divide-y divide-zinc-200'}>
+                  {purgeItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div key={item.tag} className="px-3 py-2.5 flex items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <Icon
+                            size={13}
+                            className={`shrink-0 mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-zinc-500'}`}
+                          />
+                          <div className="min-w-0">
+                            <div
+                              className={`text-[11.5px] font-medium leading-tight ${
+                                isDarkMode ? 'text-zinc-100' : 'text-zinc-900'
+                              }`}
+                            >
+                              {item.label}
+                            </div>
+                            <div
+                              className={`text-[10.5px] mt-0.5 leading-snug ${
+                                isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                              }`}
+                            >
+                              {item.detail}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border shrink-0 ${
+                            isDarkMode
+                              ? 'border-white/10 text-zinc-400 bg-white/[0.02]'
+                              : 'border-zinc-200 text-zinc-500 bg-zinc-50'
                           }`}
                         >
-                          {item.label}
-                        </div>
-                        <div
-                          className={`text-[10.5px] mt-0.5 leading-snug ${
-                            isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
-                          }`}
-                        >
-                          {item.detail}
-                        </div>
+                          {item.tag}
+                        </span>
                       </div>
-                    </div>
-                    <span
-                      className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border shrink-0 ${
-                        isDarkMode
-                          ? 'border-white/10 text-zinc-400 bg-white/[0.02]'
-                          : 'border-zinc-200 text-zinc-500 bg-zinc-50'
-                      }`}
-                    >
-                      {item.tag}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Footer de acciones */}
@@ -357,42 +363,28 @@ export default function ExitPipelineModal({
                 </button>
               </>
             ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={isPurging}
-                  onClick={() => handleConfirmAction('signout')}
-                  className={`px-3 py-2 text-[11.5px] font-medium rounded-none border transition-colors cursor-pointer disabled:opacity-40 ${
-                    isDarkMode
-                      ? 'bg-white/[0.04] hover:bg-white/[0.09] text-zinc-200 hover:text-white border-white/15'
-                      : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
-                  }`}
-                >
-                  Cerrar Sesión
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleConfirmAction('exit')}
-                  disabled={isPurging}
-                  className={`px-4 py-2 text-[11.5px] font-semibold rounded-none border transition-colors disabled:opacity-50 flex items-center gap-2 cursor-pointer ${
-                    isDarkMode
-                      ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
-                      : 'bg-zinc-950 text-white hover:bg-zinc-800 border-zinc-950'
-                  }`}
-                >
-                  {isPurging ? (
-                    <>
-                      <Loader2 size={13} className="animate-spin" />
-                      <span>Purgando sesión...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 size={13} />
-                      <span>Descartar y Salir</span>
-                    </>
-                  )}
-                </button>
-              </>
+              <button
+                type="button"
+                disabled={isPurging}
+                onClick={() => handleConfirmAction('signout')}
+                className={`px-4 py-2 text-[11.5px] font-semibold rounded-none border transition-colors disabled:opacity-50 flex items-center gap-2 cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
+                    : 'bg-zinc-950 text-white hover:bg-zinc-800 border-zinc-950'
+                }`}
+              >
+                {isPurging ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>Cerrando sesión...</span>
+                  </>
+                ) : (
+                  <>
+                    <LogOut size={13} />
+                    <span>Cerrar Sesión</span>
+                  </>
+                )}
+              </button>
             )}
           </div>
         </div>

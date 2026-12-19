@@ -16,15 +16,16 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SEO_CONFIG.title} | by GLYNNE`,
-    template: "%s | Servex Copilot",
+    default: "servexcopilot",
+    template: "%s | servexcopilot",
   },
   description: SEO_CONFIG.description,
   applicationName: SEO_CONFIG.siteName,
   icons: {
     icon: [
-      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
     ],
+    shortcut: ["/favicon.ico"],
   },
   keywords: [
     "Servex Copilot",
