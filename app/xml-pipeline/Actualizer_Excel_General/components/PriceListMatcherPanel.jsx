@@ -105,6 +105,8 @@ export default function PriceListMatcherPanel({
   const [injectSummary, setInjectSummary] = useState(null);
   const [protectZeroOptions, setProtectZeroOptions] = useState(true);
   const [applyPercentToOptions, setApplyPercentToOptions] = useState(true);
+  const [roundingMode, setRoundingMode] = useState('exact'); // 'exact' | 'round' | 'ceil'
+  const [mergeWithCurrent, setMergeWithCurrent] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [approvedPriceSkus, setApprovedPriceSkus] = useState({});
   const [approvedOptionKeys, setApprovedOptionKeys] = useState({});
@@ -151,6 +153,10 @@ export default function PriceListMatcherPanel({
     });
   }, [matrixHeaders, sourceMatrixRows]);
 
+  const extraListPriceCols = useMemo(() => {
+    return (matrixHeaders || []).filter((h) => isBasePriceColumn(h) && h !== 'List Price');
+  }, [matrixHeaders]);
+
   const catalogRowsPayload = useMemo(() => {
     const optCols = optionColumnsPayload.map((o) => o.column_name);
     const seen = new Set();
@@ -165,17 +171,24 @@ export default function PriceListMatcherPanel({
           opts[oc] = r[oc];
         }
       }
+      const extraLp = {};
+      for (const ec of extraListPriceCols) {
+        if (r?.[ec] !== undefined && r?.[ec] !== '') {
+          extraLp[ec] = r[ec];
+        }
+      }
       items.push({
         sku,
         model_name: String(r?.['Model Name'] || '').trim(),
         category: String(r?.['Classic/ Premium'] || '').trim(),
         collection: String(r?.__collection || '').trim(),
         list_price: r?.['List Price'] ?? '',
+        extra_list_prices: extraLp,
         options: opts,
       });
     }
     return items;
-  }, [sourceMatrixRows, optionColumnsPayload]);
+  }, [sourceMatrixRows, optionColumnsPayload, extraListPriceCols]);
 
   const executeCompileAndReconcile = useCallback(
     async ({ fileName, fileType, pdfPages = null, sheetMatrices = null }) => {
@@ -209,17 +222,85 @@ export default function PriceListMatcherPanel({
         }
 
         const data = await res.json();
-        setReconcileResult(data);
+        let finalData = data;
+        if (mergeWithCurrent && reconcileResult?.reconciliation) {
+          const prevRec = reconcileResult.reconciliation;
+          const nextRec = data?.reconciliation || {};
+
+          const mergedPriceMap = new Map();
+          for (const p of prevRec.price_updates || []) mergedPriceMap.set(p.xml_sku, p);
+          for (const p of nextRec.price_updates || []) {
+            const existing = mergedPriceMap.get(p.xml_sku);
+            const isPrevPct = existing?.rule_used?.includes('PERCENT');
+            const isNextPct = p?.rule_used?.includes('PERCENT');
+            // Priorizar precio fijo exacto sobre estimación porcentual
+            if (!existing || isPrevPct || !isNextPct) {
+              mergedPriceMap.set(p.xml_sku, p);
+            }
+          }
+
+          const mergedExtraMap = new Map();
+          for (const ep of prevRec.extra_price_updates || []) mergedExtraMap.set(`${ep.xml_sku}::${ep.price_column}`, ep);
+          for (const ep of nextRec.extra_price_updates || []) mergedExtraMap.set(`${ep.xml_sku}::${ep.price_column}`, ep);
+
+          const mergedOptMap = new Map();
+          for (const o of prevRec.option_updates || []) mergedOptMap.set(`${o.xml_sku}::${o.option_column}`, o);
+          for (const o of nextRec.option_updates || []) {
+            const key = `${o.xml_sku}::${o.option_column}`;
+            const ex = mergedOptMap.get(key);
+            if (!ex || ex.is_percent_option || !o.is_percent_option) {
+              mergedOptMap.set(key, o);
+            }
+          }
+
+          const mergedVerifiedMap = new Map();
+          for (const v of prevRec.verified_unchanged || []) mergedVerifiedMap.set(v.xml_sku, v);
+          for (const v of nextRec.verified_unchanged || []) mergedVerifiedMap.set(v.xml_sku, v);
+          for (const sku of mergedPriceMap.keys()) mergedVerifiedMap.delete(sku);
+
+          const coveredSet = new Set([...mergedPriceMap.keys(), ...mergedVerifiedMap.keys()]);
+          const mergedMissing = (prevRec.missing_in_client || []).filter((m) => !coveredSet.has(m.xml_sku));
+          const mergedDisc = Array.from(new Set([...(prevRec.discontinued_skus || []), ...(nextRec.discontinued_skus || [])]));
+          const totalXml = data?.coverage?.total_xml_skus || reconcileResult?.coverage?.total_xml_skus || 0;
+
+          finalData = {
+            ...data,
+            coverage: {
+              ...(data?.coverage || {}),
+              total_xml_skus: totalXml,
+              covered_xml_skus: coveredSet.size,
+              coverage_pct: totalXml > 0 ? Number(((coveredSet.size / totalXml) * 100).toFixed(1)) : 0,
+              price_updates_count: mergedPriceMap.size,
+              extra_price_updates_count: mergedExtraMap.size,
+              option_updates_count: mergedOptMap.size,
+              verified_unchanged_count: mergedVerifiedMap.size,
+              missing_in_client_count: mergedMissing.length,
+              discontinued_count: mergedDisc.length,
+            },
+            reconciliation: {
+              ...(nextRec || {}),
+              price_updates: Array.from(mergedPriceMap.values()),
+              extra_price_updates: Array.from(mergedExtraMap.values()),
+              option_updates: Array.from(mergedOptMap.values()),
+              verified_unchanged: Array.from(mergedVerifiedMap.values()),
+              missing_in_client: mergedMissing,
+              discontinued_skus: mergedDisc,
+            },
+          };
+          setUploadedFileName((prev) => (prev && !prev.includes(fileName) ? `${prev} + ${fileName}` : fileName));
+        }
+
+        setReconcileResult(finalData);
 
         // Pre-aprobar actualizaciones de List Price no extremas y Option Prices con confianza >= 0.65
         const initPrices = {};
-        for (const pu of data?.reconciliation?.price_updates || []) {
+        for (const pu of finalData?.reconciliation?.price_updates || []) {
           initPrices[pu.xml_sku] = !pu.extreme_change;
         }
         setApprovedPriceSkus(initPrices);
 
         const initOpts = {};
-        for (const ou of data?.reconciliation?.option_updates || []) {
+        for (const ou of finalData?.reconciliation?.option_updates || []) {
           const key = `${ou.xml_sku}::${ou.option_column}`;
           initOpts[key] = (ou.match_confidence || 0) >= 0.65;
         }
@@ -227,8 +308,8 @@ export default function PriceListMatcherPanel({
         setApprovedOptionKeys(initOpts);
 
         const coveredSkus = [
-          ...(data?.reconciliation?.price_updates || []).map((x) => x.xml_sku),
-          ...(data?.reconciliation?.verified_unchanged || []).map((x) => x.xml_sku),
+          ...(finalData?.reconciliation?.price_updates || []).map((x) => x.xml_sku),
+          ...(finalData?.reconciliation?.verified_unchanged || []).map((x) => x.xml_sku),
         ];
         onMatchComplete?.(coveredSkus);
 
@@ -256,9 +337,11 @@ export default function PriceListMatcherPanel({
       if (!file) return;
       setErrorMsg('');
       setIsProcessing(true);
-      setReconcileResult(null);
+      if (!mergeWithCurrent) {
+        setReconcileResult(null);
+        setUploadedFileName(file.name);
+      }
       setInjectSummary(null);
-      setUploadedFileName(file.name);
 
       try {
         const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -783,6 +866,29 @@ export default function PriceListMatcherPanel({
                       <span>Aplicar % también a Option Prices (&gt; $0)</span>
                     </label>
                   )}
+                  <div className={`flex items-center justify-between gap-2 text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                    <span>Redondeo al inyectar:</span>
+                    <select
+                      value={roundingMode}
+                      onChange={(e) => setRoundingMode(e.target.value)}
+                      className={`px-2 py-0.5 rounded border text-[9.5px] outline-none cursor-pointer ${
+                        isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-white border-slate-300 text-slate-800'
+                      }`}
+                    >
+                      <option value="exact">Exacto (2 decimales)</option>
+                      <option value="round">Redondear al dólar ($1)</option>
+                      <option value="ceil">Redondear hacia arriba ($1)</option>
+                    </select>
+                  </div>
+                  <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                    <input
+                      type="checkbox"
+                      checked={mergeWithCurrent}
+                      onChange={(e) => setMergeWithCurrent(e.target.checked)}
+                      className="accent-emerald-500 cursor-pointer"
+                    />
+                    <span>Acumular siguiente archivo (Multi-File Merge)</span>
+                  </label>
 
                   <div className="flex gap-1.5">
                     <button
@@ -795,10 +901,15 @@ export default function PriceListMatcherPanel({
                         const canonicalOptionUpdates = (rec?.option_updates || []).filter(
                           (o) => approvedOptionKeys[`${o.xml_sku}::${o.option_column}`]
                         );
+                        const canonicalExtraPriceUpdates = (rec?.extra_price_updates || []).filter(
+                          (ep) => approvedPriceSkus[ep.xml_sku] !== false
+                        );
                         const res = onInjectToMatrix([], [], {
                           protectZeroOptions,
+                          roundingMode,
                           canonicalPriceUpdates,
                           canonicalOptionUpdates,
+                          canonicalExtraPriceUpdates,
                         });
                         if (res) setInjectSummary(res);
                       }}
@@ -941,12 +1052,22 @@ export default function PriceListMatcherPanel({
                           </span>
                         )}
                       </li>
+                      {cov?.has_multi_list_price && (
+                        <li>
+                          <span className="font-semibold">Multi-List Price:</span> {(cov?.extra_list_price_cols || []).join(', ')} ({(rec?.extra_price_updates || []).length} actualizaciones)
+                        </li>
+                      )}
                       <li>
                         <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas ·{' '}
                         <span className="font-semibold">Sin cambio:</span> {rawVerified.length}
                       </li>
                       <li>
                         <span className="font-semibold">Brechas:</span> {rawMissing.length} ausentes en archivo · {rawNew.length} nuevos SKUs
+                        {(cov?.discontinued_count || 0) > 0 && (
+                          <span className={`ml-1 font-semibold ${isDarkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                            · {cov.discontinued_count} descontinuados
+                          </span>
+                        )}
                       </li>
                     </ul>
                   </div>

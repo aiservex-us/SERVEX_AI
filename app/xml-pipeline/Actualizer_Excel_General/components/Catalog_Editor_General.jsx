@@ -2099,9 +2099,19 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
         return sku && !deletedSkusRef.current.has(sku);
       });
 
-      const rowsToUse = filteredRows && filteredRows.length > 0 && (searchTerm || mcpActiveSkuFilter || filterMode !== 'all')
+      const isFilteredView = Boolean(filteredRows && filteredRows.length > 0 && (searchTerm || mcpActiveSkuFilter || filterMode !== 'all'));
+      let rowsToUse = isFilteredView
         ? filteredRows.map((item) => item.row)
         : activeRows;
+
+      if (isFilteredView && activeRows.length > rowsToUse.length) {
+        const exportAll = window.confirm(
+          `Tienes un filtro activo (${rowsToUse.length} de ${activeRows.length} productos visibles).\n\n¿Deseas exportar el catálogo COMPLETO (${activeRows.length} productos) para re-inyectar al XML? (Aceptar = Catálogo completo recomendado · Cancelar = Solo los ${rowsToUse.length} filtrados)`
+        );
+        if (exportAll) {
+          rowsToUse = activeRows;
+        }
+      }
 
       if (!rowsToUse || rowsToUse.length === 0) {
         alert('No hay productos disponibles en la matriz para exportar.');
@@ -2463,12 +2473,19 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
     (matchedRows, clientHeaders = [], options = {}) => {
       const canonicalPriceUpdates = Array.isArray(options.canonicalPriceUpdates) ? options.canonicalPriceUpdates : null;
       const canonicalOptionUpdates = Array.isArray(options.canonicalOptionUpdates) ? options.canonicalOptionUpdates : null;
-      const isCanonicalMode = Boolean(canonicalPriceUpdates || canonicalOptionUpdates);
+      const canonicalExtraPriceUpdates = Array.isArray(options.canonicalExtraPriceUpdates) ? options.canonicalExtraPriceUpdates : null;
+      const isCanonicalMode = Boolean(canonicalPriceUpdates || canonicalOptionUpdates || canonicalExtraPriceUpdates);
       if (!isCanonicalMode && (!Array.isArray(matchedRows) || matchedRows.length === 0)) return null;
 
       const protectZeroOptions = options.protectZeroOptions !== false;
       const includeMismatches = options.includeMismatches === true;
       const applyPercentToOptions = options.applyPercentToOptions === true;
+      const roundingMode = options.roundingMode || 'exact';
+      const applyRounding = (num) => {
+        if (roundingMode === 'round') return Math.round(num);
+        if (roundingMode === 'ceil') return Math.ceil(num);
+        return Number.isInteger(num) ? num : Number(num.toFixed(2));
+      };
       const selectedOptionUpdates = options.selectedOptionUpdates && typeof options.selectedOptionUpdates === 'object'
         ? options.selectedOptionUpdates
         : {};
@@ -2502,7 +2519,7 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
 
         const num = parseFloat(s);
         if (!Number.isFinite(num) || num < 0) return null;
-        return String(Number.isInteger(num) ? num : Number(num.toFixed(2)));
+        return String(applyRounding(num));
       };
 
       const normKey = (k) => String(k || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -2558,8 +2575,18 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
           const optCol = String(optItem?.option_column || '').trim();
           const nextOpt = parseFlexiblePrice(optItem?.proposed_option_price);
           if (!targetSku || !optCol || nextOpt === null) continue;
-          const prev = skuUpdatesMap.get(targetSku) || { listPrice: null, percentDelta: null, options: {} };
+          const prev = skuUpdatesMap.get(targetSku) || { listPrice: null, percentDelta: null, options: {}, extraPrices: {} };
           prev.options[optCol] = nextOpt;
+          skuUpdatesMap.set(targetSku, prev);
+        }
+        for (const epItem of canonicalExtraPriceUpdates || []) {
+          const targetSku = String(epItem?.xml_sku || '').trim();
+          const epCol = String(epItem?.price_column || '').trim();
+          const nextEp = parseFlexiblePrice(epItem?.proposed_price);
+          if (!targetSku || !epCol || nextEp === null) continue;
+          const prev = skuUpdatesMap.get(targetSku) || { listPrice: null, percentDelta: null, options: {}, extraPrices: {} };
+          prev.extraPrices = prev.extraPrices || {};
+          prev.extraPrices[epCol] = nextEp;
           skuUpdatesMap.set(targetSku, prev);
         }
       } else {
@@ -2631,6 +2658,20 @@ export default function CatalogEditorGeneral({ isDarkMode = true, onBack, onRunC
             const formatted = String(Number.isInteger(calc) ? calc : Number(calc.toFixed(2)));
             if (String(updatedRow['List Price'] ?? '').trim() !== formatted) {
               updatedRow['List Price'] = formatted;
+              updatedListPriceCount += 1;
+              changed = true;
+            }
+          }
+        }
+
+        // Inyectar múltiples List Prices (List Price (P2), (P3), (P4), etc.)
+        if (upd && upd.extraPrices) {
+          for (const [epCol, nextEp] of Object.entries(upd.extraPrices)) {
+            if (!(epCol in updatedRow)) continue;
+            const curEpStr = String(updatedRow[epCol] ?? '').trim();
+            if (!curEpStr || curEpStr === '0') continue;
+            if (curEpStr !== nextEp) {
+              updatedRow[epCol] = nextEp;
               updatedListPriceCount += 1;
               changed = true;
             }
