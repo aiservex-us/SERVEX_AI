@@ -1164,7 +1164,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className={`w-full max-w-5xl max-h-[90vh] flex flex-col border rounded-none overflow-hidden shadow-2xl ${
+                className={`w-full max-w-5xl max-h-[90vh] flex flex-col border rounded-2xl overflow-hidden shadow-2xl ${
                   isDarkMode
                     ? 'bg-[#09090b] border-white/20 text-zinc-100'
                     : 'bg-white border-slate-300 text-slate-800'
@@ -1175,7 +1175,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3.5">
                         <div className="flex items-start gap-3 min-w-0 flex-1">
                           <div
-                            className={`w-11 h-11 rounded-none border flex flex-col items-center justify-center shrink-0 font-mono shadow-2xs ${
+                            className={`w-11 h-11 rounded-xl border flex flex-col items-center justify-center shrink-0 font-mono shadow-2xs ${
                               proc.isCompleted
                                 ? isDarkMode
                                   ? 'bg-white text-zinc-950 border-white font-black'
@@ -1201,7 +1201,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
                               {proc.isCurrentActive && (
                                 <span
-                                  className={`text-[9px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded-none border ${
+                                  className={`text-[9px] font-mono font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                                     isDarkMode
                                       ? 'bg-white text-zinc-950 border-white'
                                       : 'bg-slate-900 text-white border-slate-900'
@@ -1212,7 +1212,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               )}
 
                               <span
-                                className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-none border inline-flex items-center gap-1 ${
+                                className={`text-[9.5px] font-mono font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${
                                   proc.isCompleted
                                     ? isDarkMode
                                       ? 'bg-white/15 text-white border-white/30'
@@ -1228,7 +1228,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
                               {proc.fileSizeKb && (
                                 <span
-                                  className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded-none border ${
+                                  className={`text-[9.5px] font-mono px-2 py-0.5 rounded-full border ${
                                     isDarkMode
                                       ? 'bg-white/[0.04] border-white/10 text-zinc-400'
                                       : 'bg-slate-50 border-slate-200 text-slate-600'
@@ -1240,7 +1240,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
                               {proc.hasCertifiedXml && (
                                 <span
-                                  className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-none border inline-flex items-center gap-1 ${
+                                  className={`text-[9.5px] font-mono font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${
                                     isDarkMode
                                       ? 'bg-white/10 text-zinc-100 border-white/25'
                                       : 'bg-slate-100 text-slate-900 border-slate-300'
@@ -1254,7 +1254,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
                               {proc.draftChangesCount > 0 && (
                                 <span
-                                  className={`text-[9.5px] font-mono font-bold px-2 py-0.5 rounded-none border inline-flex items-center gap-1 ${
+                                  className={`text-[9.5px] font-mono font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${
                                     proc.hasCertifiedXml && proc.hasUninjectedEdits
                                       ? isDarkMode
                                         ? 'bg-white/15 text-white border-white/40'
@@ -1328,14 +1328,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             type="button"
                             onClick={() => handleRestoreProcessToWorkspace(proc, 'editor')}
                             disabled={restoringId === proc.id}
-                            className={`px-3 py-1.5 rounded-none text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                               isDarkMode
                                 ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
                                 : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
                             }`}
                             title="Montar este catálogo en la mesa de trabajo y abrir directamente su matriz editable (Export Data Client) con los cambios guardados"
                           >
-                            <Table size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
+                            <Table size={12} />
                             <span>{restoringId === proc.id ? 'Montando...' : 'Abrir Matriz'}</span>
                           </button>
 
@@ -1344,14 +1344,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               type="button"
                               onClick={() => handleRestoreProcessToWorkspace(proc, 'xml_viewer')}
                               disabled={restoringId === proc.id}
-                              className={`px-3 py-1.5 rounded-none text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                                 isDarkMode
                                   ? 'bg-white text-zinc-950 hover:bg-zinc-200 border-white'
                                   : 'bg-[#18181b] text-white hover:bg-zinc-800 border-[#18181b]'
                               }`}
                               title="Montar este catálogo y abrir directamente el módulo Certified XML & Matrix Viewer"
                             >
-                              <FileCode2 size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
+                              <FileCode2 size={12} />
                               <span>{restoringId === proc.id ? 'Abriendo...' : 'Abrir Certified XML'}</span>
                             </button>
                           )}
@@ -1360,14 +1360,14 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             type="button"
                             onClick={() => handleRestoreProcessToWorkspace(proc, 'chat')}
                             disabled={restoringId === proc.id}
-                            className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                               isDarkMode
                                 ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
                                 : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
                             }`}
                             title="Cargar este catálogo en el chat principal para consultar con Alysa o ejecutar /executeProcess"
                           >
-                            <RotateCcw size={12} className={restoringId === proc.id ? 'animate-spin' : ''} />
+                            <RotateCcw size={12} />
                             <span>{proc.isCurrentActive ? 'Ir al Chat' : 'Montar en Chat'}</span>
                           </button>
 
@@ -1376,7 +1376,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               type="button"
                               onClick={() => handleOpenProcessInNewTab(proc)}
                               disabled={openingTabId === proc.id}
-                              className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                                 isDarkMode
                                   ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
                                   : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
@@ -1393,7 +1393,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               type="button"
                               onClick={() => handleDownloadArtifact(proc, 'xml_certified')}
                               disabled={downloadingKey === `${proc.id}-xml_certified`}
-                              className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                                 isDarkMode
                                   ? 'bg-white/10 hover:bg-white/20 text-white border-white/20'
                                   : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
@@ -1410,7 +1410,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               type="button"
                               onClick={() => handleDownloadArtifact(proc, 'csv_edited')}
                               disabled={downloadingKey === `${proc.id}-csv_edited`}
-                              className={`px-2.5 py-1.5 rounded-none text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs ${
                                 isDarkMode
                                   ? 'bg-white/5 hover:bg-white/15 text-zinc-200 border-white/15'
                                   : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -1427,7 +1427,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               type="button"
                               onClick={() => handleDeleteHistoryRow(proc.id)}
                               disabled={deletingId === proc.id}
-                              className={`p-1.5 rounded-none border cursor-pointer transition-colors ${
+                              className={`p-1.5 rounded-xl border cursor-pointer transition-colors ${
                                 isDarkMode
                                   ? 'bg-white/5 hover:bg-white/15 text-zinc-400 hover:text-white border-white/15'
                                   : 'bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-900 border-slate-200'
@@ -1441,7 +1441,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           <button
                             type="button"
                             onClick={() => setSelectedProcessId(null)}
-                            className={`p-1.5 rounded-none border cursor-pointer transition-colors ${
+                            className={`p-1.5 rounded-xl border cursor-pointer transition-colors ${
                               isDarkMode
                                 ? 'bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white border-white/15'
                                 : 'bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border-slate-200'
@@ -1465,7 +1465,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           return (
                             <div
                               key={st.num}
-                              className={`px-2.5 py-1.5 rounded-none border text-[10px] font-mono flex items-center gap-1.5 truncate shadow-2xs ${
+                              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-mono flex items-center gap-1.5 truncate shadow-2xs ${
                                 reached
                                   ? isCurrent
                                     ? isDarkMode
@@ -1487,6 +1487,25 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                       </div>
                     </div>
 
+                    {/* Barra de carga al abrir el proceso en Export Data Client / XML / Chat */}
+                    {restoringId === proc.id && (
+                      <div className="px-4 pb-3 space-y-1.5 shrink-0">
+                        <div className="flex items-center justify-between text-[10.5px] font-mono">
+                          <span className={isDarkMode ? 'text-zinc-300' : 'text-slate-700'}>
+                            Montando catálogo y preparando Export Data Client...
+                          </span>
+                          <span className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>Cargando</span>
+                        </div>
+                        <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDarkMode ? 'bg-white/10' : 'bg-slate-200'}`}>
+                          <div
+                            className={`h-full w-2/3 rounded-full animate-pulse ${
+                              isDarkMode ? 'bg-white' : 'bg-[#18181b]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     {/* ── EXPEDIENTE COMPLETO DEL PROCESO (ESQUEMA XML, CAMBIOS, AUDITORÍA IA, CHAT Y EVENTOS) ── */}
                     <div
                       className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar border-t px-4 py-4 space-y-3.5 ${
@@ -1507,7 +1526,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'schema' }))
                               }
-                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'schema'
                                   ? isDarkMode
                                     ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
@@ -1526,7 +1545,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'audit' }))
                               }
-                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'audit'
                                   ? isDarkMode
                                     ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
@@ -1545,7 +1564,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'chat' }))
                               }
-                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'chat'
                                   ? isDarkMode
                                     ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
@@ -1564,7 +1583,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               onClick={() =>
                                 setDetailTabByProcess((prev) => ({ ...prev, [proc.id]: 'events' }))
                               }
-                              className={`px-2.5 py-1.5 rounded-none text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[10.5px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 activeDetailTab === 'events'
                                   ? isDarkMode
                                     ? 'bg-white text-zinc-950 border-white font-bold shadow-2xs'
@@ -1585,7 +1604,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               type="button"
                               onClick={() => handleRestoreProcessToWorkspace(proc, 'editor')}
                               disabled={restoringId === proc.id}
-                              className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              className={`px-2.5 py-1.5 rounded-lg text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                 isDarkMode
                                   ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'
                                   : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
@@ -1599,7 +1618,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 type="button"
                                 onClick={() => handleRestoreProcessToWorkspace(proc, 'xml_viewer')}
                                 disabled={restoringId === proc.id}
-                                className={`px-2.5 py-1.5 rounded-none text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                                className={`px-2.5 py-1.5 rounded-lg text-[10px] font-mono font-semibold border flex items-center gap-1.5 cursor-pointer transition-all ${
                                   isDarkMode
                                     ? 'bg-white/10 hover:bg-white/20 text-zinc-100 border-white/20'
                                     : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
@@ -1617,7 +1636,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           <div className="space-y-3">
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                               <div
-                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                className={`p-2.5 rounded-xl border shadow-2xs ${
                                   isDarkMode
                                     ? 'bg-white/[0.04] border-white/10'
                                     : 'bg-white border-slate-200'
@@ -1640,7 +1659,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 </div>
                               </div>
                               <div
-                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                className={`p-2.5 rounded-xl border shadow-2xs ${
                                   isDarkMode
                                     ? 'bg-white/[0.04] border-white/10'
                                     : 'bg-white border-slate-200'
@@ -1662,7 +1681,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 </div>
                               </div>
                               <div
-                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                className={`p-2.5 rounded-xl border shadow-2xs ${
                                   isDarkMode
                                     ? 'bg-white/[0.04] border-white/10'
                                     : 'bg-white border-slate-200'
@@ -1684,7 +1703,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 </div>
                               </div>
                               <div
-                                className={`p-2.5 rounded-none border shadow-2xs ${
+                                className={`p-2.5 rounded-xl border shadow-2xs ${
                                   isDarkMode
                                     ? 'bg-white/[0.04] border-white/10'
                                     : 'bg-white border-slate-200'
@@ -1710,7 +1729,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                             {Array.isArray(proc.struct?.commercial_options_list) &&
                               proc.struct.commercial_options_list.length > 0 && (
                                 <div
-                                  className={`p-3 rounded-none border space-y-2 ${
+                                  className={`p-3 rounded-xl border space-y-2 ${
                                     isDarkMode
                                       ? 'bg-black/40 border-white/10'
                                       : 'bg-white border-slate-200'
@@ -1736,7 +1755,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                     {proc.struct.commercial_options_list.slice(0, 60).map((opt, i) => (
                                       <span
                                         key={`${opt.code || i}-${i}`}
-                                        className={`px-2 py-0.5 rounded-none text-[9.5px] font-mono border shadow-2xs ${
+                                        className={`px-2.5 py-1 rounded-md text-[9.5px] font-mono border shadow-2xs ${
                                           isDarkMode
                                             ? 'bg-white/10 border-white/15 text-zinc-200'
                                             : 'bg-slate-50 border-slate-200 text-slate-700'
@@ -1760,7 +1779,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           <div className="space-y-3">
                             {!proc.hasAudit && proc.detectedChanges.length === 0 ? (
                               <div
-                                className={`py-8 text-center text-xs font-mono border rounded-none ${
+                                className={`py-8 text-center text-xs font-mono border rounded-xl ${
                                   isDarkMode
                                     ? 'border-white/10 bg-black/40 text-zinc-400'
                                     : 'border-slate-200 bg-white text-slate-500'
@@ -1772,7 +1791,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               <>
                                 {proc.auditMarkdown && (
                                   <div
-                                    className={`w-full min-w-0 p-3.5 rounded-none border text-xs leading-relaxed max-h-72 overflow-y-auto custom-scrollbar ${
+                                    className={`w-full min-w-0 p-3.5 rounded-xl border text-xs leading-relaxed max-h-72 overflow-y-auto custom-scrollbar ${
                                       isDarkMode
                                         ? 'bg-black/40 border-white/10 text-zinc-200'
                                         : 'bg-white border-slate-200 text-slate-700'
@@ -1791,7 +1810,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                         Dictamen de Auditoría IA
                                       </span>
                                       <span
-                                        className={`px-2 py-0.5 rounded-none text-[9px] font-mono ${
+                                        className={`px-2 py-0.5 rounded-full text-[9px] font-mono ${
                                           isDarkMode
                                             ? 'bg-white text-zinc-950 font-black'
                                             : 'bg-slate-900 text-white font-bold'
@@ -1803,8 +1822,8 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                     <div
                                       className={`prose prose-sm max-w-none text-[12.5px] leading-relaxed ${
                                         isDarkMode
-                                          ? 'prose-invert prose-p:text-zinc-300 prose-headings:text-white prose-strong:text-white prose-code:text-zinc-100 prose-code:bg-white/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-none'
-                                          : 'text-slate-700 prose-headings:text-slate-900 prose-strong:text-slate-900 prose-code:text-slate-900 prose-code:bg-slate-100 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-none'
+                                          ? 'prose-invert prose-p:text-zinc-300 prose-headings:text-white prose-strong:text-white prose-code:text-zinc-100 prose-code:bg-white/10 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-xl'
+                                          : 'text-slate-700 prose-headings:text-slate-900 prose-strong:text-slate-900 prose-code:text-slate-900 prose-code:bg-slate-100 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-xl'
                                       }`}
                                     >
                                       <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -1816,7 +1835,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
 
                                 {proc.detectedChanges.length > 0 && (
                                   <div
-                                    className={`w-full min-w-0 rounded-none border overflow-hidden ${
+                                    className={`w-full min-w-0 rounded-xl border overflow-hidden ${
                                       isDarkMode
                                         ? 'border-white/10 bg-black/40'
                                         : 'border-slate-200 bg-white'
@@ -1903,7 +1922,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           <div className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar">
                             {proc.chatHistory.length === 0 ? (
                               <div
-                                className={`py-8 text-center text-xs font-mono border rounded-none ${
+                                className={`py-8 text-center text-xs font-mono border rounded-xl ${
                                   isDarkMode
                                     ? 'border-white/10 bg-black/40 text-zinc-400'
                                     : 'border-slate-200 bg-white text-slate-500'
@@ -1917,7 +1936,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 return (
                                   <div
                                     key={msg.id || mIdx}
-                                    className={`p-3 rounded-none border text-xs ${
+                                    className={`p-3 rounded-xl border text-xs ${
                                       isUser
                                         ? isDarkMode
                                           ? 'bg-white/10 border-white/20 text-white'
@@ -1948,7 +1967,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                           <div className="space-y-1.5 max-h-64 overflow-y-auto custom-scrollbar">
                             {proc.events.length === 0 ? (
                               <div
-                                className={`py-8 text-center text-xs font-mono border rounded-none ${
+                                className={`py-8 text-center text-xs font-mono border rounded-xl ${
                                   isDarkMode
                                     ? 'border-white/10 bg-black/40 text-zinc-400'
                                     : 'border-slate-200 bg-white text-slate-500'
@@ -1960,7 +1979,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                               proc.events.map((ev, eIdx) => (
                                 <div
                                   key={`${ev.step || eIdx}-${eIdx}`}
-                                  className={`p-2.5 rounded-none border flex items-start justify-between gap-3 text-xs ${
+                                  className={`p-2.5 rounded-xl border flex items-start justify-between gap-3 text-xs ${
                                     isDarkMode
                                       ? 'bg-black/40 border-white/10 hover:bg-white/[0.03]'
                                       : 'bg-white border-slate-200 hover:bg-slate-50'
@@ -1968,7 +1987,7 @@ export default function ProcessGridHistory({ isDarkMode = true, onBack }) {
                                 >
                                   <div className="flex items-start gap-2 min-w-0">
                                     <span
-                                      className={`px-1.5 py-0.5 rounded-none font-mono text-[9.5px] font-bold border shrink-0 ${
+                                      className={`px-1.5 py-0.5 rounded-xl font-mono text-[9.5px] font-bold border shrink-0 ${
                                         isDarkMode
                                           ? 'bg-white/10 border-white/15 text-zinc-100'
                                           : 'bg-slate-100 border-slate-300 text-slate-800'
