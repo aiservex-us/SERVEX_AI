@@ -1119,12 +1119,12 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                 </div>
               </section>
 
-              {/* Sección 3: Controles de Inyección & Exportación CET */}
+              {/* Sección 3: Exportación CET & Multi-File Merge */}
               <section className="space-y-2">
                 <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                  3. Acciones de Inyección &amp; Exportación CET
+                  3. Exportación CET &amp; Acumulación de Archivos
                 </h3>
-                <div className={`p-3.5 rounded-xl border space-y-3 ${cardTheme}`}>
+                <div className={`p-3.5 rounded-xl border space-y-2.5 ${cardTheme}`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5 min-w-0">
                       {uploadedFileName.toLowerCase().endsWith('.pdf') ? (
@@ -1188,122 +1188,15 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                       )}
                     </div>
                   </div>
-
-                  {onInjectToMatrix && (
-                    <div className={`pt-2.5 border-t space-y-2 ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
-                      <div className={`grid gap-2 ${isChatEmbed ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
-                        <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                          <input
-                            type="checkbox"
-                            checked={protectZeroOptions}
-                            onChange={(e) => setProtectZeroOptions(e.target.checked)}
-                            className="accent-zinc-500 cursor-pointer"
-                          />
-                          <span>Proteger opciones $0 (estándar CET)</span>
-                        </label>
-                        {(rec?.option_updates || []).some((o) => o.is_percent_option) && (
-                          <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                            <input
-                              type="checkbox"
-                              checked={applyPercentToOptions}
-                              onChange={(e) => {
-                                const nextVal = e.target.checked;
-                                setApplyPercentToOptions(nextVal);
-                                setApprovedOptionKeys((prev) => {
-                                  const updated = { ...prev };
-                                  for (const ou of rec?.option_updates || []) {
-                                    if (ou.is_percent_option) {
-                                      updated[`${ou.xml_sku}::${ou.option_column}`] = nextVal;
-                                    }
-                                  }
-                                  return updated;
-                                });
-                              }}
-                              className="accent-zinc-500 cursor-pointer"
-                            />
-                            <span>Aplicar % también a Option Prices (&gt; $0)</span>
-                          </label>
-                        )}
-                        <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                          <input
-                            type="checkbox"
-                            checked={mergeWithCurrent}
-                            onChange={(e) => setMergeWithCurrent(e.target.checked)}
-                            className="accent-emerald-500 cursor-pointer"
-                          />
-                          <span>Acumular siguiente archivo (Multi-File Merge)</span>
-                        </label>
-                        <div className={`flex items-center gap-2 text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                          <span>Redondeo:</span>
-                          <select
-                            value={roundingMode}
-                            onChange={(e) => setRoundingMode(e.target.value)}
-                            className={`px-2 py-1 rounded border text-[10px] outline-none cursor-pointer ${
-                              isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-white border-slate-300 text-slate-800'
-                            }`}
-                          >
-                            <option value="exact">Exacto (2 decimales)</option>
-                            <option value="round">Redondear al dólar ($1)</option>
-                            <option value="ceil">Redondear hacia arriba ($1)</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={approvedPriceCount === 0 && approvedOptionCount === 0}
-                          onClick={() => {
-                            const canonicalPriceUpdates = (rec?.price_updates || []).filter(
-                              (r) => approvedPriceSkus[r.xml_sku]
-                            );
-                            const canonicalOptionUpdates = (rec?.option_updates || []).filter(
-                              (o) => approvedOptionKeys[`${o.xml_sku}::${o.option_column}`]
-                            );
-                            const canonicalExtraPriceUpdates = (rec?.extra_price_updates || []).filter(
-                              (ep) => approvedPriceSkus[ep.xml_sku] && !ep.extreme_change
-                            );
-                            const res = onInjectToMatrix([], [], {
-                              protectZeroOptions,
-                              roundingMode,
-                              canonicalPriceUpdates,
-                              canonicalOptionUpdates,
-                              canonicalExtraPriceUpdates,
-                            });
-                            if (res) setInjectSummary(res);
-                          }}
-                          className={`flex-1 py-2 px-3 text-[11px] font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-40 ${
-                            isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
-                          }`}
-                        >
-                          Inyectar aprobados ({approvedPriceCount} SKUs{approvedOptionCount > 0 ? ` + ${approvedOptionCount} opc.` : ''})
-                        </button>
-
-                        {canUndoInject && onUndoInject && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (onUndoInject()) setInjectSummary(null);
-                            }}
-                            className={`px-3 py-2 text-[10.5px] font-semibold rounded-lg border flex items-center gap-1 transition-colors cursor-pointer ${
-                              isDarkMode ? 'border-white/20 text-zinc-200 hover:bg-white/10' : 'border-slate-300 text-slate-800 hover:bg-slate-100'
-                            }`}
-                          >
-                            <Undo2 className="w-3.5 h-3.5" />
-                            Deshacer
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {injectSummary && (
-                    <div className={`p-2.5 rounded-lg border text-[10.5px] leading-snug ${isDarkMode ? 'bg-white/[0.04] border-white/20 text-zinc-200' : 'bg-slate-100 border-slate-300 text-slate-800'}`}>
-                      Inyección completada: <strong>{injectSummary.updatedRows}</strong> productos actualizados (
-                      <strong>{injectSummary.updatedListPriceCount}</strong> List Price, <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices
-                      {injectSummary.protectedZeroCells > 0 ? `, ${injectSummary.protectedZeroCells} celdas $0 protegidas` : ''}).
-                    </div>
-                  )}
+                  <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] pt-1 border-t ${isDarkMode ? 'border-white/10 text-zinc-300' : 'border-slate-200 text-slate-700'}`}>
+                    <input
+                      type="checkbox"
+                      checked={mergeWithCurrent}
+                      onChange={(e) => setMergeWithCurrent(e.target.checked)}
+                      className="accent-emerald-500 cursor-pointer"
+                    />
+                    <span>Acumular siguiente archivo (Multi-File Merge)</span>
+                  </label>
                 </div>
               </section>
 
@@ -1734,6 +1627,144 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               </div>
             )}
               </section>
+
+              {/* Sección 5 (Final): Paso Prioritario de Alysa para Inyectar a la Matriz Base */}
+              {onInjectToMatrix && (
+                <section className="space-y-2.5 pt-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 className={`text-[12px] font-bold tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>5. Paso Prioritario · Integrar Cambios en la Matriz Base (Alysa)</span>
+                    </h3>
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${badgeTheme}`}>
+                      Acción recomendada
+                    </span>
+                  </div>
+
+                  <div className={`p-4 rounded-xl border space-y-3 ${cardTheme}`}>
+                    <div className={`text-[11px] leading-relaxed space-y-1.5 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
+                      <p>
+                        Analicé <span className="font-semibold">{uploadedFileName || 'el Price List'}</span> frente a tu catálogo maestro XML y extraje{' '}
+                        <span className="font-semibold">{approvedPriceCount} actualizaciones de List Price</span>
+                        {approvedOptionCount > 0 ? (
+                          <> y <span className="font-semibold">{approvedOptionCount} ajustes de Option Prices</span></>
+                        ) : null}
+                        .
+                      </p>
+                      <p>
+                        Para integrar estos cambios aprobados en tu <span className="font-semibold">matriz base (Export Data Client)</span>, confirma las reglas de redondeo y presiona el botón de abajo:
+                      </p>
+                    </div>
+
+                    <div className={`pt-2 border-t grid gap-2 ${isChatEmbed ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+                      <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                        <input
+                          type="checkbox"
+                          checked={protectZeroOptions}
+                          onChange={(e) => setProtectZeroOptions(e.target.checked)}
+                          className="accent-zinc-500 cursor-pointer"
+                        />
+                        <span>Proteger opciones $0 (estándar CET)</span>
+                      </label>
+                      {(rec?.option_updates || []).some((o) => o.is_percent_option) && (
+                        <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                          <input
+                            type="checkbox"
+                            checked={applyPercentToOptions}
+                            onChange={(e) => {
+                              const nextVal = e.target.checked;
+                              setApplyPercentToOptions(nextVal);
+                              setApprovedOptionKeys((prev) => {
+                                const updated = { ...prev };
+                                for (const ou of rec?.option_updates || []) {
+                                  if (ou.is_percent_option) {
+                                    updated[`${ou.xml_sku}::${ou.option_column}`] = nextVal;
+                                  }
+                                }
+                                return updated;
+                              });
+                            }}
+                            className="accent-zinc-500 cursor-pointer"
+                          />
+                          <span>Aplicar % también a Option Prices (&gt; $0)</span>
+                        </label>
+                      )}
+                      <div className={`flex items-center gap-2 text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                        <span>Redondeo al inyectar:</span>
+                        <select
+                          value={roundingMode}
+                          onChange={(e) => setRoundingMode(e.target.value)}
+                          className={`px-2 py-1 rounded border text-[10px] outline-none cursor-pointer ${
+                            isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-white border-slate-300 text-slate-800'
+                          }`}
+                        >
+                          <option value="exact">Exacto (2 decimales)</option>
+                          <option value="round">Redondear al dólar ($1)</option>
+                          <option value="ceil">Redondear hacia arriba ($1)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={approvedPriceCount === 0 && approvedOptionCount === 0}
+                        onClick={() => {
+                          const canonicalPriceUpdates = (rec?.price_updates || []).filter(
+                            (r) => approvedPriceSkus[r.xml_sku]
+                          );
+                          const canonicalOptionUpdates = (rec?.option_updates || []).filter(
+                            (o) => approvedOptionKeys[`${o.xml_sku}::${o.option_column}`]
+                          );
+                          const canonicalExtraPriceUpdates = (rec?.extra_price_updates || []).filter(
+                            (ep) => approvedPriceSkus[ep.xml_sku] && !ep.extreme_change
+                          );
+                          const res = onInjectToMatrix([], [], {
+                            protectZeroOptions,
+                            roundingMode,
+                            canonicalPriceUpdates,
+                            canonicalOptionUpdates,
+                            canonicalExtraPriceUpdates,
+                          });
+                          if (res) setInjectSummary(res);
+                        }}
+                        className={`flex-1 py-2.5 px-3 text-[11.5px] font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-40 ${
+                          isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
+                        }`}
+                      >
+                        Inyectar aprobados ({approvedPriceCount} SKUs{approvedOptionCount > 0 ? ` + ${approvedOptionCount} opc.` : ''})
+                      </button>
+
+                      {canUndoInject && onUndoInject && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onUndoInject()) setInjectSummary(null);
+                          }}
+                          className={`px-3 py-2 text-[10.5px] font-semibold rounded-lg border flex items-center gap-1 transition-colors cursor-pointer ${
+                            isDarkMode ? 'border-white/20 text-zinc-200 hover:bg-white/10' : 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Undo2 className="w-3.5 h-3.5" />
+                          Deshacer
+                        </button>
+                      )}
+                    </div>
+
+                    {injectSummary && (
+                      <div className={`p-2.5 rounded-lg border text-[10.5px] leading-snug ${isDarkMode ? 'bg-white/[0.04] border-white/20 text-zinc-200' : 'bg-slate-100 border-slate-300 text-slate-800'}`}>
+                        Inyección completada en la matriz base: <strong>{injectSummary.updatedRows}</strong> productos actualizados (
+                        <strong>{injectSummary.updatedListPriceCount}</strong> List Price, <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices
+                        {injectSummary.protectedZeroCells > 0 ? `, ${injectSummary.protectedZeroCells} celdas $0 protegidas` : ''}).
+                      </div>
+                    )}
+
+                    <p className={`text-[10px] leading-relaxed pt-1 border-t ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-500'}`}>
+                      <strong>Siguiente paso del flujo CET:</strong> este botón actualiza únicamente tu <strong>matriz base</strong> (<span className="font-mono">Export Data Client</span>). Después de verificarla allí, podrás inyectar definitivamente todos estos cambios al <strong>archivo XML final</strong>.
+                    </p>
+                  </div>
+                </section>
+              )}
             </div>
           );
         })()}
