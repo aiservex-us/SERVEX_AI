@@ -54,7 +54,7 @@ import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import AlysaWordmark from '@/app/alyza/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
+import AlysaWordmark from '@/app/alysa/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 import {

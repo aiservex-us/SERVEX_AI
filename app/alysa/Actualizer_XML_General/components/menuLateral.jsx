@@ -881,7 +881,7 @@ export default function MenuLateral({
                   tagline="3D"
                   onClick={() => {
                     setIsMobileDrawerOpen(false);
-                    router.push('/alyza/panel-3d');
+                    router.push('/alysa/panel-3d');
                   }}
                   isDarkMode={isDarkMode}
                   isExpanded={true}
@@ -1060,7 +1060,7 @@ export default function MenuLateral({
               tagline="3D View"
               description="Open the 3D Panel workspace."
               tip="Open Panel 3D"
-              onClick={() => router.push('/alyza/panel-3d')}
+              onClick={() => router.push('/alysa/panel-3d')}
               isDarkMode={isDarkMode}
               isExpanded={isExpanded}
             />
@@ -1105,7 +1105,7 @@ export default function MenuLateral({
             icon={<Box size={18} strokeWidth={1.75} />}
             active={false}
             title="Panel 3D"
-            onClick={() => router.push('/alyza/panel-3d')}
+            onClick={() => router.push('/alysa/panel-3d')}
             isDarkMode={isDarkMode}
           />
           <SidebarNavItem

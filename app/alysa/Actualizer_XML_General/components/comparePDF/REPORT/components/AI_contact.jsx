@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { marked } from "marked";
 import * as XLSX from "xlsx";
 import Papa from "papaparse";
-import { applyExcelVisualStyling } from '@/app/alyza/Actualizer_Excel_General/components/XML_Results_General.jsx';
+import { applyExcelVisualStyling } from '@/app/alysa/Actualizer_Excel_General/components/XML_Results_General.jsx';
 import {
   supabase,
   resolveStorageContent,
@@ -39,7 +39,7 @@ import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
 import { linkChatSessionToProcess, getActiveChatSessionIdSync } from '@/app/lib/chatSessionsClient';
 import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
-import CertifiedXmlMatrixPreview from '@/app/alyza/Actualizer_Excel_General/components/CertifiedXmlMatrixPreview.jsx';
+import CertifiedXmlMatrixPreview from '@/app/alysa/Actualizer_Excel_General/components/CertifiedXmlMatrixPreview.jsx';
 import {
   applySharedFeatureIsolationOnDom,
   syncProductLifecycleOnDom,
@@ -1650,7 +1650,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           }
         }).catch(() => { });
 
-        const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'alyza';
+        const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'alysa';
         const tableName = 'ClientsSERVEX_General_Procces';
         const tenantKey = await getActiveTenantKey();
 
@@ -1788,7 +1788,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           } catch (_) { }
         }
 
-        const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'alyza';
+        const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'alysa';
 
         setDbCsvRaw(null);
         setDbCsvNewRaw(null);

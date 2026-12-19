@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/app/lib/supabaseClient';
 import { motion, AnimatePresence } from 'framer-motion';
-import AnimatedChatBackground from '@/app/alyza/Actualizer_XML_General/components/AnimatedChatBackground.jsx';
+import AnimatedChatBackground from '@/app/alysa/Actualizer_XML_General/components/AnimatedChatBackground.jsx';
 import ServexLogo from '@/app/components/ServexLogo.jsx';
 import {
   Sparkles,

@@ -37,7 +37,7 @@ export default function ExcelActualizer() {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) {
-          window.location.href = '/alyza';
+          window.location.href = '/alysa';
           return;
         }
         
@@ -51,7 +51,7 @@ export default function ExcelActualizer() {
         }
 
         if (!responseData.locked || (responseData.data && responseData.data.user_id !== user.id)) {
-          window.location.href = '/alyza';
+          window.location.href = '/alysa';
         }
       } catch (err) {
         console.error('Delegation check failed', err);
@@ -151,7 +151,7 @@ export default function ExcelActualizer() {
 
   return (
     <div className="w-full h-screen overflow-hidden bg-white font-sans flex flex-col m-0 p-0 min-h-0 relative">
-      <CriticalExcelModal xmlRoute="/alyza/Actualizer_XML_General" />
+      <CriticalExcelModal xmlRoute="/alysa/Actualizer_XML_General" />
 
       <ExitPipelineModal
         isOpen={showExitModal}

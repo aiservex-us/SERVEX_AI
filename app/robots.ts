@@ -12,7 +12,7 @@ export default function robots(): MetadataRoute.Robots {
           "/login",
           "/panel",
           "/Panel_Client",
-          "/alyza",
+          "/alysa",
           "/cet-ai-engine",
           "/svx_agent_profile",
         ],

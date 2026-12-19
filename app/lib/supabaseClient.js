@@ -185,7 +185,7 @@ export async function signInWithAzure() {
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'azure',
     options: {
-      redirectTo: typeof window !== 'undefined' ? `${window.location.origin}/alyza` : undefined,
+      redirectTo: typeof window !== 'undefined' ? `${window.location.origin}/alysa` : undefined,
     },
   });
 

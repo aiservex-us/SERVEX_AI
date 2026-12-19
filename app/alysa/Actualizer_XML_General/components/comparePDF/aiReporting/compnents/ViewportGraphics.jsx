@@ -79,7 +79,7 @@ const ViewportGraphics = () => {
         let tableName = "ClientsSERVEX_General_Procces";
 
         const moduleMatch = pathname.match(/^\/([A-Z0-9_]+)\//i);
-        if (moduleMatch && moduleMatch[1].toLowerCase() !== "alyza") {
+        if (moduleMatch && moduleMatch[1].toLowerCase() !== "alysa") {
           moduleName = moduleMatch[1];
           tableName = moduleName === "LESRO" ? "ClientsSERVEX" : `ClientsSERVEX_${moduleName}`;
         }

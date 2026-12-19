@@ -17,7 +17,7 @@ export default function Panel3DPage() {
         </h1>
 
         <Link
-          href="/alyza/Actualizer_XML_General"
+          href="/alysa/Actualizer_XML_General"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#18181b] text-white text-xs font-medium hover:bg-zinc-800 transition-colors"
         >
           <ArrowLeft size={14} />

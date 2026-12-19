@@ -42,7 +42,7 @@ import {
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import AlysaWordmark from '@/app/alyza/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
+import AlysaWordmark from '@/app/alysa/Actualizer_XML_General/components/comparePDF/REPORT/components/AlysaWordmark';
 import { getProductTypology, PRODUCT_TYPOLOGY_RULES } from './Catalog_Editor_General.jsx';
 import { parseXmlToCatalogMatrix, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 import { parseXmlToCatalogMatrixAsync } from '@/app/lib/xmlWorkerClient';
