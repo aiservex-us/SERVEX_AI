@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
-import { CheckCircle2, Download, Play, Search, Sparkles, Table } from 'lucide-react';
+import { CheckCircle2, Download, Search, Table } from 'lucide-react';
 import PriceListMatcherPanel from './PriceListMatcherPanel.jsx';
 import { applyExcelVisualStyling } from './XML_Results_General.jsx';
 import {
@@ -60,6 +60,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
   const [previewSearch, setPreviewSearch] = useState('');
   const [previewVisibleLimit, setPreviewVisibleLimit] = useState(100);
   const [isTriggeringCompare, setIsTriggeringCompare] = useState(false);
+  const [pendingAutoCompareSeq, setPendingAutoCompareSeq] = useState(0);
 
   const rowsRef = useRef(initialMem?.rows || []);
   const headersRef = useRef(initialMem?.headers || []);
@@ -698,6 +699,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
         setInjectedSkuSet(changedSkus);
         setShowInjectedPreview(true);
         setPreviewVisibleLimit(100);
+        setPendingAutoCompareSeq((s) => s + 1);
         persistInjectedRows(nextRows, headersRef.current);
 
         // Persistir estado de inyección en caché de sesión y ClientsSERVEX_Chat_Sessions
@@ -898,7 +900,15 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
     } finally {
       setTimeout(() => setIsTriggeringCompare(false), 1200);
     }
-  }, [isTriggeringCompare, matrixState.headers, matrixState.rows]);
+  }, [isTriggeringCompare, matrixState.headers, matrixState.rows, resolveActiveHistoryId]);
+
+  useEffect(() => {
+    if (pendingAutoCompareSeq <= 0) return undefined;
+    const timer = setTimeout(() => {
+      handleRunComparisonFromChat();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [pendingAutoCompareSeq, handleRunComparisonFromChat]);
 
   if (matrixState.loading) {
     return (
@@ -1102,35 +1112,6 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
               {syncNotice}
             </p>
           )}
-
-          {/* Mensaje de Alysa para ejecutar la comparación final (/executeProcess) */}
-          <div className={`p-4 rounded-xl border space-y-3 ${isDarkMode ? 'border-white/15 bg-[#09090b]/85 text-zinc-200' : 'border-slate-200 bg-white text-slate-800'}`}>
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className={`flex items-center gap-1.5 text-[11.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>Siguiente Paso · Ejecutar Comparación contra XML (Alysa)</span>
-              </div>
-              <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-300' : 'border-slate-300 bg-slate-100 text-slate-700'}`}>
-                Paso final
-              </span>
-            </div>
-            <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-              Tu matriz base ya tiene los nuevos precios inyectados y guardados. Ahora puedes ejecutar la comparación oficial contra el XML maestro para auditar los deltas finales y habilitar la inyección al XML.
-            </p>
-            <div className="flex items-center gap-2 pt-0.5">
-              <button
-                type="button"
-                disabled={isTriggeringCompare}
-                onClick={handleRunComparisonFromChat}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                  isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
-                }`}
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{isTriggeringCompare ? 'Iniciando Comparación...' : 'Ejecutar Comparación'}</span>
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>
