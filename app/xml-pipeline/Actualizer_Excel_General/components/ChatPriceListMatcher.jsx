@@ -103,43 +103,22 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           : null;
         let initialFileName = initialReconcile ? localCachedReconcile?.fileName || '' : '';
 
-        // Si no está en IndexedDB, intentar hidratar desde la fila específica en ClientsSERVEX_Process_History (por history_id)
-        // o desde ClientsSERVEX_General_Procces validando estrictamente que pertenezca a ESTE chat y ESTE catálogo
-        if (!initialReconcile && currentSessionId) {
+        // Si no está en IndexedDB, hidratar únicamente desde la fila propia en ClientsSERVEX_Process_History (por history_id)
+        if (!initialReconcile && currentSessionId && currentHistId) {
           try {
-            let candidateUrl = null;
-            let candidateFiles = [];
+            const { data: histRow } = await supabase
+              .from('ClientsSERVEX_Process_History')
+              .select('pricelist_reconcile_url, pricelist_files')
+              .eq('id', Number(currentHistId))
+              .maybeSingle();
 
-            if (currentHistId) {
-              const { data: histRow } = await supabase
-                .from('ClientsSERVEX_Process_History')
-                .select('xml_structure_context')
-                .eq('id', Number(currentHistId))
-                .maybeSingle();
-              const plState = histRow?.xml_structure_context?._pricelist_state;
-              if (plState?.pricelist_reconcile_url) {
-                candidateUrl = plState.pricelist_reconcile_url;
-                candidateFiles = Array.isArray(plState.pricelist_files) ? plState.pricelist_files : [];
-              }
-            } else {
-              const resolvedTenant = await getActiveTenantKey();
-              const { data: procRow } = await supabase
-                .from('ClientsSERVEX_General_Procces')
-                .select('pricelist_reconcile_url, pricelist_files')
-                .eq('company_name', resolvedTenant)
-                .maybeSingle();
-              if (procRow?.pricelist_reconcile_url) {
-                candidateUrl = procRow.pricelist_reconcile_url;
-                candidateFiles = Array.isArray(procRow.pricelist_files) ? procRow.pricelist_files : [];
-              }
-            }
-
-            if (candidateUrl) {
-              const jsonText = await resolveStorageContent(candidateUrl);
+            if (histRow?.pricelist_reconcile_url) {
+              const jsonText = await resolveStorageContent(histRow.pricelist_reconcile_url);
               if (jsonText) {
                 const parsedJson = JSON.parse(jsonText);
                 if (isCompatibleReconcile(parsedJson)) {
                   initialReconcile = parsedJson;
+                  const candidateFiles = Array.isArray(histRow.pricelist_files) ? histRow.pricelist_files : [];
                   initialFileName =
                     candidateFiles.map((f) => f?.file_name).filter(Boolean).join(' + ') ||
                     parsedJson.file_name ||
@@ -270,32 +249,19 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         }
 
         if (Object.keys(updatePayload).length > 0) {
-          await supabase
-            .from('ClientsSERVEX_General_Procces')
-            .update(updatePayload)
-            .eq('company_name', resolvedTenant);
-
-          // Persistir también en la fila independiente de ClientsSERVEX_Process_History para que cada catálogo/chat conserve su propio estado
           if (activeHistId) {
-            const { data: histRow } = await supabase
-              .from('ClientsSERVEX_Process_History')
-              .select('xml_structure_context')
-              .eq('id', Number(activeHistId))
-              .maybeSingle();
-            const nextStructCtx = {
-              ...(histRow?.xml_structure_context && typeof histRow.xml_structure_context === 'object'
-                ? histRow.xml_structure_context
-                : {}),
-              _pricelist_state: {
-                ...updatePayload,
-                session_id: currentSessionId,
-                updated_at: new Date().toISOString(),
-              },
-            };
             await supabase
               .from('ClientsSERVEX_Process_History')
-              .update({ xml_structure_context: nextStructCtx })
+              .update({
+                ...updatePayload,
+                updated_at: new Date().toISOString(),
+              })
               .eq('id', Number(activeHistId));
+          } else {
+            await supabase
+              .from('ClientsSERVEX_General_Procces')
+              .update(updatePayload)
+              .eq('company_name', resolvedTenant);
           }
         }
 
@@ -316,30 +282,25 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     }
     setSyncNotice('');
     try {
-      const resolvedTenant = await getActiveTenantKey();
       const activeHistId = getActiveProcessHistoryIdSync();
-      await supabase
-        .from('ClientsSERVEX_General_Procces')
-        .update({
-          pricelist_files: null,
-          pricelist_reconcile_url: null,
-        })
-        .eq('company_name', resolvedTenant);
-
       if (activeHistId) {
-        const { data: histRow } = await supabase
+        await supabase
           .from('ClientsSERVEX_Process_History')
-          .select('xml_structure_context')
-          .eq('id', Number(activeHistId))
-          .maybeSingle();
-        if (histRow?.xml_structure_context?._pricelist_state) {
-          const nextStructCtx = { ...histRow.xml_structure_context };
-          delete nextStructCtx._pricelist_state;
-          await supabase
-            .from('ClientsSERVEX_Process_History')
-            .update({ xml_structure_context: nextStructCtx })
-            .eq('id', Number(activeHistId));
-        }
+          .update({
+            pricelist_files: null,
+            pricelist_reconcile_url: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', Number(activeHistId));
+      } else {
+        const resolvedTenant = await getActiveTenantKey();
+        await supabase
+          .from('ClientsSERVEX_General_Procces')
+          .update({
+            pricelist_files: null,
+            pricelist_reconcile_url: null,
+          })
+          .eq('company_name', resolvedTenant);
       }
     } catch (_) {}
   }, [getCacheKey]);
