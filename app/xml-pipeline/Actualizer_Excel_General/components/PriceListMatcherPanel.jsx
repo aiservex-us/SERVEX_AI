@@ -106,6 +106,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
   const [uploadedFileName, setUploadedFileName] = useState(initialFileName || '');
   const [reconcileResult, setReconcileResult] = useState(initialReconcileResult || null);
   const [injectSummary, setInjectSummary] = useState(null);
+  const [wasAutoInjected, setWasAutoInjected] = useState(false);
   const [protectZeroOptions, setProtectZeroOptions] = useState(true);
   const [applyPercentToOptions, setApplyPercentToOptions] = useState(true);
   const [roundingMode, setRoundingMode] = useState('exact'); // 'exact' | 'round' | 'ceil'
@@ -330,6 +331,48 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
         onMatchComplete?.(coveredSkus);
         onReconcileComplete?.(finalData, fileName, sourceFilesRef.current);
 
+        // Auto-inyección directa cuando el análisis es coherente, sin cambios extremos y con calidad válida
+        const priceUpdatesList = finalData?.reconciliation?.price_updates || [];
+        const optionUpdatesList = finalData?.reconciliation?.option_updates || [];
+        const extraUpdatesList = finalData?.reconciliation?.extra_price_updates || [];
+        const extremeCount = priceUpdatesList.filter((r) => r.extreme_change).length;
+        const covPct = finalData?.coverage?.coverage_pct ?? 0;
+        const qaStatus =
+          finalData?.quality_assessment?.status ||
+          (covPct >= 50 ? 'optimal' : covPct >= 5 ? 'partial' : 'not_optimal');
+
+        const canonicalPriceUpdates = priceUpdatesList.filter((r) => initPrices[r.xml_sku]);
+        const canonicalOptionUpdates = optionUpdatesList.filter(
+          (o) => initOpts[`${o.xml_sku}::${o.option_column}`]
+        );
+        const canonicalExtraPriceUpdates = extraUpdatesList.filter(
+          (ep) => initPrices[ep.xml_sku] && !ep.extreme_change
+        );
+
+        const canAutoInject =
+          Boolean(onInjectToMatrix) &&
+          qaStatus !== 'not_optimal' &&
+          extremeCount === 0 &&
+          (canonicalPriceUpdates.length > 0 ||
+            canonicalOptionUpdates.length > 0 ||
+            canonicalExtraPriceUpdates.length > 0);
+
+        if (canAutoInject) {
+          const autoRes = onInjectToMatrix([], [], {
+            protectZeroOptions,
+            roundingMode,
+            canonicalPriceUpdates,
+            canonicalOptionUpdates,
+            canonicalExtraPriceUpdates,
+          });
+          if (autoRes) {
+            setInjectSummary(autoRes);
+            setWasAutoInjected(true);
+          }
+        } else {
+          setWasAutoInjected(false);
+        }
+
         recordClientAction({
           companyName: tenantKey,
           eventType: 'PRICE_LIST_MATCHED',
@@ -409,6 +452,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
       if (!file) return;
       setErrorMsg('');
       setInjectSummary(null);
+    setWasAutoInjected(false);
 
       try {
         const parsed = await parseClientFilePayload(file);
@@ -458,6 +502,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
     setStagedFiles([]);
     setReconcileResult(null);
     setInjectSummary(null);
+    setWasAutoInjected(false);
     setApprovedPriceSkus({});
     setApprovedOptionKeys({});
     setSearchQuery('');
@@ -1589,8 +1634,8 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
             )}
               </section>
 
-              {/* Sección 5 (Final): Paso Prioritario de Alysa para Inyectar a la Matriz Base */}
-              {onInjectToMatrix && (
+              {/* Sección 5 (Final): Paso Prioritario de Alysa para Inyectar a la Matriz Base (solo si requiere confirmación manual) */}
+              {onInjectToMatrix && !wasAutoInjected && !injectSummary && (
                 <section className="space-y-2.5 pt-1">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className={`text-[12px] font-bold tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
