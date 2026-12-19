@@ -37,7 +37,7 @@ import AiAnomalyReportCard from './AiAnomalyReportCard.jsx';
 import UserStructuredMessage, { parseUserMessage } from './UserStructuredMessage.jsx';
 import { recordClientAction } from '@/app/lib/trackingClient';
 import { saveGeneralProcessChat, loadGeneralProcessChat } from '@/app/lib/chatStorageClient';
-import { linkChatSessionToProcess } from '@/app/lib/chatSessionsClient';
+import { linkChatSessionToProcess, getActiveChatSessionIdSync } from '@/app/lib/chatSessionsClient';
 import { parseXmlToCatalogMatrix, extractCatalogMatrixColumnsShared, isBasePriceColumn } from '@/app/lib/xmlMatrixParser';
 import CertifiedXmlMatrixPreview from '@/app/xml-pipeline/Actualizer_Excel_General/components/CertifiedXmlMatrixPreview.jsx';
 import {
@@ -2994,6 +2994,19 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
       const chatUserId = userIdRef.current || null;
       const tenantKey = await getActiveTenantKey();
 
+      const activeSessionId = getActiveChatSessionIdSync() || null;
+      let activeHistoryId = null;
+      if (typeof window !== 'undefined') {
+        const rawHistId = sessionStorage.getItem('active_process_history_id');
+        if (rawHistId && /^\d+$/.test(rawHistId.trim())) {
+          activeHistoryId = Number(rawHistId.trim());
+        }
+      }
+      const activeCatName =
+        activeCatalogRef.current && activeCatalogRef.current !== 'General Process.xml'
+          ? activeCatalogRef.current
+          : null;
+
       const res = await fetch(`${apiURL}/api/v1/${encodeURIComponent(tenantKey)}/agent/chat`, {
         method: "POST",
         headers: getAuthHeaders({ "Content-Type": "application/json" }),
@@ -3003,7 +3016,10 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           company_name: tenantKey,
           current_section: currentSection,
           unlocked_phase: unlockedPhase,
-          user_id: chatUserId
+          user_id: chatUserId,
+          session_id: activeSessionId,
+          history_id: activeHistoryId,
+          catalog_name: activeCatName,
         }),
       });
       const data = await res.json();
