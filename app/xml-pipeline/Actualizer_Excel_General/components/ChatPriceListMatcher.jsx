@@ -544,7 +544,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
   }
 
   return (
-    <div className={`w-full rounded-xl overflow-hidden border ${isDarkMode ? 'border-white/10 bg-[#09090b]/85' : 'border-slate-200 bg-white'}`}>
+    <div className="w-full space-y-2.5">
       <PriceListMatcherPanel
         key={matrixState.initialFileName || 'chat-matcher'}
         isDarkMode={isDarkMode}

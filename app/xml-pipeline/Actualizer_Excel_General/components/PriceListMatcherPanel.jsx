@@ -670,16 +670,22 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
 
   const isSearching = searchQuery.trim().length > 0;
 
+  const isChatResultsMode = Boolean(isChatEmbed && reconcileResult && !isProcessing);
+
   return (
     <div
-      className={`flex flex-col h-full min-h-0 overflow-hidden select-text ${
-        isDarkMode ? 'bg-[#09090b]/95 text-zinc-100' : 'bg-white text-slate-900'
+      className={`flex flex-col select-text ${
+        isChatResultsMode
+          ? `space-y-4 bg-transparent ${isDarkMode ? 'text-zinc-100' : 'text-slate-900'}`
+          : `h-full min-h-0 overflow-hidden ${isDarkMode ? 'bg-[#09090b]/95 text-zinc-100' : 'bg-white text-slate-900'}`
       }`}
     >
       {/* Cabecera de la herramienta */}
       <div
-        className={`px-3.5 py-2.5 border-b flex items-center justify-between gap-2 shrink-0 ${
-          isDarkMode ? 'border-white/10 bg-zinc-950/60' : 'border-slate-200 bg-slate-50/80'
+        className={`flex items-center justify-between gap-2 shrink-0 ${
+          isChatResultsMode
+            ? `px-3.5 py-2.5 rounded-xl border ${isDarkMode ? 'border-white/10 bg-[#09090b]/80' : 'border-slate-200 bg-white'}`
+            : `px-3.5 py-2.5 border-b ${isDarkMode ? 'border-white/10 bg-zinc-950/60' : 'border-slate-200 bg-slate-50/80'}`
         }`}
       >
         <div className="min-w-0">
@@ -712,7 +718,13 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
       </div>
 
       {/* Contenido principal */}
-      <div className={`flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3 custom-scrollbar ${isChatEmbed && reconcileResult ? 'max-h-[72vh]' : ''}`}>
+      <div
+        className={
+          isChatResultsMode
+            ? 'space-y-5'
+            : 'flex-1 min-h-0 overflow-y-auto px-3.5 py-3 space-y-3 custom-scrollbar'
+        }
+      >
         <input
           ref={fileInputRef}
           type="file"
@@ -937,269 +949,107 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
           </div>
         )}
 
-        {reconcileResult && cov && !isProcessing && (
-          <>
-            {/* Barra de archivo + Cobertura XML */}
-            <div className={`p-2.5 rounded-xl border space-y-2 ${isDarkMode ? 'bg-white/[0.02] border-white/10' : 'bg-white border-slate-200'}`}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {uploadedFileName.toLowerCase().endsWith('.pdf') ? (
-                    <FileText className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
-                  ) : (
-                    <FileSpreadsheet className="w-3.5 h-3.5 shrink-0 text-zinc-400" />
-                  )}
-                  <span className={`text-[10.5px] font-semibold truncate ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
-                    {uploadedFileName}
-                  </span>
-                </div>
-                <span className={`text-[9.5px] font-mono shrink-0 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                  {reconcileResult.extracted_tables_count || 0} tablas · {cov.coverage_pct}% cobertura
-                </span>
-              </div>
+        {reconcileResult && cov && !isProcessing && (() => {
+          const rawPriceUpdates = rec?.price_updates || [];
+          const rawOptionUpdates = rec?.option_updates || [];
+          const rawVerified = rec?.verified_unchanged || [];
+          const rawMissing = rec?.missing_in_client || [];
+          const rawNew = rec?.new_in_client || [];
+          const deltas = rawPriceUpdates
+            .map((p) => Number(p?.delta_pct))
+            .filter((v) => Number.isFinite(v));
+          const avgPct = deltas.length > 0 ? (deltas.reduce((a, b) => a + b, 0) / deltas.length) : null;
+          const minPct = deltas.length > 0 ? Math.min(...deltas) : null;
+          const maxPct = deltas.length > 0 ? Math.max(...deltas) : null;
+          const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
+          const covPct = cov?.coverage_pct ?? 0;
+          const totalXml = cov?.total_xml_skus ?? 0;
+          const coveredCnt = cov?.covered_xml_skus ?? 0;
+          const qa = reconcileResult?.quality_assessment || null;
+          const cardTheme = isDarkMode
+            ? 'border-white/15 bg-[#09090b]/80'
+            : 'border-slate-200 bg-white';
+          const badgeTheme = isDarkMode
+            ? 'border-white/15 bg-white/5 text-zinc-200'
+            : 'border-slate-300 bg-slate-100 text-slate-800';
 
-              <div className="grid grid-cols-3 gap-1.5 text-center font-mono text-[9.5px]">
-                <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-black/30 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                  <div className={`font-bold text-[11px] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.price_updates_count}</div>
-                  <div className="opacity-70">Cambios $</div>
-                </div>
-                <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-black/30 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                  <div className={`font-bold text-[11px] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.verified_unchanged_count}</div>
-                  <div className="opacity-70">Sin cambio</div>
-                </div>
-                <div className={`p-1.5 rounded-lg border ${isDarkMode ? 'bg-black/30 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                  <div className={`font-bold text-[11px] ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.missing_in_client_count}</div>
-                  <div className="opacity-70">Ausentes XML</div>
-                </div>
-              </div>
+          const alisaContextPrompt = [
+            `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
+            `• Cambios de List Price: ${rawPriceUpdates.length}${avgPct !== null ? ` (promedio ${fmtPct(avgPct)}, rango ${fmtPct(minPct)} a ${fmtPct(maxPct)})` : ''}.`,
+            `• Option Prices acotados: ${rawOptionUpdates.length}.`,
+            `• Verificados sin cambio: ${rawVerified.length} | Ausentes en archivo: ${rawMissing.length} | Nuevos SKUs: ${rawNew.length}.`,
+            `Ayúdame a revisar anomalías, validar opciones o aplicar ajustes masivos sobre estos SKUs.`,
+          ].join('\n');
 
-              {/* Controles de Inyección */}
-              {onInjectToMatrix && (
-                <div className="space-y-1.5 pt-1">
-                  <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                    <input
-                      type="checkbox"
-                      checked={protectZeroOptions}
-                      onChange={(e) => setProtectZeroOptions(e.target.checked)}
-                      className="accent-zinc-500 cursor-pointer"
-                    />
-                    <span>Proteger opciones $0 (estándar CET)</span>
-                  </label>
-                  {(rec?.option_updates || []).some((o) => o.is_percent_option) && (
-                    <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                      <input
-                        type="checkbox"
-                        checked={applyPercentToOptions}
-                        onChange={(e) => {
-                          const nextVal = e.target.checked;
-                          setApplyPercentToOptions(nextVal);
-                          setApprovedOptionKeys((prev) => {
-                            const updated = { ...prev };
-                            for (const ou of rec?.option_updates || []) {
-                              if (ou.is_percent_option) {
-                                updated[`${ou.xml_sku}::${ou.option_column}`] = nextVal;
-                              }
-                            }
-                            return updated;
-                          });
-                        }}
-                        className="accent-zinc-500 cursor-pointer"
-                      />
-                      <span>Aplicar % también a Option Prices (&gt; $0)</span>
-                    </label>
-                  )}
-                  <div className={`flex items-center justify-between gap-2 text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                    <span>Redondeo al inyectar:</span>
-                    <select
-                      value={roundingMode}
-                      onChange={(e) => setRoundingMode(e.target.value)}
-                      className={`px-2 py-0.5 rounded border text-[9.5px] outline-none cursor-pointer ${
-                        isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-white border-slate-300 text-slate-800'
-                      }`}
-                    >
-                      <option value="exact">Exacto (2 decimales)</option>
-                      <option value="round">Redondear al dólar ($1)</option>
-                      <option value="ceil">Redondear hacia arriba ($1)</option>
-                    </select>
-                  </div>
-                  <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[9.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
-                    <input
-                      type="checkbox"
-                      checked={mergeWithCurrent}
-                      onChange={(e) => setMergeWithCurrent(e.target.checked)}
-                      className="accent-emerald-500 cursor-pointer"
-                    />
-                    <span>Acumular siguiente archivo (Multi-File Merge)</span>
-                  </label>
-
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      disabled={approvedPriceCount === 0 && approvedOptionCount === 0}
-                      onClick={() => {
-                        const canonicalPriceUpdates = (rec?.price_updates || []).filter(
-                          (r) => approvedPriceSkus[r.xml_sku]
-                        );
-                        const canonicalOptionUpdates = (rec?.option_updates || []).filter(
-                          (o) => approvedOptionKeys[`${o.xml_sku}::${o.option_column}`]
-                        );
-                        const canonicalExtraPriceUpdates = (rec?.extra_price_updates || []).filter(
-                          (ep) => approvedPriceSkus[ep.xml_sku] && !ep.extreme_change
-                        );
-                        const res = onInjectToMatrix([], [], {
-                          protectZeroOptions,
-                          roundingMode,
-                          canonicalPriceUpdates,
-                          canonicalOptionUpdates,
-                          canonicalExtraPriceUpdates,
-                        });
-                        if (res) setInjectSummary(res);
-                      }}
-                      className={`flex-1 py-1.5 px-2.5 text-[10.5px] font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-40 ${
-                        isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
-                      }`}
-                    >
-                      Inyectar aprobados ({approvedPriceCount} SKUs{approvedOptionCount > 0 ? ` + ${approvedOptionCount} opc.` : ''})
-                    </button>
-
-                    {canUndoInject && onUndoInject && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onUndoInject()) setInjectSummary(null);
-                        }}
-                        className={`px-2 py-1.5 text-[10px] font-semibold rounded-lg border flex items-center gap-1 transition-colors cursor-pointer ${
-                          isDarkMode ? 'border-white/20 text-zinc-200 hover:bg-white/10' : 'border-slate-300 text-slate-800 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Undo2 className="w-3 h-3" />
-                        Deshacer
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {injectSummary && (
-                <div className={`p-2 rounded-lg border text-[10px] leading-snug ${isDarkMode ? 'bg-white/[0.04] border-white/20 text-zinc-200' : 'bg-slate-100 border-slate-300 text-slate-800'}`}>
-                  Inyección completada: <strong>{injectSummary.updatedRows}</strong> productos actualizados (
-                  <strong>{injectSummary.updatedListPriceCount}</strong> List Price, <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices
-                  {injectSummary.protectedZeroCells > 0 ? `, ${injectSummary.protectedZeroCells} celdas $0 protegidas` : ''}).
-                </div>
-              )}
-
-              {/* Exportaciones y Filtro en Tabla */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={handleExportCanonicalMatrix}
-                  className={`flex-1 min-w-[125px] py-1.5 px-2 rounded-lg text-[9.5px] font-semibold border flex items-center justify-center gap-1 cursor-pointer ${
-                    isDarkMode ? 'border-white/20 bg-white/5 text-white hover:bg-white/10' : 'border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  <Download className="w-3 h-3" />
-                  Matriz Convertida (.xlsx)
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportReconciliationDossier}
-                  className={`flex-1 min-w-[125px] py-1.5 px-2 rounded-lg text-[9.5px] font-semibold border flex items-center justify-center gap-1 cursor-pointer ${
-                    isDarkMode ? 'border-white/20 bg-white/5 text-white hover:bg-white/10' : 'border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  <Download className="w-3 h-3" />
-                  Dossier CET (.xlsx)
-                </button>
-                {cov.covered_xml_skus > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const skus = [
-                        ...(rec?.price_updates || []).map((x) => x.xml_sku),
-                        ...(rec?.verified_unchanged || []).map((x) => x.xml_sku),
-                      ];
-                      onApplySkuFilter?.(skus, `Cubiertos (${skus.length} SKUs)`);
-                    }}
-                    className={`py-1.5 px-2 rounded-lg text-[9.5px] font-semibold border flex items-center gap-1 cursor-pointer ${
-                      isDarkMode ? 'border-white/20 bg-white/5 text-white hover:bg-white/10' : 'border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    <Filter className="w-3 h-3" />
-                    Filtrar
-                  </button>
-                )}
-                {mcpActiveSkuFilter && (
-                  <button
-                    type="button"
-                    onClick={() => onClearSkuFilter?.()}
-                    className={`py-1.5 px-2 rounded-lg text-[9.5px] border cursor-pointer ${
-                      isDarkMode ? 'border-white/15 text-zinc-300 hover:bg-white/10' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Mini Resumen IA + Acceso a Chat Alysa (MCP) */}
-            {(() => {
-              const rawPriceUpdates = rec?.price_updates || [];
-              const rawOptionUpdates = rec?.option_updates || [];
-              const rawVerified = rec?.verified_unchanged || [];
-              const rawMissing = rec?.missing_in_client || [];
-              const rawNew = rec?.new_in_client || [];
-              const deltas = rawPriceUpdates
-                .map((p) => Number(p?.delta_pct))
-                .filter((v) => Number.isFinite(v));
-              const avgPct = deltas.length > 0 ? (deltas.reduce((a, b) => a + b, 0) / deltas.length) : null;
-              const minPct = deltas.length > 0 ? Math.min(...deltas) : null;
-              const maxPct = deltas.length > 0 ? Math.max(...deltas) : null;
-              const fmtPct = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`;
-              const covPct = cov?.coverage_pct ?? 0;
-              const totalXml = cov?.total_xml_skus ?? 0;
-              const coveredCnt = cov?.covered_xml_skus ?? 0;
-              const qa = reconcileResult?.quality_assessment || null;
-              const qaStatus = qa?.status || (covPct >= 50 ? 'optimal' : covPct >= 5 ? 'partial' : 'not_optimal');
-              const cardTheme = isDarkMode
-                ? 'border-white/15 bg-white/[0.03]'
-                : 'border-slate-200 bg-slate-50/70';
-              const badgeTheme = isDarkMode
-                ? 'border-white/15 bg-white/5 text-zinc-200'
-                : 'border-slate-300 bg-white text-slate-800';
-
-              const alisaContextPrompt = [
-                `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
-                `• Cambios de List Price: ${rawPriceUpdates.length}${avgPct !== null ? ` (promedio ${fmtPct(avgPct)}, rango ${fmtPct(minPct)} a ${fmtPct(maxPct)})` : ''}.`,
-                `• Option Prices acotados: ${rawOptionUpdates.length}.`,
-                `• Verificados sin cambio: ${rawVerified.length} | Ausentes en archivo: ${rawMissing.length} | Nuevos SKUs: ${rawNew.length}.`,
-                `Ayúdame a revisar anomalías, validar opciones o aplicar ajustes masivos sobre estos SKUs.`,
-              ].join('\n');
-
-              return (
-                <div className={`rounded-xl border p-3 space-y-2 ${cardTheme}`}>
+          return (
+            <div className="space-y-5">
+              {/* Sección 1: Auditoría de Cobertura & KPIs */}
+              <section className="space-y-2.5">
+                <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className={`flex items-center gap-1.5 text-[10.5px] font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>Resumen IA · Análisis Price List</span>
-                    </div>
+                    <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                      1. Price List Reconciled &amp; Coverage Audit
+                    </h3>
                     <div className="flex items-center gap-1.5">
                       {qa?.label && (
-                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${badgeTheme}`}>
+                        <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${badgeTheme}`}>
                           {qa.label}
                         </span>
                       )}
-                      <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${badgeTheme}`}>
-                        {covPct}% cobertura
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono border ${badgeTheme}`}>
+                        {reconcileResult.extracted_tables_count || 0} tablas · {covPct}% cobertura
                       </span>
                     </div>
                   </div>
+                  <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
+                    Se procesó <span className="font-semibold">{uploadedFileName || 'el archivo'}</span> frente a{' '}
+                    <span className="font-semibold">{totalXml} SKUs</span> del XML ({coveredCnt} cubiertos) sin modificar el archivo base.
+                  </p>
+                </div>
 
-                  <div className={`text-[10px] leading-relaxed space-y-1 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
-                    <p>
-                      Se procesó <span className="font-semibold">{uploadedFileName || 'el archivo'}</span> frente a{' '}
-                      <span className="font-semibold">{totalXml} SKUs</span> del XML ({coveredCnt} cubiertos).
-                    </p>
-                    <ul className="space-y-0.5 pl-3 list-disc">
+                <div className={`grid gap-2.5 ${isChatEmbed ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
+                  <div className={`p-3 rounded-xl border ${cardTheme}`}>
+                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Cambios List Price</div>
+                    <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.price_updates_count}</div>
+                    <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      {avgPct !== null ? `Promedio ${fmtPct(avgPct)}` : 'Sin variación'}
+                    </div>
+                  </div>
+                  <div className={`p-3 rounded-xl border ${cardTheme}`}>
+                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Option Prices</div>
+                    <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{rawOptionUpdates.length}</div>
+                    <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      {cov?.options_update_mode && cov.options_update_mode !== 'none'
+                        ? cov.options_update_mode === 'selective' ? 'Modo Selectivo' : cov.options_update_mode === 'general' ? 'Modo General (%)' : 'Modo Híbrido'
+                        : 'Acotados'}
+                    </div>
+                  </div>
+                  <div className={`p-3 rounded-xl border ${cardTheme}`}>
+                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Sin Cambio</div>
+                    <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.verified_unchanged_count}</div>
+                    <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Verificados en XML</div>
+                  </div>
+                  <div className={`p-3 rounded-xl border ${cardTheme}`}>
+                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Ausentes en Archivo</div>
+                    <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.missing_in_client_count}</div>
+                    <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      {rawNew.length} nuevos SKUs
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Sección 2: Resumen IA & Diagnóstico */}
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className={`text-[12px] font-bold tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>2. Resumen IA &amp; Diagnóstico de Calidad</span>
+                  </h3>
+                </div>
+                <div className={`rounded-xl border p-3.5 space-y-2 ${cardTheme}`}>
+                  <div className={`text-[10.5px] leading-relaxed space-y-1.5 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
+                    <ul className="space-y-1 pl-4 list-disc">
                       <li>
                         <span className="font-semibold">List Price:</span> {rawPriceUpdates.length} cambios
                         {avgPct !== null && (
@@ -1214,13 +1064,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                         </li>
                       )}
                       <li>
-                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas
-                        {cov?.options_update_mode && cov.options_update_mode !== 'none' && (
-                          <span className={`ml-1 px-1 py-0.5 rounded text-[8.5px] font-semibold border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-200' : 'border-slate-300 bg-white text-slate-700'}`}>
-                            {cov.options_update_mode === 'selective' ? 'Selectiva' : cov.options_update_mode === 'general' ? 'General (%)' : 'Híbrida'}
-                          </span>
-                        )}
-                        {' · '}
+                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas ·{' '}
                         <span className="font-semibold">Sin cambio:</span> {rawVerified.length}
                       </li>
                       <li>
@@ -1233,7 +1077,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                       </li>
                     </ul>
                     {Array.isArray(qa?.reasons) && qa.reasons.length > 0 && (
-                      <div className={`mt-1.5 pt-1.5 border-t space-y-0.5 text-[9.5px] ${isDarkMode ? 'border-white/10 text-zinc-300' : 'border-black/10 text-slate-700'}`}>
+                      <div className={`mt-2 pt-2 border-t space-y-1 text-[10px] ${isDarkMode ? 'border-white/10 text-zinc-300' : 'border-slate-200 text-slate-700'}`}>
                         {qa.reasons.map((reason, rIdx) => (
                           <div key={rIdx} className="flex items-start gap-1.5">
                             <span className="mt-0.5 shrink-0 font-mono">•</span>
@@ -1245,49 +1089,247 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   </div>
 
                   {onOpenAlysaChat && (
-                    <div className="pt-0.5 flex justify-end">
+                    <div className="pt-1 flex justify-end">
                       <button
                         type="button"
                         onClick={() => onOpenAlysaChat(alisaContextPrompt)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer ${
                           isDarkMode
                             ? 'bg-white/10 hover:bg-white/20 text-white border border-white/15'
                             : 'bg-[#18181b] hover:bg-[#27272a] text-white'
                         }`}
                       >
                         <MessageSquare className="w-3 h-3" />
-                        <span>Pasar a Chat Alysa (MCP)</span>
+                        <span>{isChatEmbed ? 'Abrir en Export Data Client' : 'Pasar a Chat Alysa (MCP)'}</span>
                       </button>
                     </div>
                   )}
                 </div>
-              );
-            })()}
+              </section>
 
-            {/* Buscador */}
-            <div className="relative">
-              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar SKU, serie, página o tabla..."
-                className={`w-full pl-8 pr-7 py-1.5 text-[10.5px] rounded-lg border outline-none transition-colors ${
-                  isDarkMode
-                    ? 'bg-zinc-950/60 border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-white/30'
-                    : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-slate-400'
-                }`}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
+              {/* Sección 3: Controles de Inyección & Exportación CET */}
+              <section className="space-y-2">
+                <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  3. Acciones de Inyección &amp; Exportación CET
+                </h3>
+                <div className={`p-3.5 rounded-xl border space-y-3 ${cardTheme}`}>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {uploadedFileName.toLowerCase().endsWith('.pdf') ? (
+                        <FileText className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`} />
+                      ) : (
+                        <FileSpreadsheet className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`} />
+                      )}
+                      <span className={`text-[10.5px] font-semibold truncate ${isDarkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                        {uploadedFileName}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleExportCanonicalMatrix}
+                        className={`py-1.5 px-2.5 rounded-lg text-[9.5px] font-semibold border flex items-center gap-1 cursor-pointer ${
+                          isDarkMode ? 'border-white/20 bg-white/5 text-white hover:bg-white/10' : 'border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Download className="w-3 h-3" />
+                        Matriz Convertida (.xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportReconciliationDossier}
+                        className={`py-1.5 px-2.5 rounded-lg text-[9.5px] font-semibold border flex items-center gap-1 cursor-pointer ${
+                          isDarkMode ? 'border-white/20 bg-white/5 text-white hover:bg-white/10' : 'border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Download className="w-3 h-3" />
+                        Dossier CET (.xlsx)
+                      </button>
+                      {!isChatEmbed && cov.covered_xml_skus > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const skus = [
+                              ...(rec?.price_updates || []).map((x) => x.xml_sku),
+                              ...(rec?.verified_unchanged || []).map((x) => x.xml_sku),
+                            ];
+                            onApplySkuFilter?.(skus, `Cubiertos (${skus.length} SKUs)`);
+                          }}
+                          className={`py-1.5 px-2.5 rounded-lg text-[9.5px] font-semibold border flex items-center gap-1 cursor-pointer ${
+                            isDarkMode ? 'border-white/20 bg-white/5 text-white hover:bg-white/10' : 'border-slate-300 bg-slate-50 text-slate-900 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Filter className="w-3 h-3" />
+                          Filtrar
+                        </button>
+                      )}
+                      {!isChatEmbed && mcpActiveSkuFilter && (
+                        <button
+                          type="button"
+                          onClick={() => onClearSkuFilter?.()}
+                          className={`py-1.5 px-2 rounded-lg text-[9.5px] border cursor-pointer ${
+                            isDarkMode ? 'border-white/15 text-zinc-300 hover:bg-white/10' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {onInjectToMatrix && (
+                    <div className={`pt-2.5 border-t space-y-2 ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
+                      <div className={`grid gap-2 ${isChatEmbed ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+                        <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                          <input
+                            type="checkbox"
+                            checked={protectZeroOptions}
+                            onChange={(e) => setProtectZeroOptions(e.target.checked)}
+                            className="accent-zinc-500 cursor-pointer"
+                          />
+                          <span>Proteger opciones $0 (estándar CET)</span>
+                        </label>
+                        {(rec?.option_updates || []).some((o) => o.is_percent_option) && (
+                          <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                            <input
+                              type="checkbox"
+                              checked={applyPercentToOptions}
+                              onChange={(e) => {
+                                const nextVal = e.target.checked;
+                                setApplyPercentToOptions(nextVal);
+                                setApprovedOptionKeys((prev) => {
+                                  const updated = { ...prev };
+                                  for (const ou of rec?.option_updates || []) {
+                                    if (ou.is_percent_option) {
+                                      updated[`${ou.xml_sku}::${ou.option_column}`] = nextVal;
+                                    }
+                                  }
+                                  return updated;
+                                });
+                              }}
+                              className="accent-zinc-500 cursor-pointer"
+                            />
+                            <span>Aplicar % también a Option Prices (&gt; $0)</span>
+                          </label>
+                        )}
+                        <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                          <input
+                            type="checkbox"
+                            checked={mergeWithCurrent}
+                            onChange={(e) => setMergeWithCurrent(e.target.checked)}
+                            className="accent-emerald-500 cursor-pointer"
+                          />
+                          <span>Acumular siguiente archivo (Multi-File Merge)</span>
+                        </label>
+                        <div className={`flex items-center gap-2 text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                          <span>Redondeo:</span>
+                          <select
+                            value={roundingMode}
+                            onChange={(e) => setRoundingMode(e.target.value)}
+                            className={`px-2 py-1 rounded border text-[10px] outline-none cursor-pointer ${
+                              isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-white border-slate-300 text-slate-800'
+                            }`}
+                          >
+                            <option value="exact">Exacto (2 decimales)</option>
+                            <option value="round">Redondear al dólar ($1)</option>
+                            <option value="ceil">Redondear hacia arriba ($1)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={approvedPriceCount === 0 && approvedOptionCount === 0}
+                          onClick={() => {
+                            const canonicalPriceUpdates = (rec?.price_updates || []).filter(
+                              (r) => approvedPriceSkus[r.xml_sku]
+                            );
+                            const canonicalOptionUpdates = (rec?.option_updates || []).filter(
+                              (o) => approvedOptionKeys[`${o.xml_sku}::${o.option_column}`]
+                            );
+                            const canonicalExtraPriceUpdates = (rec?.extra_price_updates || []).filter(
+                              (ep) => approvedPriceSkus[ep.xml_sku] && !ep.extreme_change
+                            );
+                            const res = onInjectToMatrix([], [], {
+                              protectZeroOptions,
+                              roundingMode,
+                              canonicalPriceUpdates,
+                              canonicalOptionUpdates,
+                              canonicalExtraPriceUpdates,
+                            });
+                            if (res) setInjectSummary(res);
+                          }}
+                          className={`flex-1 py-2 px-3 text-[11px] font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-40 ${
+                            isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
+                          }`}
+                        >
+                          Inyectar aprobados ({approvedPriceCount} SKUs{approvedOptionCount > 0 ? ` + ${approvedOptionCount} opc.` : ''})
+                        </button>
+
+                        {canUndoInject && onUndoInject && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onUndoInject()) setInjectSummary(null);
+                            }}
+                            className={`px-3 py-2 text-[10.5px] font-semibold rounded-lg border flex items-center gap-1 transition-colors cursor-pointer ${
+                              isDarkMode ? 'border-white/20 text-zinc-200 hover:bg-white/10' : 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                            }`}
+                          >
+                            <Undo2 className="w-3.5 h-3.5" />
+                            Deshacer
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {injectSummary && (
+                    <div className={`p-2.5 rounded-lg border text-[10.5px] leading-snug ${isDarkMode ? 'bg-white/[0.04] border-white/20 text-zinc-200' : 'bg-slate-100 border-slate-300 text-slate-800'}`}>
+                      Inyección completada: <strong>{injectSummary.updatedRows}</strong> productos actualizados (
+                      <strong>{injectSummary.updatedListPriceCount}</strong> List Price, <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices
+                      {injectSummary.protectedZeroCells > 0 ? `, ${injectSummary.protectedZeroCells} celdas $0 protegidas` : ''}).
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Sección 4: Auditoría Detallada por Categoría */}
+              <section className="space-y-2.5">
+                <div className="space-y-1">
+                  <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                    4. Auditoría Detallada por Categoría
+                  </h3>
+                  <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    Abre cada categoría para revisar o aprobar las cards de producto antes de inyectar.
+                  </p>
+                </div>
+
+                {/* Buscador */}
+                <div className="relative">
+                  <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${isDarkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar SKU, serie, página o tabla..."
+                    className={`w-full pl-8 pr-7 py-2 text-[10.5px] rounded-lg border outline-none transition-colors ${
+                      isDarkMode
+                        ? 'bg-zinc-950/60 border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-white/30'
+                        : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-slate-400'
+                    }`}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className={`absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
 
             {/* 1. Actualizaciones de List Price */}
             <div className={`rounded-xl border overflow-hidden ${isDarkMode ? 'border-white/15 bg-white/[0.02] text-zinc-100' : 'border-slate-200 bg-white text-slate-900'}`}>
@@ -1679,8 +1721,10 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                 )}
               </div>
             )}
-          </>
-        )}
+              </section>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Modal de Soporte Servex Copilot / GLYNNE */}
