@@ -105,6 +105,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
         ]);
 
         let rawSource = '';
+        let rawBaseSource = '';
         let histCatalogName = '';
         let histPlUrl = null;
         let histPlFiles = [];
@@ -118,6 +119,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
               .eq('id', Number(resolvedHistId))
               .maybeSingle();
             if (histRow) {
+              rawBaseSource = histRow.csv_raw || '';
               rawSource = histRow.csv_edit_raw || histRow.csv_new_raw || histRow.csv_raw || '';
               histCatalogName = histRow.file_name || histRow.xml_name || '';
               histPlUrl = histRow.pricelist_reconcile_url || null;
@@ -127,19 +129,29 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
         }
 
         // 2. Fallback al workspace activo solo si el proceso aún no tiene matriz en historial
-        if (!rawSource) {
-          rawSource =
-            (typeof window !== 'undefined' && (await vaultGet(`csv_edit_raw_${tenantKey}`))) ||
-            (typeof window !== 'undefined' && localStorage.getItem(`csv_edit_raw_${tenantKey}`)) ||
-            (typeof window !== 'undefined' && sessionStorage.getItem('csv_edit_raw')) ||
+        if (!rawBaseSource) {
+          rawBaseSource =
             (typeof window !== 'undefined' && (await vaultGet(`csv_raw_${tenantKey}`))) ||
             (typeof window !== 'undefined' && localStorage.getItem(`csv_raw_${tenantKey}`)) ||
             (typeof window !== 'undefined' && sessionStorage.getItem('csv_raw')) ||
             '';
         }
+        if (!rawSource) {
+          rawSource =
+            (typeof window !== 'undefined' && (await vaultGet(`csv_edit_raw_${tenantKey}`))) ||
+            (typeof window !== 'undefined' && localStorage.getItem(`csv_edit_raw_${tenantKey}`)) ||
+            (typeof window !== 'undefined' && sessionStorage.getItem('csv_edit_raw')) ||
+            rawBaseSource ||
+            '';
+        }
 
-        const csvText = rawSource ? await resolveStorageContent(rawSource) : '';
-        baseCsvTextRef.current = csvText || '';
+        const [csvText, baseCsvText] = await Promise.all([
+          rawSource ? resolveStorageContent(rawSource) : Promise.resolve(''),
+          rawBaseSource && rawBaseSource !== rawSource
+            ? resolveStorageContent(rawBaseSource)
+            : Promise.resolve(''),
+        ]);
+        baseCsvTextRef.current = baseCsvText || (rawBaseSource === rawSource ? csvText : '') || '';
         const firstLine = csvText ? csvText.split(/\r?\n/)[0] || '' : '';
         const delimiter = firstLine.includes(';') ? ';' : ',';
         const parsed = csvText
@@ -848,14 +860,30 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
 
       let csvRaw = baseCsvTextRef.current;
       if (!csvRaw) {
-        const tenantKey = getActiveTenantKeySync();
-        const rawBaseSource =
-          (await vaultGet(`csv_raw_${tenantKey}`).catch(() => null)) ||
-          localStorage.getItem(`csv_raw_${tenantKey}`) ||
-          sessionStorage.getItem('csv_raw') ||
-          '';
+        const currentSessionId = getActiveChatSessionIdSync() || '';
+        const resolvedHistId = await resolveActiveHistoryId(currentSessionId);
+        let rawBaseSource = '';
+        if (resolvedHistId) {
+          try {
+            const { data: histRow } = await supabase
+              .from('ClientsSERVEX_Process_History')
+              .select('csv_raw')
+              .eq('id', Number(resolvedHistId))
+              .maybeSingle();
+            rawBaseSource = histRow?.csv_raw || '';
+          } catch (_) {}
+        }
+        if (!rawBaseSource) {
+          const tenantKey = getActiveTenantKeySync();
+          rawBaseSource =
+            (await vaultGet(`csv_raw_${tenantKey}`).catch(() => null)) ||
+            localStorage.getItem(`csv_raw_${tenantKey}`) ||
+            sessionStorage.getItem('csv_raw') ||
+            '';
+        }
         if (rawBaseSource) {
           csvRaw = await resolveStorageContent(rawBaseSource);
+          baseCsvTextRef.current = csvRaw || '';
         }
       }
 
