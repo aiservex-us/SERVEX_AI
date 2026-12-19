@@ -156,7 +156,7 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
   if (state.loading) {
     return (
       <div className={`mt-3 p-3.5 rounded-xl border text-[11px] font-mono ${isDarkMode ? 'border-white/10 bg-[#09090b]/70 text-zinc-400' : 'border-slate-200 bg-white text-slate-500'}`}>
-        Generando vista previa de matriz desde el XML Certificado...
+        Generating matrix preview from Certified XML...
       </div>
     );
   }
@@ -170,10 +170,10 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
       <div className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
         <p className="flex items-center gap-1.5 font-semibold mb-1">
           <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
-          <span>Matriz del XML Certificado listo para CET ({state.rows.length.toLocaleString()} SKUs):</span>
+          <span>Certified XML Matrix ready for CET ({state.rows.length.toLocaleString()} SKUs):</span>
         </p>
         <p className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>
-          Esta vista previa se genera directamente desde el archivo <strong>XML Certificado</strong> ya inyectado y validado, listo para cargar en <strong>CET Designer</strong>.
+          This preview is generated directly from the injected and validated <strong>Certified XML</strong> file, ready to load into <strong>CET Designer</strong>.
         </p>
       </div>
 
@@ -186,7 +186,7 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
               {filteredRows.length} items
             </span>
             <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border ${isDarkMode ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-emerald-300 bg-emerald-50 text-emerald-700'}`}>
-              Listo para CET
+              Ready for CET
             </span>
           </div>
 
@@ -215,7 +215,7 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
               className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 cursor-pointer shadow-xs ${
                 isDarkMode ? 'bg-white hover:bg-zinc-200 text-zinc-950' : 'bg-slate-900 hover:bg-slate-800 text-white'
               }`}
-              title="Descargar matriz del XML certificado en Excel (.xlsx)"
+              title="Download certified XML matrix as Excel (.xlsx)"
             >
               <Download size={11} />
               <span>Excel</span>
@@ -307,7 +307,7 @@ export default function CertifiedXmlMatrixPreview({ isDarkMode = true, catalogNa
         {filteredRows.length > visibleLimit && (
           <div className={`px-3.5 py-2 border-t flex items-center justify-between text-[10px] ${isDarkMode ? 'border-white/10 bg-zinc-950/60 text-zinc-400' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
             <span>
-              Mostrando {visibleLimit} de {filteredRows.length} items
+              Showing {visibleLimit} of {filteredRows.length} items
             </span>
             <button
               type="button"

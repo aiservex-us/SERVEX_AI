@@ -1785,7 +1785,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         if (typeof window !== 'undefined') {
           try {
             delete window.__LATEST_CERTIFIED_XML__;
-          } catch (_) {}
+          } catch (_) { }
         }
 
         const modName = (typeof window !== 'undefined' && window.location.pathname.split('/')[1]) || 'xml-pipeline';
@@ -1803,7 +1803,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           setUnlockedPhase(1);
           try {
             localStorage.setItem('alysa_phase_' + modName, '1');
-          } catch (_) {}
+          } catch (_) { }
           return;
         }
 
@@ -2105,13 +2105,13 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             restoreProcessHistoryToWorkspace(sessionHistoryId, {
               targetView: 'chat',
               skipChatHydration: true
-            }).catch(() => {});
+            }).catch(() => { });
           }
           return;
         }
 
         // Asegurar registro base de la mesa de trabajo si aún no existe
-        ensureGeneralProcessBaseRecord(resolvedKey).catch(() => {});
+        ensureGeneralProcessBaseRecord(resolvedKey).catch(() => { });
       } catch (e) {
         // Silenciosamente ignorar si el backend está offline
       }
@@ -2569,17 +2569,17 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
           applied_xml_count: appliedXmlCount,
           ingestion_summary: latestUploadSummary
             ? {
-                total_products: latestUploadSummary.total_products ?? cetCertification?.totalProducts ?? 0,
-                total_features: latestUploadSummary.total_features ?? cetCertification?.totalFeatures ?? 0,
-                total_options: latestUploadSummary.total_options ?? cetCertification?.totalOptions ?? 0,
-                base_families_count: latestUploadSummary.base_families_count ?? latestUploadSummary.total_features ?? cetCertification?.totalFeatures ?? 0,
-              }
+              total_products: latestUploadSummary.total_products ?? cetCertification?.totalProducts ?? 0,
+              total_features: latestUploadSummary.total_features ?? cetCertification?.totalFeatures ?? 0,
+              total_options: latestUploadSummary.total_options ?? cetCertification?.totalOptions ?? 0,
+              base_families_count: latestUploadSummary.base_families_count ?? latestUploadSummary.total_features ?? cetCertification?.totalFeatures ?? 0,
+            }
             : {
-                total_products: cetCertification?.totalProducts ?? 0,
-                total_features: cetCertification?.totalFeatures ?? 0,
-                total_options: cetCertification?.totalOptions ?? 0,
-                base_families_count: cetCertification?.totalFeatures ?? 0,
-              },
+              total_products: cetCertification?.totalProducts ?? 0,
+              total_features: cetCertification?.totalFeatures ?? 0,
+              total_options: cetCertification?.totalOptions ?? 0,
+              base_families_count: cetCertification?.totalFeatures ?? 0,
+            },
           matrix_columns: matrixColumnsList,
           base_families: Array.isArray(latestUploadSummary?.base_families)
             ? latestUploadSummary.base_families.slice(0, 12)
@@ -2773,7 +2773,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             ...prev,
             {
               from: 'bot',
-              text: 'Ahora puedes cargar aquí tu **Price List** (PDF, Excel o CSV) para compararlo contra la matriz base del XML. Cuando termine el análisis, verás aquí mismo el resumen y las cards de cambios para revisar e inyectar directamente:',
+              text: 'You can now upload your **Price List** (PDF, Excel, or CSV) here to compare it against the base XML matrix. Once the analysis completes, the summary and change cards will appear right here for review and injection:',
               toolId: 'chat_price_list_matcher',
               isNew: true
             }
@@ -2936,7 +2936,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
         const botReplyTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         const summaryText = hasDifferences
-          ? `He completado la **auditoría comparativa matricial** (Paso 1 de 2).\n\nIdentifiqué **${changesCount} cambios de precio/celda**, **${newCount} productos nuevos** y **${deletedCount} productos descontinuados** (${totalEvaluated} modelos evaluados).\n\nIniciando automáticamente el **Paso 2 de 2: Inyección de cambios al archivo XML maestro** preservando estructura CET y namespaces.`
+          ? `I have completed the **matrix comparative audit** (Step 1 of 2).\n\nIdentified **${changesCount} price/cell changes**, **${newCount} new products**, and **${deletedCount} discontinued products** (${totalEvaluated} models evaluated).\n\nAutomatically starting **Step 2 of 2: Master XML Injection** while preserving CET structure and namespaces.`
           : `I have completed the **matrix comparative audit**. Both data matrices are **100% identical** (${totalEvaluated} models evaluated). The base catalog is synchronized and requires no modifications.`;
 
         setMessages(prev => [
@@ -3285,7 +3285,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               linkChatSessionToProcess(null, {
                 historyId: savedHist.id,
                 catalogName: file.name
-              }).catch(() => {});
+              }).catch(() => { });
             }
           })
           .catch(() => { });
@@ -3347,7 +3347,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               id: Date.now() + 4,
               from: 'bot',
               role: 'assistant',
-              text: 'Ahora puedes cargar aquí tu **Price List** (PDF, Excel o CSV) para compararlo contra la matriz base del XML. Cuando termine el análisis, verás aquí mismo el resumen y las cards de cambios para revisar e inyectar directamente:',
+              text: 'You can now upload your **Price List** (PDF, Excel, or CSV) here to compare it against the base XML matrix. Once the analysis completes, the summary and change cards will appear right here for review and injection:',
               toolId: 'chat_price_list_matcher',
               isNew: true,
               time: botTime,
@@ -3936,7 +3936,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               updatedXmlStr = resolved;
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // 3. Consultar en Supabase (xml_actualizer_raw prioritario, fallback a xml_raw / XM_CET_import)
@@ -3976,7 +3976,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
               updatedXmlStr = fetchedXml;
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       let headers = [];
@@ -4431,7 +4431,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             duration: 0.34,
             ease: [0.22, 1, 0.36, 1]
           }}
-          className={`flex gap-3 items-start min-w-0 ${isUser ? 'justify-end w-full' : 'w-full'}`}
+          className={`flex gap-3 items-start min-w-0 ${isUser ? 'justify-end w-full' : 'w-full max-[700px]:flex-col max-[700px]:gap-1.5 max-[700px]:items-stretch'}`}
         >
           {msg.from === 'tool' ? (
             <motion.div
@@ -4446,28 +4446,33 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
             </motion.div>
           ) : (
             <>
-              {/* Avatar: solo para la IA (el usuario no tiene icono) */}
+              {/* Avatar: en desktop a la izquierda; en <700px arriba junto a la hora para que los componentes queden centrados al 100% */}
               {!isUser && (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.85, rotate: -4 }}
                   animate={{ opacity: 1, scale: 1, rotate: 0 }}
                   transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
                   whileHover={{ scale: 1.08 }}
-                  className="flex-shrink-0 flex items-center justify-center pt-0.5"
+                  className="flex-shrink-0 flex items-center justify-center pt-0.5 max-[700px]:justify-start max-[700px]:gap-2 max-[700px]:pt-0"
                 >
-                  <AlysaSvgIcon className="w-7 h-7 drop-shadow-sm" />
+                  <AlysaSvgIcon className="w-7 h-7 max-[700px]:w-6 max-[700px]:h-6 drop-shadow-sm" />
+                  {msg.time && (
+                    <span className={`hidden max-[700px]:inline text-[10px] ${isDarkMode ? 'text-zinc-500' : 'text-gray-400'}`}>
+                      {msg.time}
+                    </span>
+                  )}
                 </motion.div>
               )}
 
               {/* Bubble column */}
-              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId || msg.comparisonReport || msg.staged_result || msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess || msg.auditPdfReport || msg.needs_upload ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%]'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1'}`}>
-                {/* Cabecera de mensaje (solo para la IA; el usuario no tiene ni 'You' ni la hora) */}
+              <div className={`flex flex-col min-w-0 ${msg.uploadSummary || msg.isProcessingConsole || msg.toolId || msg.comparisonReport || msg.staged_result || msg.showDownloadCard || msg.xmlDownloadAvailable || msg.isXmlSuccess || msg.auditPdfReport || msg.needs_upload ? 'w-full' : isUser ? isStructuredUser ? 'w-full max-w-[96%] md:max-w-[85%]' : 'max-w-[85%] md:max-w-[75%]' : 'max-w-[90%] md:max-w-[88%] max-[700px]:w-full max-[700px]:max-w-full'} gap-1 ${isUser ? 'items-end' : 'items-start flex-1 max-[700px]:w-full'}`}>
+                {/* Cabecera de mensaje en desktop (en <700px se muestra junto al logo arriba) */}
                 {!isUser && msg.time && (
                   <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     transition={{ delay: 0.08, duration: 0.25 }}
-                    className="flex items-baseline gap-2 mb-0.5"
+                    className="flex items-baseline gap-2 mb-0.5 max-[700px]:hidden"
                   >
                     <span className={`text-[10px] ${isDarkMode ? 'text-zinc-500' : 'text-gray-400'}`}>{msg.time}</span>
                   </motion.div>
@@ -4593,16 +4598,16 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                                   <div className="flex items-center gap-2">
                                     <div className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
                                     <span className={`text-[11px] font-mono font-bold uppercase tracking-wider ${isDarkMode ? 'text-zinc-200' : 'text-zinc-800'}`}>
-                                      Step 2 of 2: XML Catalog Injection · Acción Crítica
+                                      Step 2 of 2: XML Catalog Injection · Critical Action
                                     </span>
                                   </div>
                                   <p className={`text-[12px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-zinc-700'}`}>
-                                    He completado la auditoría comparativa entre tu matriz base original y la matriz actualizada, validando{' '}
-                                    <strong className={isDarkMode ? 'text-white' : 'text-zinc-950'}>{msg.comparisonReport.detected_changes.length} modificaciones comerciales</strong>.{' '}
-                                    Hasta este punto los cambios viven únicamente en la matriz editable; tu archivo XML maestro aún conserva los precios anteriores.
+                                    I have completed the comparative audit between your original base matrix and the updated matrix, validating{' '}
+                                    <strong className={isDarkMode ? 'text-white' : 'text-zinc-950'}>{msg.comparisonReport.detected_changes.length} commercial modifications</strong>.{' '}
+                                    Up to this point, the changes live only in the editable matrix; your master XML file still retains the previous prices.
                                   </p>
                                   <p className={`text-[11.5px] leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                                    Este es el <strong>paso crítico</strong> para cerrar el proceso: si deseas actualizar el XML definitivo e integrarlo a <strong>CET Designer</strong> (generando <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`}>xml_actualizer_raw</span> con sus namespaces, <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`}>FeatureRef</span> y aislamiento de opciones intactos), haz clic en el botón:
+                                    This is the <strong>critical step</strong> to close the process: to update the final XML and integrate it into <strong>CET Designer</strong> (generating <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`}>xml_actualizer_raw</span> with its namespaces, <span className={`font-mono ${isDarkMode ? 'text-zinc-200' : 'text-zinc-900'}`}>FeatureRef</span>, and option isolation intact), click the button:
                                   </p>
                                 </div>
                                 <div className="flex justify-end">
@@ -5199,7 +5204,7 @@ export default function TeamsAgentChat({ currentSection, renderTool, onOpenToolP
                   animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
                   transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-                  className="flex gap-3 items-start"
+                  className="flex gap-3 items-start max-[700px]:flex-col max-[700px]:gap-1.5"
                 >
                   <div className="flex-shrink-0 flex items-center justify-center pt-0.5">
                     <AlysaSvgIcon className="w-7 h-7 drop-shadow-sm" />

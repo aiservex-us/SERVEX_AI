@@ -733,7 +733,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
             </span>
           </div>
           <p className={`text-[9.5px] font-mono truncate mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-            Base XML: {catalogRowsPayload.length.toLocaleString()} SKUs (guía canónica)
+            Base XML: {catalogRowsPayload.length.toLocaleString()} SKUs (canonical guide)
           </p>
         </div>
 
@@ -745,10 +745,10 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               ? 'border-white/15 text-zinc-300 hover:bg-white/10'
               : 'border-slate-300 text-slate-700 hover:bg-slate-200/70'
               }`}
-            title="Cargar otro archivo"
+            title="Load another file"
           >
             <X className="w-3 h-3" />
-            Limpiar
+            Clear
           </button>
         )}
       </div>
@@ -791,19 +791,19 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   Pricebook Compiler &amp; Reconciler
                 </div>
                 <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-                  Convierte catálogos PDF multipágina, Excels complejos o listas de % en una Matriz Canónica compatible con tu XML base y audita cada cambio celda por celda.
+                  Converts multi-page PDF catalogs, complex Excel sheets, or % lists into a Canonical Matrix compatible with your base XML and audits every cell change.
                 </p>
               </div>
 
               <ul className={`space-y-2 pl-4 list-disc text-[10.5px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
                 <li>
-                  <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Lectura espacial XY:</strong> separa tablas paralelas de 2 columnas, hereda títulos y captura notas <code className="font-mono text-[10px]">Options:</code> / <code className="font-mono text-[10px]">ADD $</code>.
+                  <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>XY spatial reading:</strong> splits parallel 2-column tables, inherits headers, and captures <code className="font-mono text-[10px]">Options:</code> / <code className="font-mono text-[10px]">ADD $</code> notes.
                 </li>
                 <li>
-                  <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Expansión guiada por XML:</strong> resuelve sufijos/prefijos por columna (ej. <code className="font-mono text-[10px]">-FG</code>, <code className="font-mono text-[10px]">CL-MCS</code>) y despivota filas multi-SKU.
+                  <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>XML-guided expansion:</strong> resolves column suffixes/prefixes (e.g. <code className="font-mono text-[10px]">-FG</code>, <code className="font-mono text-[10px]">CL-MCS</code>) and unpivots multi-SKU rows.
                 </li>
                 <li>
-                  <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>Auditoría CET en 6 vistas:</strong> cambios <code className="font-mono text-[10px]">Δ$ / Δ%</code>, confirmados sin cambio, ausentes, nuevos y tarifas especiales.
+                  <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>6-view CET audit:</strong> <code className="font-mono text-[10px]">Δ$ / Δ%</code> changes, verified unchanged, missing, new SKUs, and special rates.
                 </li>
               </ul>
 
@@ -839,8 +839,8 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                 <div className="space-y-1">
                   <p className={`text-[12px] font-semibold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                     {stagedFiles.length > 0
-                      ? 'Arrastra otro archivo complemento aquí si lo necesitas'
-                      : 'Arrastra aquí o haz clic para seleccionar archivo'}
+                      ? 'Drop another complementary file here if needed'
+                      : 'Drag and drop here or click to select file'}
                   </p>
                   <p className={`text-[10px] font-mono ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                     .PDF · .XLSX · .XLS · .CSV
@@ -880,7 +880,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                       setStagedFiles((prev) => prev.filter((x) => x.file_name !== sf.file_name));
                     }}
                     className={`p-0.5 rounded hover:bg-white/10 cursor-pointer ${isDarkMode ? 'text-zinc-400 hover:text-white' : 'text-slate-400 hover:text-slate-700'}`}
-                    title="Quitar archivo"
+                    title="Remove file"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -891,11 +891,11 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
             <p className={`text-[11.5px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
               {stagedFiles.length === 1 ? (
                 <>
-                  Recibí <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>{stagedFiles[0].file_name}</strong>. Si necesitas complementar este catálogo con otro archivo (por ejemplo un anexo de <strong>Option Prices</strong> o lista de <strong>%</strong>), arrástralo a la caja de arriba; si solo es este archivo, inicia el análisis aquí:
+                  Received <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>{stagedFiles[0].file_name}</strong>. If you need to complement this catalog with another file (for example an <strong>Option Prices</strong> addendum or <strong>%</strong> list), drag it into the box above; if this is the only file, start the analysis here:
                 </>
               ) : (
                 <>
-                  Tengo <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>{stagedFiles.length} archivos</strong> listos para correlación cruzada contra tu catálogo XML. Si deseas sumar otro documento arrástralo arriba; de lo contrario, ejecuta el análisis completo:
+                  I have <strong className={isDarkMode ? 'text-white' : 'text-slate-900'}>{stagedFiles.length} files</strong> ready for cross-correlation against your XML catalog. To add another document, drag it above; otherwise, run the full analysis:
                 </>
               )}
             </p>
@@ -911,8 +911,8 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   }`}
               >
                 {stagedFiles.length === 1
-                  ? 'Analizar archivo'
-                  : `Analizar paquete (${stagedFiles.length} archivos)`}
+                  ? 'Analyze file'
+                  : `Analyze package (${stagedFiles.length} files)`}
               </button>
             </div>
           </div>
@@ -924,9 +924,9 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               }`}
           >
             <RefreshCw className="w-5 h-5 animate-spin mx-auto text-zinc-400" />
-            <p className="text-[11px] font-semibold">Compilando {uploadedFileName} a Matriz Canónica...</p>
+            <p className="text-[11px] font-semibold">Compiling {uploadedFileName} to Canonical Matrix...</p>
             <p className={`text-[10px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-              Extrayendo tablas espaciales y reconciliando contra {catalogRowsPayload.length.toLocaleString()} SKUs del XML.
+              Extracting spatial tables and reconciling against {catalogRowsPayload.length.toLocaleString()} XML SKUs.
             </p>
           </div>
         )}
@@ -969,7 +969,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
             `Analicé "${uploadedFileName || 'Price List'}" contra ${catalogName || 'el catálogo XML'} (${coveredCnt}/${totalXml} SKUs · ${covPct}% cobertura).`,
             `• Cambios de List Price: ${rawPriceUpdates.length}${avgPct !== null ? ` (promedio ${fmtPct(avgPct)}, rango ${fmtPct(minPct)} a ${fmtPct(maxPct)})` : ''}.`,
             `• Option Prices acotados: ${rawOptionUpdates.length}.`,
-            `• Verificados sin cambio: ${rawVerified.length} | Ausentes en archivo: ${rawMissing.length} | Nuevos SKUs: ${rawNew.length}.`,
+            `• Verified unchanged: ${rawVerified.length} | Missing in file: ${rawMissing.length} | New SKUs: ${rawNew.length}.`,
             `Ayúdame a revisar anomalías, validar opciones o aplicar ajustes masivos sobre estos SKUs.`,
           ].join('\n');
 
@@ -989,22 +989,22 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                         </span>
                       )}
                       <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono border ${badgeTheme}`}>
-                        {reconcileResult.extracted_tables_count || 0} tablas · {covPct}% cobertura
+                        {reconcileResult.extracted_tables_count || 0} tables · {covPct}% coverage
                       </span>
                     </div>
                   </div>
                   <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-300' : 'text-slate-600'}`}>
-                    Se procesó <span className="font-semibold">{uploadedFileName || 'el archivo'}</span> frente a{' '}
-                    <span className="font-semibold">{totalXml} SKUs</span> del XML ({coveredCnt} cubiertos) sin modificar el archivo base.
+                    Processed <span className="font-semibold">{uploadedFileName || 'the file'}</span> against{' '}
+                    <span className="font-semibold">{totalXml} SKUs</span> in the XML ({coveredCnt} covered) without modifying the base file.
                   </p>
                 </div>
 
                 <div className={`grid gap-2.5 ${isChatEmbed ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
                   <div className={`p-3 rounded-xl border ${cardTheme}`}>
-                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Cambios List Price</div>
+                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>List Price Changes</div>
                     <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.price_updates_count}</div>
                     <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      {avgPct !== null ? `Promedio ${fmtPct(avgPct)}` : 'Sin variación'}
+                      {avgPct !== null ? `Average ${fmtPct(avgPct)}` : 'No variation'}
                     </div>
                   </div>
                   <div className={`p-3 rounded-xl border ${cardTheme}`}>
@@ -1012,20 +1012,20 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                     <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{rawOptionUpdates.length}</div>
                     <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
                       {cov?.options_update_mode && cov.options_update_mode !== 'none'
-                        ? cov.options_update_mode === 'selective' ? 'Modo Selectivo' : cov.options_update_mode === 'general' ? 'Modo General (%)' : 'Modo Híbrido'
-                        : 'Acotados'}
+                        ? cov.options_update_mode === 'selective' ? 'Selective Mode' : cov.options_update_mode === 'general' ? 'General Mode (%)' : 'Hybrid Mode'
+                        : 'Bounded'}
                     </div>
                   </div>
                   <div className={`p-3 rounded-xl border ${cardTheme}`}>
-                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Sin Cambio</div>
+                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Unchanged</div>
                     <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.verified_unchanged_count}</div>
-                    <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Verificados en XML</div>
+                    <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Verified in XML</div>
                   </div>
                   <div className={`p-3 rounded-xl border ${cardTheme}`}>
-                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Ausentes en Archivo</div>
+                    <div className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Missing in File</div>
                     <div className={`text-[18px] font-bold font-mono mt-0.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{cov.missing_in_client_count}</div>
                     <div className={`text-[9px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                      {rawNew.length} nuevos SKUs
+                      {rawNew.length} new SKUs
                     </div>
                   </div>
                 </div>
@@ -1036,34 +1036,34 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h3 className={`text-[12px] font-bold tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>2. Resumen IA &amp; Diagnóstico de Calidad</span>
+                    <span>2. AI Summary &amp; Quality Diagnosis</span>
                   </h3>
                 </div>
                 <div className={`rounded-xl border p-3.5 space-y-2 ${cardTheme}`}>
                   <div className={`text-[10.5px] leading-relaxed space-y-1.5 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
                     <ul className="space-y-1 pl-4 list-disc">
                       <li>
-                        <span className="font-semibold">List Price:</span> {rawPriceUpdates.length} cambios
+                        <span className="font-semibold">List Price:</span> {rawPriceUpdates.length} changes
                         {avgPct !== null && (
                           <span className={`ml-1 font-mono ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                            (promedio {fmtPct(avgPct)} · rango {fmtPct(minPct)} a {fmtPct(maxPct)})
+                            (average {fmtPct(avgPct)} · range {fmtPct(minPct)} to {fmtPct(maxPct)})
                           </span>
                         )}
                       </li>
                       {cov?.has_multi_list_price && (
                         <li>
-                          <span className="font-semibold">Multi-List Price:</span> {(cov?.extra_list_price_cols || []).join(', ')} ({(rec?.extra_price_updates || []).length} actualizaciones)
+                          <span className="font-semibold">Multi-List Price:</span> {(cov?.extra_list_price_cols || []).join(', ')} ({(rec?.extra_price_updates || []).length} updates)
                         </li>
                       )}
                       <li>
-                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} actualizaciones acotadas ·{' '}
-                        <span className="font-semibold">Sin cambio:</span> {rawVerified.length}
+                        <span className="font-semibold">Option Prices:</span> {rawOptionUpdates.length} bounded updates ·{' '}
+                        <span className="font-semibold">Unchanged:</span> {rawVerified.length}
                       </li>
                       <li>
-                        <span className="font-semibold">Brechas:</span> {rawMissing.length} ausentes en archivo · {rawNew.length} nuevos SKUs
+                        <span className="font-semibold">Gaps:</span> {rawMissing.length} missing in file · {rawNew.length} new SKUs
                         {(cov?.discontinued_count || 0) > 0 && (
                           <span className={`ml-1 font-semibold ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                            · {cov.discontinued_count} descontinuados
+                            · {cov.discontinued_count} discontinued
                           </span>
                         )}
                       </li>
@@ -1086,7 +1086,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                     >
                       <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>
-                        <strong>Revisión humana recomendada:</strong> herramienta muy exacta en archivos tabulares (.xlsx / .csv); en PDFs complejos revisa siempre las alertas de cobertura y los cambios extremos antes de inyectar.
+                        <strong>Human review recommended:</strong> highly accurate on tabular files (.xlsx / .csv); for complex PDFs, always review coverage alerts and extreme changes before injecting.
                       </span>
                     </div>
                   </div>
@@ -1102,7 +1102,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                           }`}
                       >
                         <MessageSquare className="w-3 h-3" />
-                        <span>Pasar a Chat Alysa (MCP)</span>
+                        <span>Open in Alysa Chat (MCP)</span>
                       </button>
                     </div>
                   )}
@@ -1112,7 +1112,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               {/* Sección 3: Exportación CET & Multi-File Merge */}
               <section className="space-y-2">
                 <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                  3. Exportación CET &amp; Acumulación de Archivos
+                  3. CET Export &amp; File Accumulation
                 </h3>
                 <div className={`p-3.5 rounded-xl border space-y-2.5 ${cardTheme}`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1134,7 +1134,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                           }`}
                       >
                         <Download className="w-3 h-3" />
-                        Matriz Convertida (.xlsx)
+                        Converted Matrix (.xlsx)
                       </button>
                       <button
                         type="button"
@@ -1190,10 +1190,10 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
               <section className="space-y-2.5">
                 <div className="space-y-1">
                   <h3 className={`text-[12px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                    4. Auditoría Detallada por Categoría
+                    4. Detailed Audit by Category
                   </h3>
                   <p className={`text-[10.5px] ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                    Abre cada categoría para revisar o aprobar las cards de producto antes de inyectar.
+                    Open each category to review or approve product cards before injecting.
                   </p>
                 </div>
 
@@ -1204,7 +1204,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar SKU, serie, página o tabla..."
+                    placeholder="Search SKU, series, page, or table..."
                     className={`w-full pl-8 pr-7 py-2 text-[10.5px] rounded-lg border outline-none transition-colors ${isDarkMode
                       ? 'bg-zinc-950/60 border-white/10 text-zinc-100 placeholder:text-zinc-500 focus:border-white/30'
                       : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-slate-400'
@@ -1230,7 +1230,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                       }`}
                   >
                     <div className={`text-[10.5px] font-bold flex items-center gap-1.5 min-w-0 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                      <span>1. Cambios de List Price</span>
+                      <span>1. List Price Changes</span>
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-200' : 'border-slate-300 bg-slate-100 text-slate-800'}`}>
                         {filteredPriceUpdates.length}
                       </span>
@@ -1244,11 +1244,11 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   {(openSections.priceUpdates || isSearching) && (
                     <div className={`px-3 pb-3 pt-2 space-y-2.5 border-t ${isDarkMode ? 'border-white/10' : 'border-slate-200'}`}>
                       <p className={`text-[9.5px] font-medium ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                        Comparación XML Actual → Propuesto (Δ% y evidencia de origen)
+                        Current XML vs. Proposed Comparison (Δ% &amp; source evidence)
                       </p>
                       {filteredPriceUpdates.length === 0 ? (
                         <p className={`text-[10px] py-2 text-center ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
-                          Sin cambios de precio detectados.
+                          No price changes detected.
                         </p>
                       ) : (
                         <div className={`grid gap-2 ${isChatEmbed ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1'}`}>
@@ -1344,7 +1344,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                         }`}
                     >
                       <div className={`text-[10.5px] font-bold flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                        <span>2. Option Prices Acotados</span>
+                        <span>2. Bounded Option Prices</span>
                         <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-200' : 'border-slate-300 bg-slate-100 text-slate-800'}`}>
                           {filteredOptionUpdates.length}
                         </span>
@@ -1420,7 +1420,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   >
                     <div className={`text-[10.5px] font-bold flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`} />
-                      <span>3. Verificados Sin Cambio</span>
+                      <span>3. Verified Unchanged</span>
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-200' : 'border-slate-300 bg-slate-100 text-slate-800'}`}>
                         {filteredUnchanged.length}
                       </span>
@@ -1468,7 +1468,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   >
                     <div className={`text-[10.5px] font-bold flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       <ShieldAlert className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-zinc-400' : 'text-slate-500'}`} />
-                      <span>4. En XML pero Ausentes en Archivo</span>
+                      <span>4. In XML but Missing in File</span>
                       <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-200' : 'border-slate-300 bg-slate-100 text-slate-800'}`}>
                         {filteredMissing.length}
                       </span>
@@ -1518,7 +1518,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                         }`}
                     >
                       <div className={`text-[10.5px] font-bold flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                        <span>5. Nuevos SKUs (No existen en XML)</span>
+                        <span>5. New SKUs (Not in XML)</span>
                         <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono border ${isDarkMode ? 'border-white/15 bg-white/5 text-zinc-200' : 'border-slate-300 bg-slate-100 text-slate-800'}`}>
                           {filteredNew.length}
                         </span>
@@ -1605,25 +1605,25 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h3 className={`text-[12px] font-bold tracking-tight flex items-center gap-1.5 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>5. Paso Prioritario · Integrar Cambios en la Matriz Base (Alysa)</span>
+                      <span>5. Priority Step · Integrate Changes into Base Matrix (Alysa)</span>
                     </h3>
                     <span className={`px-2 py-0.5 rounded-full text-[9px] font-semibold border ${badgeTheme}`}>
-                      Acción recomendada
+                      Recommended action
                     </span>
                   </div>
 
                   <div className={`p-4 rounded-xl border space-y-3 ${cardTheme}`}>
                     <div className={`text-[11px] leading-relaxed space-y-1.5 ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
                       <p>
-                        Analicé <span className="font-semibold">{uploadedFileName || 'el Price List'}</span> frente a tu catálogo maestro XML y extraje{' '}
-                        <span className="font-semibold">{approvedPriceCount} actualizaciones de List Price</span>
+                        I analyzed <span className="font-semibold">{uploadedFileName || 'the Price List'}</span> against your master XML catalog and extracted{' '}
+                        <span className="font-semibold">{approvedPriceCount} List Price updates</span>
                         {approvedOptionCount > 0 ? (
-                          <> y <span className="font-semibold">{approvedOptionCount} ajustes de Option Prices</span></>
+                          <> and <span className="font-semibold">{approvedOptionCount} Option Price adjustments</span></>
                         ) : null}
                         .
                       </p>
                       <p>
-                        Para integrar estos cambios aprobados en tu <span className="font-semibold">matriz base (Export Data Client)</span>, confirma las reglas de redondeo y presiona el botón de abajo:
+                        To integrate these approved changes into your <span className="font-semibold">base matrix (Export Data Client)</span>, confirm the rounding rules and click the button below:
                       </p>
                     </div>
 
@@ -1635,7 +1635,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                           onChange={(e) => setProtectZeroOptions(e.target.checked)}
                           className="accent-zinc-500 cursor-pointer"
                         />
-                        <span>Proteger opciones $0 (estándar CET)</span>
+                        <span>Protect $0 options (CET standard)</span>
                       </label>
                       {(rec?.option_updates || []).some((o) => o.is_percent_option) && (
                         <label className={`flex items-center gap-1.5 cursor-pointer select-none text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
@@ -1657,20 +1657,20 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                             }}
                             className="accent-zinc-500 cursor-pointer"
                           />
-                          <span>Aplicar % también a Option Prices (&gt; $0)</span>
+                          <span>Apply % to Option Prices (&gt; $0) as well</span>
                         </label>
                       )}
                       <div className={`flex items-center gap-2 text-[10px] ${isDarkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
-                        <span>Redondeo al inyectar:</span>
+                        <span>Rounding on inject:</span>
                         <select
                           value={roundingMode}
                           onChange={(e) => setRoundingMode(e.target.value)}
                           className={`px-2 py-1 rounded border text-[10px] outline-none cursor-pointer ${isDarkMode ? 'bg-zinc-900 border-white/15 text-zinc-200' : 'bg-white border-slate-300 text-slate-800'
                             }`}
                         >
-                          <option value="exact">Exacto (2 decimales)</option>
-                          <option value="round">Redondear al dólar ($1)</option>
-                          <option value="ceil">Redondear hacia arriba ($1)</option>
+                          <option value="exact">Exact (2 decimals)</option>
+                          <option value="round">Round to nearest dollar ($1)</option>
+                          <option value="ceil">Round up ($1)</option>
                         </select>
                       </div>
                     </div>
@@ -1701,7 +1701,7 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                         className={`flex-1 py-2.5 px-3 text-[11.5px] font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-40 ${isDarkMode ? 'bg-white text-zinc-950 hover:bg-zinc-200' : 'bg-[#18181b] text-white hover:bg-[#27272a]'
                           }`}
                       >
-                        Inyectar aprobados ({approvedPriceCount} SKUs{approvedOptionCount > 0 ? ` + ${approvedOptionCount} opc.` : ''})
+                        Inject approved ({approvedPriceCount} SKUs{approvedOptionCount > 0 ? ` + ${approvedOptionCount} opt.` : ''})
                       </button>
 
                       {canUndoInject && onUndoInject && (
@@ -1714,21 +1714,21 @@ const PriceListMatcherPanel = React.memo(function PriceListMatcherPanel({
                             }`}
                         >
                           <Undo2 className="w-3.5 h-3.5" />
-                          Deshacer
+                          Undo
                         </button>
                       )}
                     </div>
 
                     {injectSummary && (
                       <div className={`p-2.5 rounded-lg border text-[10.5px] leading-snug ${isDarkMode ? 'bg-white/[0.04] border-white/20 text-zinc-200' : 'bg-slate-100 border-slate-300 text-slate-800'}`}>
-                        Inyección completada en la matriz base: <strong>{injectSummary.updatedRows}</strong> productos actualizados (
+                        Injection completed in base matrix: <strong>{injectSummary.updatedRows}</strong> products updated (
                         <strong>{injectSummary.updatedListPriceCount}</strong> List Price, <strong>{injectSummary.updatedOptionPriceCount}</strong> Option Prices
-                        {injectSummary.protectedZeroCells > 0 ? `, ${injectSummary.protectedZeroCells} celdas $0 protegidas` : ''}).
+                        {injectSummary.protectedZeroCells > 0 ? `, ${injectSummary.protectedZeroCells} $0 cells protected` : ''}).
                       </div>
                     )}
 
                     <p className={`text-[10px] leading-relaxed pt-1 border-t ${isDarkMode ? 'border-white/10 text-zinc-400' : 'border-slate-200 text-slate-500'}`}>
-                      <strong>Siguiente paso del flujo CET:</strong> este botón actualiza únicamente tu <strong>matriz base</strong> (<span className="font-mono">Export Data Client</span>). Después de verificarla allí, podrás inyectar definitivamente todos estos cambios al <strong>archivo XML final</strong>.
+                      <strong>Next step in CET workflow:</strong> this button updates only your <strong>base matrix</strong> (<span className="font-mono">Export Data Client</span>). Once verified there, you can permanently inject all changes into the <strong>final XML file</strong>.
                     </p>
                   </div>
                 </section>

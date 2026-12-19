@@ -439,10 +439,10 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
           }
         }
 
-        setSyncNotice('Price List y análisis guardados en nube');
+        setSyncNotice('Price List and analysis saved to cloud');
       } catch (err) {
         console.warn('⚠️ Advertencia guardando Price List en Storage/DB:', err);
-        setSyncNotice('Análisis guardado localmente');
+        setSyncNotice('Analysis saved locally');
       }
     },
     [getCacheKey, matrixState.catalogName, resolveActiveHistoryId]
@@ -918,7 +918,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
   if (matrixState.loading) {
     return (
       <div className={`p-4 rounded-xl border text-[11px] font-mono ${isDarkMode ? 'bg-zinc-950/80 border-white/10 text-zinc-400' : 'bg-white border-slate-200 text-slate-500'}`}>
-        Cargando guía canónica XML para comparar Price List...
+        Loading canonical XML guide to compare Price List...
       </div>
     );
   }
@@ -950,10 +950,10 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
           <div className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
             <p className="flex items-center gap-1.5 font-semibold mb-1">
               <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
-              <span>Matriz base actualizada en el chat ({injectedSkuSet.size > 0 ? `${injectedSkuSet.size} SKUs modificados` : 'cambios aplicados'}):</span>
+              <span>Updated base matrix in chat ({injectedSkuSet.size > 0 ? `${injectedSkuSet.size} modified SKUs` : 'changes applied'}):</span>
             </p>
             <p className={isDarkMode ? 'text-zinc-400' : 'text-slate-500'}>
-              Aquí tienes la vista previa de tu matriz con los nuevos precios inyectados. Puedes buscar cualquier SKU o descargar el Excel actualizado.
+              Here is the preview of your matrix with the new injected prices. You can search any SKU or download the updated Excel.
             </p>
           </div>
 
@@ -967,7 +967,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
                   {filteredPreviewRows.length} items
                 </span>
                 <span className={`px-1.5 py-0.5 rounded text-[9px] font-semibold border ${isDarkMode ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-emerald-300 bg-emerald-50 text-emerald-700'}`}>
-                  Actualizada
+                  Updated
                 </span>
               </div>
 
@@ -1098,7 +1098,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
             {filteredPreviewRows.length > previewVisibleLimit && (
               <div className={`px-3.5 py-2 border-t flex items-center justify-between text-[10px] ${isDarkMode ? 'border-white/10 bg-zinc-950/60 text-zinc-400' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
                 <span>
-                  Mostrando {previewVisibleLimit} de {filteredPreviewRows.length} items
+                  Showing {previewVisibleLimit} of {filteredPreviewRows.length} items
                 </span>
                 <button
                   type="button"
@@ -1107,7 +1107,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true }) {
                     isDarkMode ? 'border-white/15 text-zinc-200 hover:bg-white/10' : 'border-slate-300 text-slate-800 hover:bg-slate-200/70'
                   }`}
                 >
-                  Mostrar 100 más
+                  Show 100 more
                 </button>
               </div>
             )}
