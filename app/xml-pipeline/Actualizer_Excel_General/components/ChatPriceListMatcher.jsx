@@ -18,20 +18,43 @@ import { getActiveChatSessionIdSync } from '@/app/lib/chatSessionsClient';
 import { BASE_HEADERS } from '@/app/lib/xmlMatrixParser';
 import { recordClientAction } from '@/app/lib/trackingClient';
 
+const _chatMatcherMemCache = new Map();
+
+function buildMatcherCacheKey(tenantKey) {
+  const sessionId = getActiveChatSessionIdSync();
+  if (sessionId) return `pricelist_reconcile_${tenantKey}_${sessionId}`;
+  const histId = getActiveProcessHistoryIdSync() || 'no_hist';
+  return `pricelist_reconcile_${tenantKey}_hist_${histId}`;
+}
+
 export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDataClient }) {
-  const [matrixState, setMatrixState] = useState({
-    loading: true,
-    headers: [],
-    rows: [],
-    catalogName: 'Catalog',
-    initialReconcile: null,
-    initialFileName: '',
-  });
+  const initialKey = typeof window !== 'undefined' ? buildMatcherCacheKey(getActiveTenantKeySync()) : '';
+  const initialMem = initialKey ? _chatMatcherMemCache.get(initialKey) : null;
+
+  const [matrixState, setMatrixState] = useState(() =>
+    initialMem
+      ? {
+          loading: false,
+          headers: initialMem.headers,
+          rows: initialMem.rows,
+          catalogName: initialMem.catalogName,
+          initialReconcile: initialMem.initialReconcile,
+          initialFileName: initialMem.initialFileName,
+        }
+      : {
+          loading: true,
+          headers: [],
+          rows: [],
+          catalogName: 'Catalog',
+          initialReconcile: null,
+          initialFileName: '',
+        }
+  );
   const [canUndoInject, setCanUndoInject] = useState(false);
   const [syncNotice, setSyncNotice] = useState('');
 
-  const rowsRef = useRef([]);
-  const headersRef = useRef([]);
+  const rowsRef = useRef(initialMem?.rows || []);
+  const headersRef = useRef(initialMem?.headers || []);
   const preInjectRowsRef = useRef(null);
 
   const apiURL =
@@ -39,12 +62,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     process.env.NEXT_PUBLIC_BACKEND_URL ||
     'https://servex-ai-back.onrender.com';
 
-  const getCacheKey = useCallback((tenantKey) => {
-    const sessionId = getActiveChatSessionIdSync();
-    if (sessionId) return `pricelist_reconcile_${tenantKey}_${sessionId}`;
-    const histId = getActiveProcessHistoryIdSync() || 'no_hist';
-    return `pricelist_reconcile_${tenantKey}_hist_${histId}`;
-  }, []);
+  const getCacheKey = useCallback((tenantKey) => buildMatcherCacheKey(tenantKey), []);
 
   const resolveActiveHistoryId = useCallback(async (sessionId) => {
     const syncHistId = getActiveProcessHistoryIdSync();
@@ -194,15 +212,21 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
         if (mounted) {
           rowsRef.current = rows;
           headersRef.current = headers;
+          const nextSnap = {
+            loading: false,
+            headers,
+            rows,
+            catalogName: catName,
+            initialReconcile,
+            initialFileName,
+          };
+          if (_chatMatcherMemCache.size >= 12) {
+            const oldest = _chatMatcherMemCache.keys().next().value;
+            if (oldest) _chatMatcherMemCache.delete(oldest);
+          }
+          _chatMatcherMemCache.set(cacheKey, nextSnap);
           React.startTransition(() => {
-            setMatrixState({
-              loading: false,
-              headers,
-              rows,
-              catalogName: catName,
-              initialReconcile,
-              initialFileName,
-            });
+            setMatrixState(nextSnap);
           });
         }
       } catch (_) {
@@ -242,6 +266,14 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
           updatedAt: new Date().toISOString(),
         }).catch(() => {});
       }
+      _chatMatcherMemCache.set(cacheKey, {
+        loading: false,
+        headers: headersRef.current,
+        rows: rowsRef.current,
+        catalogName: matrixState.catalogName,
+        initialReconcile: isolatedPayload,
+        initialFileName: fileName,
+      });
 
       setSyncNotice('Guardando Price List y análisis en Storage/DB...');
       try {
@@ -342,6 +374,7 @@ export default function ChatPriceListMatcher({ isDarkMode = true, onOpenExportDa
     if (typeof window !== 'undefined') {
       vaultSet(cacheKey, null).catch(() => {});
     }
+    _chatMatcherMemCache.delete(cacheKey);
     setSyncNotice('');
     try {
       const currentSessionId = getActiveChatSessionIdSync() || '';

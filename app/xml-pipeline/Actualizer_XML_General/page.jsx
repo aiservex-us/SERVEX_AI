@@ -76,6 +76,8 @@ export default function MenuInicial() {
   const [isChatAuthenticated, setIsChatAuthenticated] = useState(null); // null = verificando, false = sin login, true = autenticado
   const [activeChatSessionId, setActiveChatSessionId] = useState(() => getActiveChatSessionIdSync());
   const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const sessionSwitchCacheRef = useRef(new Map());
+  const switchSeqRef = useRef(0);
   const router = useRouter();
 
   const refreshChatSessions = useCallback(async ({ silent = false } = {}) => {
@@ -157,8 +159,10 @@ export default function MenuInicial() {
 
   const handleSelectConversation = useCallback(async (conv) => {
     if (!conv?.id) return;
-    // 1. Asegurar que la conversación anterior quede 100% guardada antes de abrir otra
-    await flushPendingChatSync();
+    const reqSeq = ++switchSeqRef.current;
+
+    // 1. Cambiar UI al instante y guardar conversación previa en segundo plano (sin bloquear)
+    flushPendingChatSync().catch(() => {});
     setIsProcessGridOpen(false);
     setIsCatalogEditorOpen(false);
     setIsXmlViewerOpen(false);
@@ -166,15 +170,43 @@ export default function MenuInicial() {
     setActiveChatSessionId(conv.id);
     setActiveChatSessionIdSync(conv.id, { bumpGeneration: true });
 
-    // 2. Cargar en paralelo los mensajes de ClientsSERVEX_Chat_Messages y los metadatos actualizados de la sesión (history_id)
+    const cached = sessionSwitchCacheRef.current.get(conv.id);
+    if (cached && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('loadChatSession', {
+          detail: {
+            sessionId: conv.id,
+            messages: cached.messages,
+            catalogName: cached.catalogName,
+            historyId: cached.historyId
+          }
+        })
+      );
+    }
+
+    // 2. Revalidar mensajes y metadatos en paralelo (stale-while-revalidate)
     const [freshMeta, loadedMessages] = await Promise.all([
       getChatSessionById(conv.id),
       loadChatSessionMessages(conv.id)
     ]);
+    if (switchSeqRef.current !== reqSeq) return;
+
     const resolvedHistoryId = freshMeta?.historyId ?? conv.historyId ?? null;
     const resolvedCatalogName = freshMeta?.catalogName || conv.catalogName || '';
 
-    if (typeof window !== 'undefined') {
+    sessionSwitchCacheRef.current.set(conv.id, {
+      messages: loadedMessages,
+      catalogName: resolvedCatalogName,
+      historyId: resolvedHistoryId
+    });
+
+    const shouldDispatchFresh =
+      !cached ||
+      cached.messages?.length !== loadedMessages?.length ||
+      cached.historyId !== resolvedHistoryId ||
+      cached.catalogName !== resolvedCatalogName;
+
+    if (shouldDispatchFresh && typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('loadChatSession', {
           detail: {
@@ -187,17 +219,17 @@ export default function MenuInicial() {
       );
     }
 
-    // 3. Montar el proceso/catálogo exacto vinculado a esta conversación (o limpiar mesa si es un chat sin proceso)
+    // 3. Sincronizar el catálogo/proceso vinculado en segundo plano sin frenar el hilo de chat
     const activeHistId = getActiveProcessHistoryIdSync();
     if (resolvedHistoryId) {
       if (Number(activeHistId) !== Number(resolvedHistoryId)) {
-        await restoreProcessHistoryToWorkspace(resolvedHistoryId, {
+        restoreProcessHistoryToWorkspace(resolvedHistoryId, {
           targetView: 'chat',
           skipChatHydration: true
-        });
+        }).catch(() => {});
       }
     } else if (activeHistId) {
-      await resetActiveWorkspaceForNewChat({ skipChatHydration: true });
+      resetActiveWorkspaceForNewChat({ skipChatHydration: true }).catch(() => {});
     }
   }, []);
 
