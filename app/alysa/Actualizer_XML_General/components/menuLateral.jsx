@@ -234,6 +234,25 @@ const SidebarNavItem = ({
   );
 };
 
+// Componente vectorial del logotipo Alysa — geometría arquitectónica adaptable a tema claro/oscuro
+const AlysaLogo = ({ className = 'w-full h-full text-white', ...props }) => (
+  <svg
+    viewBox="60 180 870 640"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    {...props}
+  >
+    <rect x="593" y="197" width="153" height="149" rx="32" fill="currentColor" fillOpacity="0.72" />
+    <rect x="766" y="232" width="106" height="101" rx="22" fill="currentColor" fillOpacity="0.48" />
+    <rect x="740" y="350" width="176" height="174" rx="36" fill="currentColor" />
+    <path
+      d="M 353 202 L 340 221 L 223 471 L 72 773 L 69 784 L 72 795 L 88 805 L 258 805 L 269 801 L 278 791 L 440 452 L 445 449 L 527 606 L 389 608 L 383 611 L 375 626 L 371 697 L 377 706 L 567 707 L 581 718 L 621 793 L 629 801 L 640 805 L 840 804 L 847 799 L 852 789 L 849 776 L 702 542 L 590 356 L 506 205 L 491 197 L 365 197 Z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
 // Componente vectorial del logotipo GLYNNE (Ecosistema) — geometría arquitectónica balanceada
 const GlynneLogo = ({ className = 'w-full h-full text-white', ...props }) => (
   <svg
@@ -814,7 +833,7 @@ export default function MenuLateral({
                           : 'bg-[#18181b]/[0.07]'
                         }`}
                     />
-                    <GlynneLogo
+                    <AlysaLogo
                       className={`relative z-10 w-full h-full transition-all duration-300 ease-out group-hover:scale-[1.04] ${isDarkMode
                           ? 'text-white drop-shadow-[0_2px_10px_rgba(255,255,255,0.16)] group-hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.32)]'
                           : 'text-[#18181b] drop-shadow-[0_2px_6px_rgba(24,24,27,0.08)] group-hover:drop-shadow-[0_4px_12px_rgba(24,24,27,0.18)]'
@@ -958,7 +977,7 @@ export default function MenuLateral({
                       : 'bg-[#18181b]/[0.07]'
                     }`}
                 />
-                <GlynneLogo
+                <AlysaLogo
                   className={`relative z-10 w-full h-full transition-all duration-300 ease-out group-hover:scale-[1.04] ${isDarkMode
                       ? 'text-white drop-shadow-[0_2px_10px_rgba(255,255,255,0.16)] group-hover:drop-shadow-[0_0_14px_rgba(255,255,255,0.32)]'
                       : 'text-[#18181b] drop-shadow-[0_2px_6px_rgba(24,24,27,0.08)] group-hover:drop-shadow-[0_4px_12px_rgba(24,24,27,0.18)]'
